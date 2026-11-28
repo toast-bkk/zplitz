@@ -5857,18 +5857,24 @@
     })();
     // โชว์หน้าโหลดระหว่างรอ backend (ทั้งจากออนบอร์ดดิ้งและหน้าตั้งค่า)
     showAppLoading(getLang() === 'en' ? 'Creating trip…' : 'กำลังเตรียมทริป...');
+    const MIN_LOADING_MS = 1000;   // โชว์หน้าโหลดอย่างน้อย ~1 วินาที แม้โหลดเสร็จเร็ว (กันกะพริบ ให้รู้สึกว่ากำลังเตรียมทริปจริง)
+    const startedAt = window._appLoadingShownAt || Date.now();
     callBackend('addTrip', [val, null, discardTrashIds || null], res => {
       appState = res;
-      updateAllUI();
-      if (fromOnboarding) {
-        // จบออนบอร์ดดิ้ง + ปิดหน้าโหลด แล้วเข้าหน้าแอปทันที
-        finishOnboarding();
-        hideAppLoading();
-      } else {
-        hideAppLoading();
-        showToast('สร้างทริปสำเร็จ', 'success');
-      }
+      updateAllUI();   // อัปเดตข้างหลังหน้าโหลดไว้ก่อน
+      const finish = () => {
+        if (fromOnboarding) {
+          // จบออนบอร์ดดิ้ง + ปิดหน้าโหลด แล้วเข้าหน้าแอป
+          finishOnboarding();
+          hideAppLoading();
+        } else {
+          hideAppLoading();
+          showToast('สร้างทริปสำเร็จ', 'success');
+        }
+      };
+      setTimeout(finish, Math.max(0, MIN_LOADING_MS - (Date.now() - startedAt)));
     });
+    setTimeout(hideAppLoading, 20000);   // กันค้าง: ถ้าเกิดข้อผิดพลาดแล้วไม่มี callback หน้าโหลดต้องไม่ค้างตลอดไป
   }
 
   // หน้าโหลดแอปชั่วคราว (ใช้สไตล์เดียวกับ splash) — แสดงระหว่างรอสร้างทริป
@@ -5892,6 +5898,7 @@
     if (textEl) textEl.innerText = txt;
     el.style.display = '';
     el.classList.remove('fade-out');
+    window._appLoadingShownAt = Date.now();
   }
   function hideAppLoading() {
     const el = document.getElementById('appLoading');
@@ -8956,6 +8963,9 @@
   }
 
   // ============ INIT ============
+  // ไฟล์เดิมเรียกฟังก์ชันนี้แต่ไม่เคยมีตัวฟังก์ชัน (เกิด ReferenceError ท้ายสคริปต์ทุกครั้ง แต่ไม่กระทบเลย์เอาต์) — ใส่ตัวว่างกัน error
+  function adjustBottomPadding() {}
+
   window.onload = () => {
     applyLang();
     // มือถือที่ไม่ได้เปิดจากไอคอนบนหน้าจอโฮม → ขึ้นหน้าวิธีติดตั้ง และไม่โหลดแอป
