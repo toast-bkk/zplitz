@@ -991,6 +991,28 @@
     }
 
     /* ===== Floating Calculator Strip — ลอยใต้ช่อง input ===== */
+    /* ===== แผนการเดินทาง (timeline) ===== */
+    .plan-day { margin-top: 18px; }
+    .plan-day-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .plan-day-chip { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); letter-spacing: .02em; white-space: nowrap; }
+    .plan-day.today .plan-day-chip { background: var(--primary); color: var(--primary-text); }
+    .plan-item { display: grid; grid-template-columns: 46px 16px minmax(0, 1fr); column-gap: 8px; }
+    .plan-time { text-align: right; font-size: 12px; font-weight: 700; color: var(--text-2); padding-top: 12px; font-variant-numeric: tabular-nums; }
+    .plan-rail { position: relative; }
+    .plan-rail::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%); background: var(--border); }
+    .plan-item.plan-first .plan-rail::before { top: 19px; }
+    .plan-item.plan-last .plan-rail::before { bottom: auto; height: 19px; }
+    .plan-item.plan-first.plan-last .plan-rail::before { display: none; }
+    .plan-dot { position: absolute; left: 50%; top: 13px; width: 13px; height: 13px; border-radius: 50%; transform: translateX(-50%); background: var(--surface); border: 3px solid var(--primary); box-sizing: border-box; z-index: 1; }
+    .plan-item.past .plan-dot { border-color: var(--text-3); background: var(--text-3); }
+    .plan-item.next .plan-dot { box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 25%, transparent); }
+    .plan-card { margin-bottom: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+    .plan-item.past .plan-card { opacity: .62; }
+    .plan-item.next .plan-card { border-color: var(--primary); }
+    .plan-place { display: flex; align-items: flex-start; gap: 6px; font-weight: 700; color: var(--text); text-decoration: none; word-break: break-word; line-height: 1.35; }
+    .plan-place .pin { flex: none; }
+    .plan-place .go { flex: none; color: var(--primary); margin-top: 2px; }
+
     /* ตัวเลือกภาษา 2 ปุ่ม */
     .lang-seg { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--surface-3); flex: none; }
     .lang-seg button { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--text-2); line-height: 1.2; }
@@ -2514,6 +2536,16 @@
 </main>
 
 <!-- ===== Page: History ===== -->
+<main id="view-plan" class="page-view w-full max-w-md mx-auto p-4 space-y-3">
+  <div class="flex justify-between items-center px-1">
+    <h3 class="font-bold text-main text-lg flex items-center gap-2"><span>🗺️</span><span data-i18n="plan_title">แผนการเดินทาง</span></h3>
+    <button onclick="openPlanModal()" class="px-3 py-1.5 rounded-full text-sm font-semibold flex items-center gap-1" style="background: var(--primary); color: var(--primary-text);">
+      <i data-lucide="plus" class="h-4 w-4"></i><span data-i18n="plan_add">เพิ่มจุด</span>
+    </button>
+  </div>
+  <div id="planTimeline"></div>
+</main>
+
 <main id="view-history" class="page-view w-full max-w-md mx-auto p-4 space-y-3">
   <div class="flex justify-between items-center px-1">
     <h3 class="font-bold text-main text-lg" data-i18n="history_title">ประวัติรายการ</h3>
@@ -2581,6 +2613,23 @@
       </div>
       <label class="pool-switch shrink-0">
         <input type="checkbox" id="poolToggle" onchange="togglePool()">
+        <span class="pool-switch-slider"></span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Plan toggle (แผนการเดินทาง) -->
+  <div class="surface rounded-xl p-4 shadow-soft border border-themed">
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-start gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-lg" style="background: color-mix(in srgb, var(--primary) 12%, transparent);">🗺️</div>
+        <div class="min-w-0">
+          <div class="font-semibold text-main text-sm" data-i18n="plan_title">แผนการเดินทาง</div>
+          <div class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="plan_hint">ตารางวัน เวลา สถานที่ พร้อมลิงก์ Google Maps</div>
+        </div>
+      </div>
+      <label class="pool-switch shrink-0">
+        <input type="checkbox" id="planToggle" onchange="togglePlan()">
         <span class="pool-switch-slider"></span>
       </label>
     </div>
@@ -2696,6 +2745,10 @@
       <span data-i18n="nav_record">บันทึก</span>
     </button>
 
+    <button id="navPlan" onclick="switchTab('view-plan')" class="nav-item flex flex-col items-center hidden" data-target="view-plan">
+      <div class="nav-icon-wrap"><i data-lucide="map"></i></div>
+      <span data-i18n="nav_plan">แผน</span>
+    </button>
     <button onclick="switchTab('view-history')" class="nav-item flex flex-col items-center" data-target="view-history">
       <div class="nav-icon-wrap"><i data-lucide="history"></i></div>
       <span data-i18n="nav_history">ประวัติ</span>
@@ -2890,6 +2943,7 @@
       rename_trip: 'เปลี่ยนชื่อทริป',
       delete_trip: 'ลบทริปนี้',
       trash_trips: 'ทริปที่ลบแล้ว (กู้คืนได้ 7 วัน)',
+      nav_plan: 'แผน', plan_title: 'แผนการเดินทาง', plan_hint: 'ตารางวัน เวลา สถานที่ พร้อมลิงก์ Google Maps', plan_add: 'เพิ่มจุด',
       prepaid_label: 'จ่ายล่วงหน้า เช่น ตั๋วเครื่องบิน/ที่พัก (ไม่นับในเฉลี่ยต่อวัน)',
       delete_trip_msg: 'ทริปจะถูกเก็บไว้ 7 วัน กู้คืนได้ก่อนถูกลบถาวร',
       // Offline
@@ -3070,6 +3124,7 @@
       rename_trip: 'Rename trip',
       delete_trip: 'Delete this trip',
       trash_trips: 'Deleted trips (restore within 7 days)',
+      nav_plan: 'Plan', plan_title: 'Trip plan', plan_hint: 'Schedule of places with times and Google Maps links', plan_add: 'Add stop',
       prepaid_label: 'Prepaid, e.g. flights/hotel (excluded from daily average)',
       delete_trip_msg: 'The trip is kept for 7 days and can be restored before it is deleted for good.',
       offline_banner: 'Offline — saves will sync when back online',
@@ -3669,7 +3724,9 @@
     history: [],
     settlements: [],
     balances: {},
-    totalSpent: 0
+    totalSpent: 0,
+    plan: [],
+    hasPlan: false
   };
 
   let historyFilter = 'all';
@@ -4011,7 +4068,7 @@
   // Write operations ที่ queue ได้ตอน offline
   // บันทึก/แก้/ลบรายการ: อัปเดตจอทันที แล้ว sync ขึ้น Firebase เบื้องหลัง (ผู้ใช้ไม่ต้องรอ)
   const FAST_WRITE = new Set(['addExpense', 'editExpense', 'deleteExpense']);
-  const OFFLINE_WRITABLE = new Set(['addExpense', 'editExpense', 'deleteExpense', 'addParticipant', 'deleteParticipant', 'addTrip', 'renameTrip', 'addCategory', 'setTripPool', 'addTopupAll', 'refundPool', 'setTripBudget']);
+  const OFFLINE_WRITABLE = new Set(['addExpense', 'editExpense', 'deleteExpense', 'addParticipant', 'deleteParticipant', 'addTrip', 'renameTrip', 'addCategory', 'setTripPool', 'addTopupAll', 'refundPool', 'setTripBudget', 'addPlanItem', 'editPlanItem', 'deletePlanItem', 'setTripPlan']);
 
   // Helper: cache key สำหรับ getAppData ต่อ trip
   function cacheKeyFor(fnName, args) {
@@ -4087,7 +4144,7 @@
     function watchTrip(tripId) {
       if (watched === tripId) return;
       watchRefs.forEach(r => r.off()); watchRefs = []; latest = {}; watched = tripId;
-      ['trips', 'categories'].concat(tripId ? ['participants/' + tripId, 'expenses/' + tripId] : []).forEach(path => {
+      ['trips', 'categories'].concat(tripId ? ['participants/' + tripId, 'expenses/' + tripId, 'plans/' + tripId] : []).forEach(path => {
         const ref = db.ref(path);
         ref.on('value', snap => { latest[path] = JSON.stringify(snap.val()); scheduleCheck(); });
         watchRefs.push(ref);
@@ -4290,7 +4347,7 @@
         const trips = Object.keys(tripsObj || {}).sort(byKey).map(id => {
           const t = tripsObj[id] || {};
           return { id: String(id), name: String(t.name == null ? '' : t.name), createdAt: t.createdAt || null,
-                   hasPool: t.hasPool === true || t.hasPool === 'true', budget: Number(t.budget) || 0 };
+                   hasPool: t.hasPool === true || t.hasPool === 'true', budget: Number(t.budget) || 0, hasPlan: t.hasPlan === true };
         });
         if (trips.length === 0) {
           // ไม่มีทริปเลย (เช่น ลบหมดแล้ว) → คืนสถานะว่าง ให้แอปขึ้นหน้าสร้างทริป
@@ -4299,17 +4356,19 @@
             .filter(c => c.name !== '' && c.name != null)
             .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦' }));
           return { trips: [], activeTripId: null, hasPool: false, participants: [], categories: emptyCats,
-                   history: [], totalSpent: 0, settlements: [], balances: {}, pool: computePoolSummary([], []), trash, budget: 0 };
+                   history: [], totalSpent: 0, settlements: [], balances: {}, pool: computePoolSummary([], []), trash, budget: 0, hasPlan: false, plan: [] };
         }
         let activeTripId = requestedTripId ? String(requestedTripId) : null;
         if (!activeTripId || !trips.find(t => t.id === activeTripId)) activeTripId = trips[trips.length - 1].id;
         const activeTrip = trips.find(t => t.id === activeTripId);
         const hasPool = activeTrip ? activeTrip.hasPool : false;
         const budget = activeTrip ? activeTrip.budget : 0;
+        const hasPlan = activeTrip ? activeTrip.hasPlan : false;
 
-        const [participants, expObj] = await Promise.all([
-          participantsOf(activeTripId), read('expenses/' + activeTripId)
+        const [participants, expObj, plansObj] = await Promise.all([
+          participantsOf(activeTripId), read('expenses/' + activeTripId), read('plans/' + activeTripId)
         ]);
+        const plan = toPlan(plansObj);
         const categories = Object.keys(catsObj || {}).sort().map(k => catsObj[k] || {})
           .filter(c => c.name !== '' && c.name != null)
           .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦' }));
@@ -4333,7 +4392,7 @@
         const pool = computePoolSummary(rows, participants);
         const settlements = computeSettlements(balances);
         try { watchTrip(activeTripId); } catch (e) { console.warn('watch failed', e); }
-        return { trips, activeTripId, hasPool, budget, participants, categories, history, totalSpent, settlements, balances, pool, trash };
+        return { trips, activeTripId, hasPool, budget, hasPlan, plan, participants, categories, history, totalSpent, settlements, balances, pool, trash };
       } catch (err) {
         return { error: 'เกิดข้อผิดพลาด: ' + (err && err.message || err) };
       }
@@ -4438,6 +4497,56 @@
       if (await read('trips/' + tripId)) await write({ ['trips/' + tripId + '/budget']: v > 0 ? v : null });
       return getAppData(tripId);
     }
+    // ---------- แผนการเดินทาง (timeline) ----------
+    const safeHttp = (u) => {
+      let v = String(u == null ? '' : u).trim();
+      if (!v) return null;
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) v = 'https://' + v;
+      try { const x = new URL(v); return /^https?:$/.test(x.protocol) ? x.href : null; } catch (e) { return null; }
+    };
+    function planClean(it) {
+      it = it || {};
+      return {
+        date: validDay(it.date) ? String(it.date).slice(0, 10) : null,
+        time: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(it.time || '')) ? String(it.time) : null,
+        place: String(it.place == null ? '' : it.place).trim().slice(0, 200),
+        mapUrl: safeHttp(it.mapUrl),
+        note: String(it.note == null ? '' : it.note).trim().slice(0, 500) || null
+      };
+    }
+    const planIdOk = (id) => /^[A-Za-z0-9_-]{1,40}$/.test(String(id || ''));
+    function toPlan(obj) {
+      return Object.keys(obj || {}).filter(planIdOk).map(id => {
+        const p = obj[id] || {};
+        return { id, date: p.date || '', time: p.time || '', place: String(p.place || ''), mapUrl: p.mapUrl || '', note: p.note || '' };
+      }).filter(p => p.date).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (a.time < b.time ? -1 : a.time > b.time ? 1 : 0) || (a.id < b.id ? -1 : 1));
+    }
+    async function addPlanItem(tripId, item) {
+      await online();
+      const id = planIdOk(item && item.id) ? String(item.id) : 'p' + uniqueTs().toString(36);
+      const rec = planClean(item);
+      if (rec.date && (rec.place || rec.mapUrl)) await write({ ['plans/' + tripId + '/' + id]: rec });
+      return getAppData(tripId);
+    }
+    async function editPlanItem(tripId, item) {
+      await online();
+      if (item && planIdOk(item.id) && await read('plans/' + tripId + '/' + item.id)) {
+        const rec = planClean(item), u = {};
+        Object.keys(rec).forEach(k => { u['plans/' + tripId + '/' + item.id + '/' + k] = rec[k]; });
+        if (rec.date && (rec.place || rec.mapUrl)) await write(u);
+      }
+      return getAppData(tripId);
+    }
+    async function deletePlanItem(tripId, id) {
+      await online();
+      if (planIdOk(id)) await write({ ['plans/' + tripId + '/' + id]: null });
+      return getAppData(tripId);
+    }
+    async function setTripPlan(tripId, enabled) {
+      await online();
+      if (await read('trips/' + tripId)) await write({ ['trips/' + tripId + '/hasPlan']: (enabled === true || enabled === 'true') ? true : null });
+      return getAppData(tripId);
+    }
     async function setTripPool(tripId, enabled) {
       await online();
       if (await read('trips/' + tripId)) {
@@ -4455,13 +4564,13 @@
     // ลบแบบเก็บไว้ในถังขยะ 7 วัน: ย้ายข้อมูลไป trashData/{id} + index เล็กๆ ที่ trash/{id}
     async function deleteTrip(tripId) {
       await online();
-      const [trip, parts, exps] = await Promise.all([
-        read('trips/' + tripId), read('participants/' + tripId), read('expenses/' + tripId)]);
-      const updates = { ['trips/' + tripId]: null, ['participants/' + tripId]: null, ['expenses/' + tripId]: null };
+      const [trip, parts, exps, plans] = await Promise.all([
+        read('trips/' + tripId), read('participants/' + tripId), read('expenses/' + tripId), read('plans/' + tripId)]);
+      const updates = { ['trips/' + tripId]: null, ['participants/' + tripId]: null, ['expenses/' + tripId]: null, ['plans/' + tripId]: null };
       if (trip) {
         updates['trash/' + tripId] = { name: String(trip.name == null ? '' : trip.name), deletedAt: Date.now(),
                                        expenseCount: Object.keys(exps || {}).length, hasPool: trip.hasPool === true };
-        updates['trashData/' + tripId] = { trip, participants: parts || null, expenses: exps || null };
+        updates['trashData/' + tripId] = { trip, participants: parts || null, expenses: exps || null, plans: plans || null };
       }
       await write(updates);
       return getAppData(null);
@@ -4472,7 +4581,7 @@
       if (data && data.trip) {
         await write({
           ['trips/' + tripId]: data.trip, ['participants/' + tripId]: data.participants || null,
-          ['expenses/' + tripId]: data.expenses || null, ['trash/' + tripId]: null, ['trashData/' + tripId]: null });
+          ['expenses/' + tripId]: data.expenses || null, ['plans/' + tripId]: data.plans || null, ['trash/' + tripId]: null, ['trashData/' + tripId]: null });
         return getAppData(tripId);
       }
       return getAppData(null);
@@ -4534,7 +4643,7 @@
     // ---------- dispatcher (whitelist เหมือน ALLOWED_FUNCTIONS เดิม) ----------
     const API = { getAppData, addExpense, editExpense, deleteExpense, addTopupAll, refundPool,
                   addTrip, renameTrip, deleteTrip, setTripPool, addParticipant, deleteParticipant,
-                  addCategory, deleteCategory, restoreTrip, purgeTrash, setTripBudget };
+                  addCategory, deleteCategory, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan };
     // ตำแหน่ง arg ที่ใช้เก็บ idempotency key — stamp ลง array เดิม (ตัวเดียวกับที่แอป queue) เพื่อให้ retry ใช้ id เดิม
     const IDEM_POS = { addTopupAll: 5, refundPool: 1, addTrip: 1 };
     async function call(fn, args) {
@@ -4689,6 +4798,19 @@
       const tr = (appState.trips || []).find(x => String(x.id) === String(tripId));
       if (tr) tr.hasPool = (enabled === true || enabled === 'true');
       if (String(tripId) === String(active)) appState.hasPool = (enabled === true || enabled === 'true');
+    } else if (fnName === 'addPlanItem' || fnName === 'editPlanItem') {
+      const tripId = args[0], it = args[1] || {};
+      if (String(tripId) !== String(active)) return;
+      const rec = { id: String(it.id), date: String(it.date || '').slice(0, 10), time: it.time || '', place: it.place || '', mapUrl: it.mapUrl || '', note: it.note || '' };
+      appState.plan = sortPlan((appState.plan || []).filter(p => String(p.id) !== rec.id).concat([rec]));
+    } else if (fnName === 'deletePlanItem') {
+      if (String(args[0]) !== String(active)) return;
+      appState.plan = (appState.plan || []).filter(p => String(p.id) !== String(args[1]));
+    } else if (fnName === 'setTripPlan') {
+      const tripId = args[0], on = (args[1] === true || args[1] === 'true');
+      const tr = (appState.trips || []).find(x => String(x.id) === String(tripId));
+      if (tr) tr.hasPlan = on;
+      if (String(tripId) === String(active)) appState.hasPlan = on;
     } else if (fnName === 'setTripBudget') {
       const tripId = args[0], v = Number(args[1]) || 0;
       const tr = (appState.trips || []).find(x => String(x.id) === String(tripId));
@@ -5051,6 +5173,7 @@
   function updateAllUI() {
     // Pool feature toggle — แสดง/ซ่อน UI elements ที่เกี่ยวข้อง
     updatePoolUI();
+    updatePlanUI();   // แท็บ/สวิตช์แผนการเดินทาง + วาด timeline
 
     // Header trip selector
     const selector = document.getElementById('tripSelector');
@@ -5160,6 +5283,7 @@
     document.querySelector(`[data-target="${tabId}"]`).classList.add('active');
     const scroller = document.getElementById('appContent');
     if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+    if (tabId === 'view-plan') { renderPlan(); setTimeout(scrollPlanToToday, 150); }   // เปิดแผน → เลื่อนไปวันนี้/จุดถัดไป
 
     // เข้าหน้า Add ใหม่ (ไม่ใช่ edit) → set วันที่เป็นวันนี้
     if (tabId === 'view-add' && !inEdit) {
@@ -6101,6 +6225,181 @@
         showToast('เพิ่มเพื่อนสำเร็จ', 'success');
       });
     };
+  }
+
+  // ============ แผนการเดินทาง (timeline) ============
+  const planPad = n => String(n).padStart(2, '0');
+  const planYMD = d => d.getFullYear() + '-' + planPad(d.getMonth() + 1) + '-' + planPad(d.getDate());
+  const planDate = ymd => { const p = String(ymd).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); };
+  const planIdSafe = id => String(id == null ? '' : id).replace(/[^A-Za-z0-9_-]/g, '');
+  function sortPlan(list) {
+    return (list || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) ||
+      ((a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0) || (String(a.id) < String(b.id) ? -1 : 1));
+  }
+  // ลิงก์ที่ปลอดภัย (http/https เท่านั้น) — ข้อมูลมาจากฐานข้อมูล จึงตรวจซ้ำตอนแสดงผล
+  function planSafeUrl(u) {
+    let v = String(u == null ? '' : u).trim();
+    if (!v) return '';
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) v = 'https://' + v;
+    try { const x = new URL(v); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; }
+  }
+  // กดสถานที่ → เปิด Google Maps (มีลิงก์ใช้ลิงก์นั้น ไม่มีลิงก์ค้นหาจากชื่อ)
+  function planMapsLink(it) {
+    return planSafeUrl(it.mapUrl) || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(it.place || ''));
+  }
+  // ลิงก์แบบ /maps/place/ชื่อ/... หรือ ?q=ชื่อ → ดึงชื่อสถานที่ให้อัตโนมัติ (ลิงก์สั้น maps.app.goo.gl อ่านชื่อไม่ได้)
+  function planNameFromUrl(u) {
+    try {
+      const x = new URL(planSafeUrl(u));
+      const m = x.pathname.match(/\/maps\/place\/([^/@]+)/);
+      if (m) return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim();
+      const q = x.searchParams.get('q') || x.searchParams.get('query');
+      if (q && !/^-?\d+(\.\d+)?,\s*-?\d+/.test(q)) return q.trim();
+    } catch (e) {}
+    return '';
+  }
+
+  function updatePlanUI() {
+    const on = !!(appState && appState.hasPlan);
+    const navBtn = document.getElementById('navPlan');
+    if (navBtn) navBtn.classList.toggle('hidden', !on);
+    const grid = navBtn && navBtn.parentElement;
+    if (grid) grid.style.gridTemplateColumns = on ? 'repeat(6, minmax(0, 1fr))' : '';
+    const tg = document.getElementById('planToggle');
+    if (tg) tg.checked = on;
+    // ปิดฟีเจอร์ขณะอยู่หน้านี้ → กลับหน้าสรุป
+    const view = document.getElementById('view-plan');
+    if (!on && view && view.classList.contains('active')) switchTab('view-summary');
+    if (on) renderPlan();
+  }
+
+  function togglePlan() {
+    const en = getLang() === 'en';
+    const next = !(appState && appState.hasPlan);
+    callBackend('setTripPlan', [appState.activeTripId, next], res => {
+      appState = res;
+      updateAllUI();
+      showToast(next ? (en ? 'Trip plan turned on' : 'เปิดแผนการเดินทางแล้ว') : (en ? 'Trip plan turned off' : 'ปิดแผนการเดินทางแล้ว'), 'success');
+    });
+  }
+
+  function renderPlan() {
+    const box = document.getElementById('planTimeline');
+    if (!box) return;
+    const en = getLang() === 'en', locale = en ? 'en-US' : 'th-TH';
+    const items = sortPlan((appState && appState.plan) || []);
+    if (!items.length) {
+      box.innerHTML = `<div class="text-center py-12 px-6 surface rounded-2xl border border-themed">
+        <div class="text-5xl mb-3">🗺️</div>
+        <div class="font-semibold text-main">${en ? 'No plans yet' : 'ยังไม่มีแผนการเดินทาง'}</div>
+        <div class="text-sm text-soft mt-1 mb-4">${en ? 'Add places with date, time and a Google Maps link' : 'เพิ่มสถานที่ วัน เวลา พร้อมลิงก์ Google Maps'}</div>
+        <button onclick="openPlanModal()" class="px-4 py-2 rounded-full text-sm font-semibold" style="background: var(--primary); color: var(--primary-text);">${en ? '+ Add first stop' : '+ เพิ่มจุดแรก'}</button></div>`;
+      return;
+    }
+    const now = new Date(), today = planYMD(now), nowHM = planPad(now.getHours()) + ':' + planPad(now.getMinutes());
+    const nextItem = items.find(it => it.date > today || (it.date === today && (!it.time || it.time >= nowHM)));
+    const nextId = nextItem && nextItem.date === today ? nextItem.id : null;     // ไฮไลต์ "ถัดไป" เฉพาะเมื่ออยู่ในวันของแผน
+    const first = planDate(items[0].date);
+    const days = []; const byDate = {};
+    items.forEach(it => { if (!byDate[it.date]) { byDate[it.date] = []; days.push(it.date); } byDate[it.date].push(it); });
+
+    box.innerHTML = days.map(date => {
+      const dObj = planDate(date), dayNo = Math.round((dObj - first) / 86400000) + 1, isToday = date === today;
+      const label = dObj.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+      const rows = byDate[date].map((it, ri, arr) => {
+        const past = it.date < today || (it.date === today && it.time && it.time < nowHM);
+        const isNext = it.id === nextId;
+        const sid = planIdSafe(it.id), href = planMapsLink(it);
+        return `<div class="plan-item${past ? ' past' : ''}${isNext ? ' next' : ''}${ri === 0 ? ' plan-first' : ''}${ri === arr.length - 1 ? ' plan-last' : ''}" ${isNext ? 'id="plan-next"' : ''}>
+          <div class="plan-time">${it.time ? escapeHtml(it.time) : '<span style="font-weight:500;opacity:.7">' + (en ? 'All day' : 'ทั้งวัน') + '</span>'}</div>
+          <div class="plan-rail"><span class="plan-dot"></span></div>
+          <div class="plan-card">
+            <a class="plan-place" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">
+              <span class="pin">📍</span><span style="flex:1;min-width:0">${escapeHtml(it.place || (en ? 'Place' : 'สถานที่'))}</span><i data-lucide="navigation" class="go h-4 w-4"></i>
+            </a>
+            ${it.note ? `<div class="text-xs text-soft mt-1" style="white-space:pre-line;word-break:break-word">${escapeHtml(it.note)}</div>` : ''}
+            ${isNext ? `<div class="text-[10px] font-bold mt-1.5" style="color:var(--primary)">${en ? 'NEXT UP' : 'ถัดไป'}</div>` : ''}
+            ${sid ? `<div class="flex justify-end gap-1 mt-1">
+              <button onclick="openPlanModal('${sid}')" aria-label="${en ? 'Edit' : 'แก้ไข'}" class="p-1.5 rounded-lg text-muted"><i data-lucide="pencil" class="h-3.5 w-3.5"></i></button>
+              <button onclick="deletePlanItemPrompt('${sid}')" aria-label="${en ? 'Delete' : 'ลบ'}" class="p-1.5 rounded-lg text-muted"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button></div>` : ''}
+          </div></div>`;
+      }).join('');
+      return `<div class="plan-day${isToday ? ' today' : ''}" data-date="${date}">
+        <div class="plan-day-head">
+          <span class="plan-day-chip">${en ? 'DAY ' : 'วัน '}${dayNo}</span>
+          <span class="font-semibold text-main text-sm">${escapeHtml(label)}</span>
+          ${isToday ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded" style="background:var(--primary);color:var(--primary-text)">${en ? 'TODAY' : 'วันนี้'}</span>` : ''}
+          <button onclick="openPlanModal(null,'${date}')" class="ml-auto p-1.5 rounded-lg text-muted" aria-label="${en ? 'Add stop' : 'เพิ่มจุด'}"><i data-lucide="plus" class="h-4 w-4"></i></button>
+        </div>${rows}</div>`;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function scrollPlanToToday() {
+    const el = document.getElementById('plan-next') || document.querySelector('.plan-day.today');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  function openPlanModal(id, presetDate) {
+    const en = getLang() === 'en';
+    const cur = id ? ((appState.plan || []).find(p => String(p.id) === String(id))) : null;
+    const items = sortPlan(appState.plan || []);
+    const defDate = cur ? cur.date : (presetDate || (items.length ? items[items.length - 1].date : planYMD(new Date())));
+    const v = x => escapeHtml(x == null ? '' : String(x));
+    document.getElementById('inputModalTitle').innerText = cur ? (en ? 'Edit stop' : 'แก้ไขจุดหมาย') : (en ? 'Add stop' : 'เพิ่มจุดหมาย');
+    document.getElementById('inputModalBody').innerHTML = `
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block"><span class="text-[11px] text-soft">${en ? 'Date' : 'วันที่'}</span>
+          <input type="date" id="planDate" class="w-full py-2 px-3 input-themed rounded-lg" value="${v(defDate)}"></label>
+        <label class="block"><span class="text-[11px] text-soft">${en ? 'Time (optional)' : 'เวลา (ไม่บังคับ)'}</span>
+          <input type="time" id="planTime" class="w-full py-2 px-3 input-themed rounded-lg" value="${v(cur ? cur.time : '')}"></label>
+      </div>
+      <label class="block mt-2"><span class="text-[11px] text-soft">${en ? 'Place' : 'สถานที่'}</span>
+        <input type="text" id="planPlace" maxlength="200" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${en ? 'e.g. Senso-ji Temple' : 'เช่น วัดเซ็นโซจิ'}" value="${v(cur ? cur.place : '')}" autocomplete="off"></label>
+      <label class="block mt-2"><span class="text-[11px] text-soft">${en ? 'Google Maps link' : 'ลิงก์ Google Maps'}</span>
+        <input type="text" id="planUrl" inputmode="url" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="https://maps.app.goo.gl/..." value="${v(cur ? cur.mapUrl : '')}" autocomplete="off" autocapitalize="off"></label>
+      <div class="flex items-center justify-between mt-1.5">
+        <span class="text-[11px] text-muted">${en ? 'Google Maps → Share → Copy link' : 'Google Maps → แชร์ → คัดลอกลิงก์'}</span>
+        <a id="planSearchLink" href="#" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold" style="color:var(--primary)">${en ? 'Find in Google Maps ↗' : 'ค้นหาใน Google Maps ↗'}</a>
+      </div>
+      <label class="block mt-2"><span class="text-[11px] text-soft">${en ? 'Note (optional)' : 'โน้ต (ไม่บังคับ)'}</span>
+        <textarea id="planNote" rows="2" maxlength="500" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${en ? 'e.g. booking no., opening hours' : 'เช่น เลขที่จอง เวลาเปิด-ปิด'}">${v(cur ? cur.note : '')}</textarea></label>`;
+    const placeEl = document.getElementById('planPlace'), urlEl = document.getElementById('planUrl'), srch = document.getElementById('planSearchLink');
+    const syncSearch = () => { srch.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(placeEl.value.trim() || ''); };
+    placeEl.addEventListener('input', syncSearch); syncSearch();
+    // วางลิงก์แล้วชื่อสถานที่ยังว่าง → เติมชื่อจากลิงก์ให้
+    urlEl.addEventListener('input', () => { if (!placeEl.value.trim()) { const n = planNameFromUrl(urlEl.value); if (n) { placeEl.value = n; syncSearch(); } } });
+    toggleModal('inputModal', true);
+    document.getElementById('inputModalSubmit').onclick = () => {
+      const date = document.getElementById('planDate').value;
+      let place = placeEl.value.trim();
+      const rawUrl = urlEl.value.trim();
+      const mapUrl = rawUrl ? planSafeUrl(rawUrl) : '';
+      if (!date) return showToast(en ? 'Pick a date' : 'เลือกวันที่ก่อน', 'error');
+      if (rawUrl && !mapUrl) return showToast(en ? 'The link is not valid' : 'ลิงก์ไม่ถูกต้อง', 'error');
+      if (!place && mapUrl) place = planNameFromUrl(mapUrl);
+      if (!place && !mapUrl) return showToast(en ? 'Enter a place or a link' : 'กรอกชื่อสถานที่หรือลิงก์', 'error');
+      const item = { id: cur ? cur.id : 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        date, time: document.getElementById('planTime').value || '', place, mapUrl, note: document.getElementById('planNote').value.trim() };
+      closeModal('inputModal');
+      callBackend(cur ? 'editPlanItem' : 'addPlanItem', [appState.activeTripId, item], res => {
+        appState = res;
+        updateAllUI();
+        showToast(cur ? (en ? 'Saved' : 'บันทึกแล้ว') : (en ? 'Stop added' : 'เพิ่มจุดหมายแล้ว'), 'success');
+      });
+    };
+  }
+
+  function deletePlanItemPrompt(id) {
+    const en = getLang() === 'en';
+    const it = (appState.plan || []).find(p => String(p.id) === String(id));
+    confirmAction(en ? 'Delete this stop?' : 'ลบจุดหมายนี้?', it ? `"${it.place}"` : '', () => {
+      callBackend('deletePlanItem', [appState.activeTripId, id], res => {
+        appState = res;
+        updateAllUI();
+        showToast(en ? 'Deleted' : 'ลบแล้ว', 'success');
+      });
+    });
   }
 
   // ============ งบประมาณทริป ============
@@ -8367,7 +8666,7 @@
       if (item.fnName === 'deleteExpense' && String(a[0]) === tid) a[0] = rid;
       // operations ที่อ้าง tripId เป็น arg (เมื่อ tempId เป็น trip id)
       ['deleteTrip', 'renameTrip', 'setTripPool', 'addParticipant', 'deleteParticipant',
-       'addCategory', 'deleteCategory', 'addTopupAll', 'refundPool'].forEach(fn => {
+       'addCategory', 'deleteCategory', 'addTopupAll', 'refundPool', 'setTripBudget', 'addPlanItem', 'editPlanItem', 'deletePlanItem', 'setTripPlan'].forEach(fn => {
         if (item.fnName !== fn) return;
         // tripId อยู่ตำแหน่งต่างกันแล้วแต่ฟังก์ชัน — แทนทุก element ที่ตรง tempId
         for (let i = 0; i < a.length; i++) {
