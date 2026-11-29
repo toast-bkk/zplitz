@@ -1013,6 +1013,8 @@
     .plan-place .pin { flex: none; }
     .plan-place .go { flex: none; color: var(--primary); margin-top: 2px; }
 
+    .header-icon-btn.active { background: var(--primary-soft); color: var(--primary); }
+
     /* ตัวเลือกภาษา 2 ปุ่ม */
     .lang-seg { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--surface-3); flex: none; }
     .lang-seg button { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--text-2); line-height: 1.2; }
@@ -2113,6 +2115,10 @@
   <button onclick="toggleTheme()" class="header-icon-btn" id="themeToggleBtn" aria-label="สลับโหมดมืด/สว่าง/ตามระบบ">
     <i data-lucide="sun-moon" class="h-[18px] w-[18px]" id="themeIcon"></i>
   </button>
+  <!-- ตั้งค่า: แสดงที่แถบบนเมื่อเปิดแผนการเดินทาง (ปุ่มแผนไปแทนที่ในแถบล่าง) -->
+  <button onclick="switchTab('view-settings')" class="header-icon-btn hidden" id="topSettingsBtn" aria-label="ตั้งค่า">
+    <i data-lucide="settings" class="h-[18px] w-[18px]"></i>
+  </button>
 </header>
 
 <!-- Top progress bar — แสดงเมื่อกำลังบันทึก/โหลดข้อมูล (อยู่ใต้ header) -->
@@ -2539,9 +2545,12 @@
 <main id="view-plan" class="page-view w-full max-w-md mx-auto p-4 space-y-3">
   <div class="flex justify-between items-center px-1">
     <h3 class="font-bold text-main text-lg flex items-center gap-2"><span>🗺️</span><span data-i18n="plan_title">แผนการเดินทาง</span></h3>
-    <button onclick="openPlanModal()" class="px-3 py-1.5 rounded-full text-sm font-semibold flex items-center gap-1" style="background: var(--primary); color: var(--primary-text);">
-      <i data-lucide="plus" class="h-4 w-4"></i><span data-i18n="plan_add">เพิ่มจุด</span>
-    </button>
+    <div class="flex items-center gap-2">
+      <button onclick="openPlanShare()" class="p-2 rounded-full surface-2 text-soft" aria-label="แชร์แผน"><i data-lucide="share-2" class="h-4 w-4"></i></button>
+      <button onclick="openPlanModal()" class="px-3 py-1.5 rounded-full text-sm font-semibold flex items-center gap-1" style="background: var(--primary); color: var(--primary-text);">
+        <i data-lucide="plus" class="h-4 w-4"></i><span data-i18n="plan_add">เพิ่มจุด</span>
+      </button>
+    </div>
   </div>
   <div id="planTimeline"></div>
 </main>
@@ -2745,10 +2754,6 @@
       <span data-i18n="nav_record">บันทึก</span>
     </button>
 
-    <button id="navPlan" onclick="switchTab('view-plan')" class="nav-item flex flex-col items-center hidden" data-target="view-plan">
-      <div class="nav-icon-wrap"><i data-lucide="map"></i></div>
-      <span data-i18n="nav_plan">แผน</span>
-    </button>
     <button onclick="switchTab('view-history')" class="nav-item flex flex-col items-center" data-target="view-history">
       <div class="nav-icon-wrap"><i data-lucide="history"></i></div>
       <span data-i18n="nav_history">ประวัติ</span>
@@ -2756,6 +2761,11 @@
     <button onclick="switchTab('view-settings')" class="nav-item flex flex-col items-center" data-target="view-settings">
       <div class="nav-icon-wrap"><i data-lucide="settings"></i></div>
       <span data-i18n="nav_settings">ตั้งค่า</span>
+    </button>
+    <!-- เปิดแผนการเดินทาง: ปุ่มนี้มาแทนที่ปุ่มตั้งค่า (ตั้งค่าย้ายไปแถบบน) -->
+    <button id="navPlan" onclick="switchTab('view-plan')" class="nav-item flex flex-col items-center hidden" data-target="view-plan">
+      <div class="nav-icon-wrap"><i data-lucide="map"></i></div>
+      <span data-i18n="nav_plan">แผน</span>
     </button>
   </div>
 </nav>
@@ -5281,6 +5291,7 @@
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
     document.getElementById(tabId).classList.add('active');
     document.querySelector(`[data-target="${tabId}"]`).classList.add('active');
+    { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
     if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
     if (tabId === 'view-plan') { renderPlan(); setTimeout(scrollPlanToToday, 150); }   // เปิดแผน → เลื่อนไปวันนี้/จุดถัดไป
@@ -6261,10 +6272,17 @@
 
   function updatePlanUI() {
     const on = !!(appState && appState.hasPlan);
+    // เปิดแผน: ปุ่ม "แผน" แทนที่ปุ่ม "ตั้งค่า" ในแถบล่าง และตั้งค่าไปอยู่แถบบนข้างปุ่มธีม / ปิดแผน: กลับเป็นเหมือนเดิม
     const navBtn = document.getElementById('navPlan');
     if (navBtn) navBtn.classList.toggle('hidden', !on);
-    const grid = navBtn && navBtn.parentElement;
-    if (grid) grid.style.gridTemplateColumns = on ? 'repeat(6, minmax(0, 1fr))' : '';
+    const navSettings = document.querySelector('.nav-item[data-target="view-settings"]');
+    if (navSettings) navSettings.classList.toggle('hidden', on);
+    const topSettings = document.getElementById('topSettingsBtn');
+    if (topSettings) {
+      topSettings.classList.toggle('hidden', !on);
+      const sv = document.getElementById('view-settings');
+      topSettings.classList.toggle('active', !!(sv && sv.classList.contains('active')));
+    }
     const tg = document.getElementById('planToggle');
     if (tg) tg.checked = on;
     // ปิดฟีเจอร์ขณะอยู่หน้านี้ → กลับหน้าสรุป
@@ -6329,10 +6347,225 @@
           <span class="plan-day-chip">${en ? 'DAY ' : 'วัน '}${dayNo}</span>
           <span class="font-semibold text-main text-sm">${escapeHtml(label)}</span>
           ${isToday ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded" style="background:var(--primary);color:var(--primary-text)">${en ? 'TODAY' : 'วันนี้'}</span>` : ''}
-          <button onclick="openPlanModal(null,'${date}')" class="ml-auto p-1.5 rounded-lg text-muted" aria-label="${en ? 'Add stop' : 'เพิ่มจุด'}"><i data-lucide="plus" class="h-4 w-4"></i></button>
+          ${byDate[date].filter(x => x.place || x.mapUrl).length >= 2 ? `<button onclick="openDayRoute('${date}')" class="ml-auto text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1" style="color:var(--primary);background:var(--primary-soft)"><i data-lucide="route" class="h-3.5 w-3.5"></i>${en ? 'Route for the day' : 'เส้นทางทั้งวัน'}</button>` : '<span class="ml-auto"></span>'}
+          <button onclick="openPlanModal(null,'${date}')" class="p-1.5 rounded-lg text-muted" aria-label="${en ? 'Add stop' : 'เพิ่มจุด'}"><i data-lucide="plus" class="h-4 w-4"></i></button>
         </div>${rows}</div>`;
     }).join('');
     if (window.lucide) lucide.createIcons();
+  }
+
+  // ---------- เส้นทางทั้งวัน (Google Maps directions) ----------
+  // พิกัดจากลิงก์ (@lat,lng / !3d..!4d..) แม่นกว่าชื่อ — ลิงก์สั้นไม่มีพิกัด จึงใช้ชื่อสถานที่
+  function planCoordsFromUrl(u) {
+    const s = String(u || '');
+    const m = s.match(/@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/) || s.match(/!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/) ||
+              s.match(/[?&](?:q|query|ll|destination)=(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/);
+    return m ? m[1] + ',' + m[2] : '';
+  }
+  const planStopQuery = it => planCoordsFromUrl(it.mapUrl) || String(it.place || '').trim();
+  // Google: เปิดบนเบราว์เซอร์มือถือใส่จุดแวะได้ไม่เกิน 3 (ต้นทาง + 3 + ปลายทาง = 5 จุดต่อลิงก์), อื่นๆ ไม่เกิน 9; ลิงก์ยาวไม่เกิน 2,048 ตัวอักษร
+  function planRouteLinks(date) {
+    const stops = sortPlan(appState.plan || []).filter(p => p.date === date).map(p => ({ q: planStopQuery(p), name: p.place || planStopQuery(p) })).filter(s => s.q)
+      .filter((s, i, a) => i === 0 || s.q !== a[i - 1].q);
+    const build = seg => 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(seg[0].q) +
+      '&destination=' + encodeURIComponent(seg[seg.length - 1].q) +
+      (seg.length > 2 ? '&waypoints=' + encodeURIComponent(seg.slice(1, -1).map(s => s.q).join('|')) : '');
+    const maxPer = (typeof isMobileDevice === 'function' && isMobileDevice()) ? 5 : 11;
+    const links = [];
+    let i = 0;
+    while (i < stops.length - 1) {
+      let n = Math.min(maxPer, stops.length - i);
+      while (n > 2 && build(stops.slice(i, i + n)).length > 1900) n--;
+      const seg = stops.slice(i, i + n);
+      links.push({ url: build(seg), from: seg[0].name, to: seg[seg.length - 1].name });
+      i += n - 1;   // จุดสุดท้ายของช่วงนี้ = จุดเริ่มของช่วงถัดไป
+    }
+    return { stops: stops.length, links };
+  }
+  // เปิดลิงก์ผ่านปุ่มลิงก์ชั่วคราว (ใน PWA ได้พฤติกรรมเดียวกับการแตะลิงก์ — ส่งต่อไปแอป Google Maps ได้)
+  function planOpen(url) {
+    const a = document.createElement('a');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  function openDayRoute(date) {
+    const en = getLang() === 'en';
+    const r = planRouteLinks(date);
+    if (r.stops < 2) return showToast(en ? 'Add at least 2 stops for a route' : 'ต้องมีอย่างน้อย 2 จุดในวันนั้นถึงจะสร้างเส้นทางได้', 'info');
+    if (r.links.length === 1) { planOpen(r.links[0].url); return; }
+    askChoice({
+      icon: '🧭',
+      title: en ? 'Route for the whole day' : 'เส้นทางทั้งวัน',
+      msg: en ? `Google Maps takes up to 5 stops per link on mobile, so this day is split into ${r.links.length} parts.` : `Google Maps ใส่ได้สูงสุด 5 จุดต่อลิงก์บนมือถือ จึงแบ่งวันนี้เป็น ${r.links.length} ช่วง`,
+      buttons: r.links.map((l, k) => ({ label: `${k + 1}. ${l.from} → ${l.to}`, kind: k === 0 ? 'primary' : 'plain', onClick: () => planOpen(l.url) }))
+        .concat([{ label: en ? 'Close' : 'ปิด', kind: 'plain' }])
+    });
+  }
+
+  // ---------- แชร์แผน ----------
+  function planTripName() { const t = (appState.trips || []).find(x => x.id === appState.activeTripId); return t ? t.name : ''; }
+  function planDayLabel(date) { return planDate(date).toLocaleDateString(getLang() === 'en' ? 'en-US' : 'th-TH', { weekday: 'short', day: 'numeric', month: 'short' }); }
+  function planShareText() {
+    const en = getLang() === 'en';
+    const items = sortPlan(appState.plan || []);
+    if (!items.length) return '';
+    const first = planDate(items[0].date);
+    const out = [`🗺️ ${en ? 'Trip plan' : 'แผนการเดินทาง'} — ${planTripName()}`];
+    let last = null;
+    items.forEach(it => {
+      if (it.date !== last) {
+        last = it.date;
+        out.push('', `📅 ${en ? 'Day' : 'วัน'} ${Math.round((planDate(it.date) - first) / 86400000) + 1} · ${planDayLabel(it.date)}`);
+      }
+      out.push(`${it.time ? it.time + ' ' : ''}📍 ${it.place || (en ? 'Place' : 'สถานที่')}`);
+      const link = planSafeUrl(it.mapUrl);
+      if (link) out.push('   ' + link);
+      if (it.note) out.push('   📝 ' + it.note.replace(/\s*\n\s*/g, ' '));
+    });
+    return out.join('\n');
+  }
+  async function planShareAsText() {
+    const en = getLang() === 'en';
+    const text = planShareText();
+    if (!text) return showToast(en ? 'Nothing to share yet' : 'ยังไม่มีแผนให้แชร์', 'info');
+    if (navigator.share) {
+      try { await navigator.share({ title: (en ? 'Trip plan — ' : 'แผนการเดินทาง — ') + planTripName(), text }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(text); showToast(en ? 'Copied — paste it in your chat' : 'คัดลอกแล้ว นำไปวางในแชทได้เลย', 'success'); }
+    catch (e) { showToast(en ? 'Could not share' : 'แชร์ไม่สำเร็จ', 'error'); }
+  }
+  // ส่ง/บันทึกรูปหลายหน้า (มือถือใช้เมนูแชร์ ที่อื่นดาวน์โหลดทีละไฟล์)
+  async function shareBlobs(blobs, baseName, title) {
+    const en = getLang() === 'en';
+    const safe = String(baseName || 'plan').replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
+    const files = blobs.map((b, i) => new File([b], `Zplitz-${safe}${blobs.length > 1 ? '-' + (i + 1) + 'of' + blobs.length : ''}.jpg`, { type: 'image/jpeg' }));
+    if (navigator.canShare && navigator.canShare({ files })) {
+      try { await navigator.share({ files, title }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    for (let i = 0; i < files.length; i++) {
+      const url = URL.createObjectURL(files[i]);
+      const a = document.createElement('a'); a.href = url; a.download = files[i].name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      if (i < files.length - 1) await new Promise(r => setTimeout(r, 400));
+    }
+    showToast(en ? (files.length > 1 ? 'Images saved' : 'Image saved') : 'บันทึกรูปแล้ว', 'success');
+  }
+  async function planShareAsImage() {
+    const en = getLang() === 'en';
+    if (!(appState.plan || []).length) return showToast(en ? 'Nothing to share yet' : 'ยังไม่มีแผนให้แชร์', 'info');
+    try {
+      const blobs = await buildPlanImageBlobs();
+      await shareBlobs(blobs, planTripName() || 'plan', (en ? 'Trip plan — ' : 'แผนการเดินทาง — ') + planTripName());
+    } catch (e) { console.error('plan image failed', e); showToast(en ? 'Could not create the image' : 'สร้างรูปไม่สำเร็จ', 'error'); }
+  }
+  function openPlanShare() {
+    const en = getLang() === 'en';
+    if (!(appState.plan || []).length) return showToast(en ? 'Nothing to share yet' : 'ยังไม่มีแผนให้แชร์', 'info');
+    askChoice({
+      icon: '📤',
+      title: en ? 'Share trip plan' : 'แชร์แผนการเดินทาง',
+      msg: en ? 'Send as text (links stay tappable) or as an A4 image.' : 'ส่งเป็นข้อความ (กดลิงก์ได้) หรือเป็นรูป A4',
+      buttons: [
+        { label: en ? 'Send as text' : 'ส่งเป็นข้อความ', kind: 'primary', onClick: () => planShareAsText() },
+        { label: en ? 'Send as A4 image' : 'ส่งเป็นรูป A4', kind: 'plain', onClick: () => planShareAsImage() },
+        { label: en ? 'Cancel' : 'ยกเลิก', kind: 'plain' }
+      ]
+    });
+  }
+
+  // รูป A4 ของแผนการเดินทาง (794×1123 × scale 2) — หลายหน้าถ้ายาว
+  async function buildPlanImageBlobs() {
+    const en = getLang() === 'en';
+    const items = sortPlan(appState.plan || []);
+    const PW = 794, PH = 1123, SCALE = 2, PAD = 36, CW = PW - PAD * 2, FOOT = 44, LIMIT = PH - FOOT;
+    const FONT = '"IBM Plex Sans Thai", "Plus Jakarta Sans", sans-serif';
+    const F = (w, px) => w + ' ' + px + 'px ' + FONT;
+    const C = { bg: '#fdfaf3', card: '#ffffff', line: '#ece5d8', text: '#2b2b2b', soft: '#7a7264', accent: '#c46a2b', accentSoft: '#fbeadc' };
+    const tripName = planTripName() || (en ? 'Trip' : 'ทริป');
+    const loc = en ? 'en-US' : 'th-TH';
+    const dFull = d => planDate(d).toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' });
+    const pages = []; let ctx = null, y = 0;
+    const lines = (text, maxW, maxLines) => {   // ตัดบรรทัดเอง (ไทยไม่มีเว้นวรรค → ตัดทีละตัวอักษรเมื่อยาวเกิน)
+      const out = []; let cur = '';
+      for (const para of String(text).split('\n')) {
+        cur = '';
+        const tokens = para.split(/(\s+)/);
+        for (const tk of tokens) {
+          if (ctx.measureText(cur + tk).width <= maxW) { cur += tk; continue; }
+          if (cur.trim()) { out.push(cur.trimEnd()); cur = ''; }
+          let piece = tk.trimStart();
+          for (const ch of piece) { if (ctx.measureText(cur + ch).width > maxW && cur) { out.push(cur); cur = ''; } cur += ch; }
+        }
+        if (cur.trim() || !out.length) out.push(cur.trimEnd());
+      }
+      if (out.length > maxLines) { out.length = maxLines; out[maxLines - 1] = out[maxLines - 1].replace(/.{0,1}$/, '…'); }
+      return out;
+    };
+    function newPage(first) {
+      const canvas = document.createElement('canvas');
+      canvas.width = PW * SCALE; canvas.height = PH * SCALE;
+      ctx = canvas.getContext('2d'); ctx.scale(SCALE, SCALE);
+      ctx.fillStyle = C.bg; ctx.fillRect(0, 0, PW, PH);
+      pages.push({ canvas, ctx }); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+      if (first) {
+        ctx.fillStyle = C.accent; ctx.fillRect(0, 0, PW, 104);
+        ctx.fillStyle = '#fff'; ctx.font = F('700', 26); ctx.fillText(en ? 'Trip plan' : 'แผนการเดินทาง', PAD, 18);
+        ctx.font = F('600', 16); ctx.fillText(lines(tripName, CW - 90, 1)[0], PAD, 54);
+        ctx.font = F('400', 13); ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.fillText(dFull(items[0].date) + (items[items.length - 1].date !== items[0].date ? ' – ' + dFull(items[items.length - 1].date) : ''), PAD, 78);
+        ctx.textAlign = 'right'; ctx.font = F('700', 16); ctx.fillStyle = '#fff'; ctx.fillText('Zplitz', PW - PAD, 20); ctx.textAlign = 'left';
+        y = 104 + 22;
+      } else {
+        ctx.fillStyle = C.accent; ctx.fillRect(0, 0, PW, 40);
+        ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.font = F('700', 15);
+        ctx.fillText(lines(tripName, CW - 100, 1)[0], PAD, 20); ctx.textAlign = 'right'; ctx.fillText('Zplitz', PW - PAD, 20);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top'; y = 40 + 18;
+      }
+    }
+    const timeX = PAD + 52, railX = PAD + 72, cardX = PAD + 92, cardW = CW - 92;
+    function dayHead(date, dayNo, cont) {
+      ctx.font = F('800', 12);
+      const label = (en ? 'DAY ' : 'วัน ') + dayNo + (cont ? (en ? ' (cont.)' : ' (ต่อ)') : '');
+      const w = ctx.measureText(label).width + 18;
+      roundRect(ctx, PAD, y, w, 22, 11); ctx.fillStyle = C.accentSoft; ctx.fill();
+      ctx.fillStyle = C.accent; ctx.textBaseline = 'middle'; ctx.fillText(label, PAD + 9, y + 11.5);
+      ctx.fillStyle = C.text; ctx.font = F('700', 15); ctx.fillText(planDayLabel(date), PAD + w + 10, y + 11.5);
+      ctx.textBaseline = 'top'; y += 34;
+    }
+    newPage(true);
+    const first = planDate(items[0].date);
+    let lastDate = null;
+    items.forEach(it => {
+      const dayNo = Math.round((planDate(it.date) - first) / 86400000) + 1;
+      ctx.font = F('700', 15); const pl = lines(it.place || (en ? 'Place' : 'สถานที่'), cardW - 28, 3);
+      ctx.font = F('400', 12); const nl = it.note ? lines(it.note, cardW - 28, 3) : [];
+      const cardH = 12 + pl.length * 20 + (nl.length ? 6 + nl.length * 16 : 0) + 12;
+      const newDay = it.date !== lastDate;
+      if (y + (newDay ? 34 : 0) + cardH + 10 > LIMIT) { newPage(false); if (!newDay) dayHead(it.date, dayNo, true); }
+      if (newDay) { if (lastDate !== null) y += 8; dayHead(it.date, dayNo, false); lastDate = it.date; }
+      const top = y;
+      // เส้นไทม์ไลน์ + จุด
+      ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(railX, top - 2); ctx.lineTo(railX, top + cardH + 10); ctx.stroke();
+      ctx.fillStyle = C.card; ctx.beginPath(); ctx.arc(railX, top + 18, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = C.accent; ctx.lineWidth = 3; ctx.stroke();
+      // เวลา
+      ctx.textAlign = 'right'; ctx.fillStyle = C.soft; ctx.font = F('700', 12);
+      ctx.fillText(it.time || (en ? 'All day' : 'ทั้งวัน'), timeX, top + 11); ctx.textAlign = 'left';
+      // การ์ด
+      roundRect(ctx, cardX, top, cardW, cardH, 12); ctx.fillStyle = C.card; ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = C.text; ctx.font = F('700', 15);
+      pl.forEach((l, k) => ctx.fillText(l, cardX + 14, top + 12 + k * 20));
+      if (nl.length) { ctx.fillStyle = C.soft; ctx.font = F('400', 12); nl.forEach((l, k) => ctx.fillText(l, cardX + 14, top + 12 + pl.length * 20 + 6 + k * 16)); }
+      y += cardH + 10;
+    });
+    const N = pages.length;
+    pages.forEach((pg, i) => {
+      const c = pg.ctx; c.textBaseline = 'top'; c.textAlign = 'center'; c.fillStyle = C.soft; c.font = F('400', 11);
+      c.fillText((en ? 'Generated by Zplitz' : 'สร้างโดย Zplitz') + (N > 1 ? '   ·   ' + (en ? 'Page ' : 'หน้า ') + (i + 1) + '/' + N : ''), PW / 2, PH - 28);
+    });
+    return Promise.all(pages.map(pg => new Promise((res, rej) => pg.canvas.toBlob(b => b ? res(b) : rej(new Error('toBlob null')), 'image/jpeg', 0.92))));
   }
 
   function scrollPlanToToday() {
