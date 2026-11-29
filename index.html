@@ -991,6 +991,11 @@
     }
 
     /* ===== Floating Calculator Strip — ลอยใต้ช่อง input ===== */
+    /* ตัวเลือกภาษา 2 ปุ่ม */
+    .lang-seg { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--surface-3); flex: none; }
+    .lang-seg button { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--text-2); line-height: 1.2; }
+    .lang-seg button[aria-pressed="true"] { background: var(--primary); color: var(--primary-text); }
+
     /* ===== แอนิเมชันหลังบันทึก: โทเคนบินไปแท็บประวัติ + รายการใหม่เด้งเข้า ===== */
     .fly-token {
       position: fixed;
@@ -2633,11 +2638,11 @@
       <span data-i18n="settings_app">แอป</span>
     </h3>
     <div class="space-y-1.5">
-      <button onclick="toggleLang()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+      <div class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
         <i data-lucide="languages" class="h-4 w-4 text-soft shrink-0"></i>
         <span class="font-medium text-main flex-1 text-left">Language / ภาษา</span>
-        <span class="text-xs accent-bg-soft px-2 py-0.5 rounded-full font-semibold" id="langBadge">ไทย</span>
-      </button>
+        <div class="lang-seg" role="group" aria-label="Language"><button type="button" data-lang="th" onclick="setLang('th')">ไทย</button><button type="button" data-lang="en" onclick="setLang('en')">English</button></div>
+      </div>
       <button onclick="toggleTheme()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
         <i data-lucide="sun-moon" class="h-4 w-4 text-soft shrink-0" id="navThemeIcon"></i>
         <span class="font-medium text-main flex-1 text-left" data-i18n="settings_theme">ธีม / โหมดมืด</span>
@@ -3080,8 +3085,12 @@
     return localStorage.getItem('trip_lang') || 'th';
   }
   function setLang(lang) {
+    if (lang !== 'th' && lang !== 'en') return;
+    if (lang === getLang()) { paintLangSwitch(); return; }
     localStorage.setItem('trip_lang', lang);
     applyLang();
+    updateSettingsBadges();
+    if (document.getElementById('installGate')) renderInstallGate();   // หน้าติดตั้งต้องเปลี่ยนภาษาตามทันที
   }
   function t(key, vars) {
     let s = (I18N[getLang()] && I18N[getLang()][key]) || I18N.th[key] || key;
@@ -3100,8 +3109,165 @@
     });
     // แสดงเลขเวอร์ชันใน badge — ถามจาก service worker ที่ทำงานอยู่จริง (ไม่ hardcode)
     refreshVersionBadge();
-    // Trigger re-render
-    if (window.appState && window.appState.trips) updateAllUI();
+    // Trigger re-render — เดิมเช็ก window.appState แต่ appState ประกาศด้วย let (ไม่อยู่บน window) จึงไม่เคยวาดหน้าใหม่
+    // ทำให้สลับภาษาแล้วส่วนที่สร้างด้วย JS (ประวัติ/สรุป/ตัวเลือก ฯลฯ) ยังเป็นภาษาเดิมจนกว่าจะรีเฟรช
+    if (typeof appState !== 'undefined' && appState && (appState.activeTripId || (appState.trips && appState.trips.length))) {
+      try { updateAllUI(); } catch (e) { console.warn('re-render after language change failed', e); }
+      try { if (typeof updateWorldClock === 'function') updateWorldClock(); } catch (e) {}
+    }
+    document.documentElement.lang = getLang();   // ให้เบราว์เซอร์/โปรแกรมอ่านหน้าจอเลือกฟอนต์และการตัดคำถูกภาษา
+    startI18nObserver();
+    i18nApplyDom(document.body);                 // แปล/คืนค่าข้อความที่ hardcode ไว้ (สลับกลับไทยได้ตรงเดิม)
+    paintLangSwitch();
+  }
+
+  // ============ แปลข้อความที่ยังเป็นภาษาไทยล้วน (overlay) ============
+  // ข้อความที่ hardcode ไว้ในหน้า/โค้ดจำนวนมากไม่ได้ผ่าน t() — โหมดอังกฤษจะแปลให้ตอนแสดงผล (เก็บต้นฉบับไว้ สลับกลับไทยได้ตรงเดิม)
+  // แปลเฉพาะ "ข้อความที่ตรงทั้งก้อน" ในพจนานุกรม/รูปแบบ — ข้อมูลที่ผู้ใช้พิมพ์เอง (ชื่อทริป/เพื่อน/รายการ) จึงไม่ถูกแตะ
+  const TH_RE = /[\u0E00-\u0E3E\u0E40-\u0E7F]/;   // ตัวอักษรไทย (ไม่รวมสัญลักษณ์ ฿ ซึ่งอยู่ในช่วงเดียวกัน)
+  const EN_EXTRA = {
+    'กำลังโหลด...': 'Loading...', 'เลือก': 'Select', 'ตารางค่าใช้จ่าย': 'Expense table', 'รายการ': 'Items', 'รายคน': 'People',
+    'ใช้เงินจากกองกลาง': 'Pay from the shared pool', 'หารเท่ากันทุกคนอัตโนมัติ ไม่ต้องเลือก': 'Split equally among everyone — no need to select',
+    'ทุกคนต้องเติมเงินเข้ากองเท่ากันเสมอ — กรอกจำนวนเงินที่แต่ละคนต้องจ่าย': 'Everyone tops up the pool equally — enter the amount each person pays',
+    'เฉลี่ย/วัน': 'Avg / day', 'ดูว่าแต่ละรายการ ใครจ่าย ใครหารเท่าไหร่': 'See who paid and how each item is split',
+    'ดูยอดจ่าย ยอดหาร และยอดสุทธิของแต่ละคน': "See each person's paid, share and net balance", 'เต็มจอ': 'Full screen',
+    'กรอกจำนวนเงินก่อน': 'Enter an amount first', 'กรุณากรอกจำนวนเงิน': 'Please enter an amount', 'กรุณากรอกจำนวนเงินต่อคน': 'Please enter an amount per person',
+    'คืนเงินกองที่เหลือ?': 'Refund the remaining pool?', 'คืนเงินกองให้ทุกคนเรียบร้อย': 'Pool refunded to everyone', 'ฉันคือใคร': 'Who am I',
+    'ชื่อทริป เช่น โตเกียว 2026': 'Trip name, e.g. Tokyo 2026', 'ชื่อหมวดหมู่ เช่น ของฝาก': 'Category name, e.g. Souvenirs', 'ชื่อเพื่อน...': 'Friend name...',
+    'ใส่อิโมจิ 1 ตัว เช่น 🎁': 'Add one emoji, e.g. 🎁', 'ตรวจหาอัปเดต': 'Check for updates', 'ทริปนี้': 'this trip', 'ทั้งหมด': 'All',
+    'บันทึกออฟไลน์': 'Saved offline', 'ปิดกองกลางแล้ว': 'Shared pool turned off', 'เปิดใช้กองกลางแล้ว': 'Shared pool turned on', 'มีชื่อนี้แล้ว': 'This name already exists',
+    'ยกเลิกการแก้ไข': 'Cancel edit', 'ยังไม่มียอดค้างชำระ': 'No outstanding balances', 'ลบรายการนี้?': 'Delete this item?', 'รายการนี้จะถูกลบ': 'This item will be deleted',
+    'ลบเฉพาะจากรายชื่อทริปนี้ (รายการเก่ายังคงอยู่)': "Removed from this trip's list only (existing items are kept)",
+    'รายการเก่าที่ใช้หมวดนี้ยังคงอยู่': 'Existing items in this category are kept',
+    'รายการเก่ายังคงอยู่ แต่จะเลือกสกุลนี้ใหม่ไม่ได้': 'Existing items are kept, but this currency can no longer be selected',
+    'ลบสำเร็จ': 'Deleted', 'ลบเรียบร้อย': 'Deleted', 'สรุปเคลียร์หนี้': 'Settlement summary', 'สร้างทริปสำเร็จ': 'Trip created', 'สร้างทริปใหม่': 'Create new trip',
+    'หารเท่าทุกคน': 'Split equally', 'ออฟไลน์ และไม่มีข้อมูลที่ cache ไว้': 'Offline and no cached data', 'ออฟไลน์ — แสดงข้อมูลล่าสุดที่เคยโหลด': 'Offline — showing last loaded data',
+    'ออฟไลน์ — ใช้ข้อมูลปัจจุบัน': 'Offline — using current data', 'โหลดไม่สำเร็จ — แสดงข้อมูลที่เคย cache': "Couldn't load — showing cached data",
+    'โหลดไม่สำเร็จ — ใช้ข้อมูลปัจจุบัน': "Couldn't load — using current data", 'อัปเดตเลย': 'Update now', 'เพิ่มหมวดหมู่สำเร็จ': 'Category added', 'เพิ่มหมวดหมู่ใหม่': 'Add new category',
+    'เพิ่มเพื่อนสำเร็จ': 'Friend added', 'เพิ่มเพื่อนในทริปนี้': 'Add a friend to this trip', 'เพิ่มเพื่อนก่อน': 'Add friends first', 'เปลี่ยนชื่อสำเร็จ': 'Renamed', 'เปลี่ยนชื่อทริป': 'Rename trip',
+    'เลือกคนหารอย่างน้อย 1 คน': 'Select at least 1 person to split with', 'แก้ไขแล้ว': 'Edited', 'ไม่ทราบสาเหตุ': 'Unknown reason', 'ไม่มีเงินเหลือในกองให้คืน': 'No money left in the pool to refund',
+    '➕ เพิ่มหมวดหมู่...': '➕ Add category...', '➕ เพิ่มหมวดหมู่': '➕ Add category', '— เลือกหมวดหมู่ —': '— Select category —', '— เลือกผู้จ่าย —': '— Select payer —',
+    '— เลือกผู้รับ —': '— Select recipient —', '— ไม่มีเพื่อน —': '— No friends —', '🏦 กองกลาง': '🏦 Shared pool', '🤝 คืนเงิน': '🤝 Repayment',
+    'ยังไม่มีข้อมูล': 'No data yet', 'ยังไม่มีรายจ่าย': 'No expenses yet', 'ยังไม่มีหมวดหมู่': 'No categories yet', 'ยังไม่มีรายชื่อ': 'No friends yet', 'กำลังบันทึก...': 'Saving...',
+    'เติม': 'Top-up', 'ใช้ไป': 'Used', 'คงเหลือ': 'Left', 'ใช้': 'Used', 'เหลือ': 'Left', 'กองกลาง': 'Shared pool', 'ย่อ': 'Collapse',
+    'กดปุ่มแชร์ในซาฟารี แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" เปิดใช้เหมือนแอปจริง ใช้ออฟไลน์ได้ด้วย': 'Tap Share in Safari, then choose "Add to Home Screen" to use it like a real app, even offline.',
+    'เปิดเมนูเบราว์เซอร์ (⋮) แล้วกด "ติดตั้งแอป" หรือ "เพิ่มไปยังหน้าจอโฮม" เพื่อใช้เหมือนแอปจริง ใช้ออฟไลน์ได้': 'Open the browser menu (⋮) and tap "Install app" or "Add to Home screen" to use it like a real app, even offline.',
+    'เพิ่มไปหน้าจอโฮม': 'Add to Home Screen', 'เพิ่มไปยังหน้าจอโฮม': 'Add to Home Screen',
+    'เชื่อมต่อ Firebase ไม่ได้ (network)': "Can't connect to Firebase (network)", 'หมดเวลาเชื่อมต่อ Firebase (network timeout)': 'Firebase connection timed out (network timeout)',
+    'รายการ sync ไม่สำเร็จ': 'Items that failed to sync',
+    // ข้อมูลเริ่มต้นที่ระบบสร้างให้ (หมวดหมู่ + ชื่อรายการเติม/คืนกอง/จ่ายคืน) — แปลเฉพาะตอนแสดงผล ไม่แก้ข้อมูลจริง
+    'อาหาร': 'Food', 'ที่พัก': 'Accommodation', 'เดินทาง': 'Transport', 'กิจกรรม': 'Activities', 'ช้อปปิ้ง': 'Shopping', 'อื่นๆ': 'Other',
+    'เปิดใช้': 'Enable', 'ปิด': 'Close', 'เลือกทริป': 'Choose trip', 'สลับโหมดมืด/สว่าง/ตามระบบ': 'Switch theme (dark / light / system)', 'เลือกหมวดหมู่': 'Choose category',
+    'บวก': 'Plus', 'คูณ': 'Multiply', 'หาร': 'Divide', 'เท่ากับ': 'Equals', 'ขยายเต็มจอ': 'Expand to full screen', 'เช่น เครื่องดื่ม': 'e.g. a drink', 'เช่น 2000': 'e.g. 2000',
+    '➕ เพิ่มเติม…': '➕ More…', 'เพิ่มเติม…': 'More…',
+    'เติมเงินกองกลาง': 'Pool top-up', 'คืนเงินกองคงเหลือ': 'Pool refund', 'โอนเงินคืน': 'Repayment', 'ไม่ระบุ': 'Unspecified'
+  };
+  const EN_ATTR = { 'ลด': 'Decrease', 'เพิ่ม': 'Increase', 'บันทึก': 'Save' };   // aria-label ของปุ่มที่ใช้ข้อความสั้นซ้ำกับป้ายอื่น
+  let _enExact = null;
+  function enExact() {
+    if (_enExact) return _enExact;
+    _enExact = Object.assign({}, EN_EXTRA);
+    const th = I18N.th || {}, en = I18N.en || {};
+    Object.keys(th).forEach(k => {   // กลับด้านพจนานุกรมเดิม: ข้อความไทย → อังกฤษ (เฉพาะที่ไม่มีตัวแปร {x})
+      const a = th[k], b = en[k];
+      if (typeof a === 'string' && typeof b === 'string' && TH_RE.test(a) && !TH_RE.test(b) && !/\{\w+\}/.test(a) && !(a in _enExact)) _enExact[a] = b;
+    });
+    // ชื่อสกุลเงิน/ประเทศจากตารางเดิม (th → en) — ยกเว้น 'ไทย' เพราะเป็นป้ายปุ่มเลือกภาษา
+    [typeof CURRENCY_META !== 'undefined' ? CURRENCY_META : {}, typeof TZ_COUNTRY !== 'undefined' ? TZ_COUNTRY : {}].forEach(tbl => {
+      Object.values(tbl).forEach(v => { if (v && v.th && v.en && v.th !== 'ไทย' && !(v.th in _enExact)) _enExact[v.th] = v.en; });
+    });
+    return _enExact;
+  }
+  const _T = (x) => { const r = enOf(x); return r == null ? x : r; };
+  const EN_PATTERNS = [
+    [/^(\d+) รายการ$/, m => m[1] + (m[1] === '1' ? ' item' : ' items')],
+    [/^(\d+) คน × (.+) = รวม (.+)$/, m => `${m[1]} ${m[1] === '1' ? 'person' : 'people'} × ${m[2]} = total ${m[3]}`],
+    [/^✓ ครบแล้ว: (.+)$/, m => `✓ All set: ${m[1]}`],
+    [/^ยังขาด (.+) \(รวม (.+) จาก (.+)\)$/, m => `Short by ${m[1]} (total ${m[2]} of ${m[3]})`],
+    [/^เกิน (.+) \(รวม (.+) จาก (.+)\)$/, m => `Over by ${m[1]} (total ${m[2]} of ${m[3]})`],
+    [/^ยอดหาร (.+) ไม่ตรงกับยอดจ่าย (.+)$/, m => `Split total ${m[1]} doesn't match the amount paid ${m[2]}`],
+    [/^เติมกองครบทุกคน \((\d+) คน\)$/, m => `Pool topped up for everyone (${m[1]} people)`],
+    [/^ลบสกุลเงิน "(.+)"\?$/, m => `Delete currency "${m[1]}"?`],
+    [/^ลบหมวด "(.+)"\?$/, m => `Delete category "${m[1]}"?`],
+    [/^ลบ "(.+)"\?$/, m => `Delete "${m[1]}"?`],
+    [/^"(.+)" จะถูกลบและคำนวณยอดใหม่$/, m => `"${m[1]}" will be deleted and totals recalculated`],
+    [/^กองคงเหลือ (.+) → คืนให้ทุกคนคนละ (.+)\s+หลังคืน กองจะเหลือ 0 บาท$/, m => `Pool left ${m[1]} → refund ${m[2]} to each person\nThe pool will be 0 afterwards`],
+    [/^ดูทั้งหมด \((\d+)\)$/, m => `View all (${m[1]})`],
+    [/^คืนกอง — คนละ (.+)$/, m => `Refund pool — ${m[1]} each`],
+    [/^รายการที่ใช้จากกอง \((\d+)\)$/, m => `Pool expenses (${m[1]})`],
+    [/^(เร็วกว่า|ช้ากว่า)ไทย (\d+) ชม\.$/, m => `${m[2]} h ${m[1] === 'เร็วกว่า' ? 'ahead of' : 'behind'} Thailand`],
+    [/^ยังค้าง (\d+) รายการ — จะลองใหม่$/, m => `${m[1]} item(s) still pending — will retry`],
+    [/^ข้ามรายการที่ sync ไม่สำเร็จ: (.+)$/, m => `Skipped items that failed to sync: ${_T(m[1])}`],
+    [/^(?:เกิดข้อผิดพลาด|ผิดพลาด): (.+)$/, m => `Error: ${_T(m[1])}`],
+    [/^โหลดไม่สำเร็จ: (.+)$/, m => `Couldn't load: ${_T(m[1])}`],
+    [/^บันทึกแล้ว แต่ UI โหลดผิดพลาด: (.+)$/, m => `Saved, but the UI failed to refresh: ${_T(m[1])}`]
+  ];
+  // คืนข้อความอังกฤษของก้อนข้อความไทยทั้งก้อน (คงช่องว่างหน้า/หลังไว้) — ไม่พบ → null
+  function enOf(text) {
+    if (!TH_RE.test(text)) return null;
+    const lead = text.match(/^\s*/)[0], trail = text.match(/\s*$/)[0], core = text.trim();
+    let out = enExact()[core];
+    if (out === undefined) {
+      for (const [re, fn] of EN_PATTERNS) { const m = re.exec(core); if (m) { out = fn(m); break; } }
+    }
+    if (out === undefined) {   // "🍽️ อาหาร" = อีโมจินำหน้า + ข้อความไทยที่รู้จัก
+      const m = /^(\S+)\s+(.+)$/.exec(core);
+      if (m && !TH_RE.test(m[1]) && enExact()[m[2]] !== undefined) out = m[1] + ' ' + enExact()[m[2]];
+    }
+    return out === undefined ? null : lead + out + trail;
+  }
+  // ชื่อหมวด/รายการเริ่มต้นของระบบ → อังกฤษเฉพาะตอนแสดงผล (ข้อมูลจริงยังเป็นไทย)
+  const catLabel = (n) => { if (getLang() !== 'en') return n; const r = enOf(String(n == null ? '' : n)); return r == null ? n : r; };
+  function i18nTextNode(n, en) {
+    if (en) {
+      if (TH_RE.test(n.nodeValue)) { const tr = enOf(n.nodeValue); if (tr !== null) { n.__th = n.nodeValue; n.nodeValue = tr; } }
+    } else if (n.__th !== undefined) { n.nodeValue = n.__th; delete n.__th; }
+  }
+  function i18nAttrs(el, en) {
+    ['placeholder', 'aria-label', 'title'].forEach(a => {
+      const key = '__th_' + a;
+      if (en) {
+        const v = el.getAttribute && el.getAttribute(a);
+        if (v && TH_RE.test(v)) {
+          const tr = (a === 'aria-label' && EN_ATTR[v.trim()]) || enOf(v);
+          if (tr) { el[key] = v; el.setAttribute(a, tr); }
+        }
+      } else if (el[key] !== undefined) { el.setAttribute(a, el[key]); delete el[key]; }
+    });
+  }
+  function i18nApplyDom(root) {
+    root = root || document.body;
+    if (!root) return;
+    const en = getLang() === 'en';
+    if (root.nodeType === 3) { i18nTextNode(root, en); return; }
+    if (root.nodeType !== 1) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: n => (n.parentNode && /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    });
+    const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(n => i18nTextNode(n, en));
+    i18nAttrs(root, en);
+    root.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el => i18nAttrs(el, en));
+  }
+  let _i18nObs = null;
+  function startI18nObserver() {
+    if (_i18nObs || typeof MutationObserver === 'undefined' || !document.body) return;
+    _i18nObs = new MutationObserver(muts => {   // รันก่อน paint จึงไม่เห็นภาษาไทยแว้บ
+      if (getLang() !== 'en') return;
+      muts.forEach(m => {
+        if (m.type === 'childList') m.addedNodes.forEach(n => i18nApplyDom(n));
+        else if (m.type === 'characterData') i18nApplyDom(m.target);
+        else if (m.type === 'attributes') i18nAttrs(m.target, true);
+      });
+    });
+    _i18nObs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'aria-label', 'title'] });
+  }
+  // ตัวเลือกภาษาแบบ 2 ปุ่ม (ไทย | English) — ใช้ทั้งหน้าตั้งค่าและหน้าติดตั้ง
+  function langSwitchHTML() {
+    return `<div class="lang-seg" role="group" aria-label="Language"><button type="button" data-lang="th" onclick="setLang('th')">ไทย</button><button type="button" data-lang="en" onclick="setLang('en')">English</button></div>`;
+  }
+  function paintLangSwitch() {
+    document.querySelectorAll('.lang-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === getLang())));
   }
 
   // ============ Onboarding (วิธีใช้งาน) ============
@@ -3226,6 +3392,7 @@
     }
 
     el.innerHTML = `<div style="max-width:420px;margin:0 auto;">
+      <div style="display:flex;justify-content:flex-end;">${langSwitchHTML()}</div>
       <div style="text-align:center;">
         <img src="icon-192.png" alt="" width="72" height="72" style="border-radius:18px;margin:8px auto 12px;display:block;" onerror="this.style.display='none'">
         <div style="font-size:22px;font-weight:800;">${en ? 'Install Zplitz to get started' : 'ติดตั้ง Zplitz ก่อนเริ่มใช้งาน'}</div>
@@ -3235,6 +3402,7 @@
       <div style="font-size:12px;color:var(--text-3);margin-top:26px;text-align:center;line-height:1.5;">${en ? 'Already installed? Close this page and open Zplitz from your home screen icon.' : 'ติดตั้งไว้แล้ว? ปิดหน้านี้ แล้วเปิดจากไอคอน Zplitz บนหน้าจอโฮมแทน'}</div>
     </div>`;
 
+    paintLangSwitch();
     const msg = (t) => { const m = document.getElementById('gateMsg'); if (m) m.textContent = t; };
     const ext = document.getElementById('gateOpenExt');
     if (ext) ext.onclick = () => { location.href = url + '?openExternalBrowser=1'; };   // LINE: เปิดลิงก์ด้วยเบราว์เซอร์หลัก
@@ -4503,6 +4671,13 @@
       appState.trips.push({ id: tempTripId, name: String(name || ''), createdAt: new Date().toISOString(), hasPool: false, _pending: true });
       // ผูก temp trip id เข้ากับ item ล่าสุดใน queue (addTrip) เพื่อให้ remap ตอน sync ได้
       updateQueueHeadTail('addTrip', it => { it._optimisticTripId = tempTripId; });
+      // เหมือนตอนออนไลน์: สร้างแล้วสลับไปที่ทริปใหม่ทันที (ทริปใหม่ยังว่าง) — เดิมออฟไลน์แล้วยังค้างอยู่ทริปเก่า
+      // ทำให้คนที่เพิ่มเพื่อน/บันทึกรายการต่อไปลงผิดทริป
+      appState.activeTripId = tempTripId;
+      appState.hasPool = false; appState.budget = 0;
+      appState.participants = []; appState.history = []; appState.settlements = []; appState.balances = {};
+      appState.totalSpent = 0; appState.pool = { contributed: 0, used: 0, refunded: 0, remaining: 0, contributors: {} };
+      try { localStorage.setItem('trip_last_id', tempTripId); } catch (e) {}
 
     } else if (fnName === 'renameTrip') {
       const tripId = args[0], newName = args[1];
@@ -6079,16 +6254,12 @@
 
   function toggleLang() {
     closeModal('actionSheet');
-    const newLang = getLang() === 'th' ? 'en' : 'th';
-    setLang(newLang);
-    updateSettingsBadges();
-    showToast(newLang === 'th' ? 'เปลี่ยนเป็นภาษาไทย' : 'Switched to English', 'success');
+    setLang(getLang() === 'th' ? 'en' : 'th');
   }
 
   // อัปเดต badge ในหน้า settings (ภาษา / ธีม)
   function updateSettingsBadges() {
-    const langBadge = document.getElementById('langBadge');
-    if (langBadge) langBadge.innerText = getLang() === 'th' ? 'ไทย' : 'EN';
+    paintLangSwitch();
     const themeBadge = document.getElementById('themeBadge');
     if (themeBadge) {
       const pref = (typeof getThemePref === 'function') ? getThemePref() : 'light';
@@ -6532,7 +6703,7 @@
       const pct = Math.round(topCat[1] / appState.totalSpent * 100);
       rows.push({
         icon,
-        label: en ? `Top category: ${topCat[0]}` : `หมวดที่ใช้มากสุด: ${topCat[0]}`,
+        label: en ? `Top category: ${catLabel(topCat[0])}` : `หมวดที่ใช้มากสุด: ${topCat[0]}`,
         value: `${baht(topCat[1], 0)} · ${pct}%`
       });
     }
@@ -7437,7 +7608,7 @@
         ctx.textAlign = 'left';
         ctx.fillStyle = PALETTE[i % PALETTE.length]; ctx.beginPath(); ctx.arc(lx + 5, ly, 5, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = C.text; ctx.font = F('500', 12);
-        ctx.fillText(clip(ctx, catIcon(c.name) + ' ' + c.name, edge - nameX - 100), nameX, ly);
+        ctx.fillText(clip(ctx, catIcon(c.name) + ' ' + catLabel(c.name), edge - nameX - 100), nameX, ly);
         ctx.textAlign = 'right'; ctx.fillStyle = C.soft; ctx.font = F('500', 11); ctx.fillText(pct + '%', edge, ly);
         ctx.fillStyle = C.text; ctx.font = F('600', 12); ctx.fillText(fmtB(c.amt), edge - 38, ly);
         ly += 26;
@@ -7449,7 +7620,7 @@
       const facts = [];
       if (topExpense) facts.push({ icon: '💸', label: isEn ? 'Biggest expense' : 'รายการแพงสุด', value: topExpense.item || '-', sub: fmtB(topExpense.baseAmount) });
       if (topDay) facts.push({ icon: '📅', label: isEn ? 'Top spending day' : 'วันใช้จ่ายเยอะสุด', value: dFull(topDay.k), sub: fmtB(topDay.v) });
-      facts.push({ icon: '🏆', label: isEn ? 'Top category' : 'หมวดที่ใช้มากสุด', value: catList[0].name, sub: fmtB(catList[0].amt) });
+      facts.push({ icon: '🏆', label: isEn ? 'Top category' : 'หมวดที่ใช้มากสุด', value: catLabel(catList[0].name), sub: fmtB(catList[0].amt) });
       facts.forEach(f => {
         card(rightX, ry, rightW, 48, 10);
         ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
@@ -8513,6 +8684,15 @@
           // สำเร็จ — ถ้า backend คืน _newId ให้ remap temp→real ใน queue ที่เหลือ
           const tempId = tempIdOfItem(item);
           const realId = res && res._newId;
+          // ทริปที่สร้างตอนออฟไลน์ได้ id จริงแล้ว → ย้าย active trip จาก id ชั่วคราวไป id จริง
+          if (item.fnName === 'addTrip' && tempId && realId) {
+            const ttr = (appState.trips || []).find(x => String(x.id) === String(tempId));
+            if (ttr) { ttr.id = String(realId); delete ttr._pending; }
+            if (String(appState.activeTripId) === String(tempId)) {
+              appState.activeTripId = String(realId);
+              try { localStorage.setItem('trip_last_id', String(realId)); } catch (e) {}
+            }
+          }
           if (tempId && realId) {
             const rest = getOfflineQueue().slice(1); // ตัวที่เหลือ (ยังไม่ pop)
             remapQueueIds(rest, tempId, realId);

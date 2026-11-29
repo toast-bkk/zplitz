@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v3.22';
+const CACHE_VERSION = 'v3.24';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 
 // ไฟล์ที่จะ cache ไว้ตอน install (ครั้งแรกที่เปิดเว็บ)
@@ -59,9 +59,12 @@ self.addEventListener('fetch', (event) => {
 
   // 1. Firebase API calls — network only, ไม่ cache
   //    (ข้อมูลต้องสด, app code มี localStorage cache ของตัวเองอยู่แล้ว)
+  //    (ระบุโดเมนของ Firebase ให้ชัด — อย่าใช้ googleapis.com กว้างๆ เพราะ fonts.googleapis.com ต้องผ่านกลยุทธ์ cache ด้านล่าง ไม่งั้นฟอนต์ไทยไม่โหลดตอนออฟไลน์)
   if (url.hostname.includes('firebaseio.com') ||
       url.hostname.includes('firebasedatabase.app') ||
-      url.hostname.includes('googleapis.com')) {
+      url.hostname === 'identitytoolkit.googleapis.com' ||
+      url.hostname === 'securetoken.googleapis.com' ||
+      url.hostname === 'firebaseinstallations.googleapis.com') {
     return; // ปล่อยให้ browser handle ตามปกติ
   }
 
