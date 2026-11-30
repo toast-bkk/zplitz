@@ -6587,7 +6587,10 @@
         <label class="block" style="min-width:0"><span class="text-[11px] text-soft block mb-1">${en ? 'Date' : 'วันที่'}</span>
           <input type="date" id="planDate" class="w-full py-2 px-2 input-themed rounded-lg font-medium row-input date-input" value="${v(defDate)}"></label>
         <label class="block" style="min-width:0"><span class="text-[11px] text-soft block mb-1">${en ? 'Time (optional)' : 'เวลา (ไม่บังคับ)'}</span>
-          <input type="time" id="planTime" class="w-full py-2 px-2 input-themed rounded-lg font-medium row-input date-input" value="${v(cur ? cur.time : '')}"></label>
+          <div style="position:relative">
+            <input type="time" id="planTime" class="w-full py-2 px-2 input-themed rounded-lg font-medium row-input date-input" style="padding-right:34px" value="${v(cur ? cur.time : '')}">
+            <button type="button" id="planTimeClear" aria-label="${en ? 'Clear time' : 'ล้างเวลา'}" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:24px;height:24px;border-radius:50%;display:none;align-items:center;justify-content:center;background:var(--surface-3);color:var(--text-2);font-size:13px;line-height:1">✕</button>
+          </div></label>
       </div>
       <label class="block mt-3"><span class="text-[11px] text-soft block mb-1">${en ? 'Place' : 'สถานที่'}</span>
         <input type="text" id="planPlace" maxlength="200" class="w-full py-2 px-3 input-themed rounded-lg row-input" placeholder="${en ? 'e.g. Senso-ji Temple' : 'เช่น วัดเซ็นโซจิ'}" value="${v(cur ? cur.place : '')}" autocomplete="off"></label>
@@ -6602,6 +6605,11 @@
     const placeEl = document.getElementById('planPlace'), urlEl = document.getElementById('planUrl'), srch = document.getElementById('planSearchLink');
     const syncSearch = () => { srch.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(placeEl.value.trim() || ''); };
     placeEl.addEventListener('input', syncSearch); syncSearch();
+    // ปุ่ม ✕ ล้างเวลา (ช่องเวลาบน iOS ลบค่าเองไม่ได้) — ล้างแล้วจะเป็น "ทั้งวัน/ไม่ระบุเวลา"
+    const timeEl = document.getElementById('planTime'), clearBtn = document.getElementById('planTimeClear');
+    const syncClear = () => { clearBtn.style.display = timeEl.value ? 'flex' : 'none'; };
+    timeEl.addEventListener('input', syncClear); timeEl.addEventListener('change', syncClear); syncClear();
+    clearBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); timeEl.value = ''; syncClear(); });
     // วางลิงก์แล้วชื่อสถานที่ยังว่าง → เติมชื่อจากลิงก์ให้
     urlEl.addEventListener('input', () => { if (!placeEl.value.trim()) { const n = planNameFromUrl(urlEl.value); if (n) { placeEl.value = n; syncSearch(); } } });
     toggleModal('inputModal', true);
