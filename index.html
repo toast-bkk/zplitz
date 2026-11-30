@@ -971,6 +971,8 @@
 
     /* iOS date input — กันตัวอักษรเกินขอบ */
     .date-input {
+      display: block;
+      width: 100%;
       min-width: 0;
       max-width: 100%;
       -webkit-appearance: none;
@@ -3224,7 +3226,7 @@
     'อาหาร': 'Food', 'ที่พัก': 'Accommodation', 'เดินทาง': 'Transport', 'กิจกรรม': 'Activities', 'ช้อปปิ้ง': 'Shopping', 'อื่นๆ': 'Other',
     'เปิดใช้': 'Enable', 'ปิด': 'Close', 'เลือกทริป': 'Choose trip', 'สลับโหมดมืด/สว่าง/ตามระบบ': 'Switch theme (dark / light / system)', 'เลือกหมวดหมู่': 'Choose category',
     'บวก': 'Plus', 'คูณ': 'Multiply', 'หาร': 'Divide', 'เท่ากับ': 'Equals', 'ขยายเต็มจอ': 'Expand to full screen', 'เช่น เครื่องดื่ม': 'e.g. a drink', 'เช่น 2000': 'e.g. 2000',
-    '➕ เพิ่มเติม…': '➕ More…', 'เพิ่มเติม…': 'More…',
+    'แชร์แผน': 'Share plan', '➕ เพิ่มเติม…': '➕ More…', 'เพิ่มเติม…': 'More…',
     'เติมเงินกองกลาง': 'Pool top-up', 'คืนเงินกองคงเหลือ': 'Pool refund', 'โอนเงินคืน': 'Repayment', 'ไม่ระบุ': 'Unspecified'
   };
   const EN_ATTR = { 'ลด': 'Decrease', 'เพิ่ม': 'Increase', 'บันทึก': 'Save' };   // aria-label ของปุ่มที่ใช้ข้อความสั้นซ้ำกับป้ายอื่น
@@ -6581,21 +6583,21 @@
     const v = x => escapeHtml(x == null ? '' : String(x));
     document.getElementById('inputModalTitle').innerText = cur ? (en ? 'Edit stop' : 'แก้ไขจุดหมาย') : (en ? 'Add stop' : 'เพิ่มจุดหมาย');
     document.getElementById('inputModalBody').innerHTML = `
-      <div class="grid grid-cols-2 gap-2">
-        <label class="block"><span class="text-[11px] text-soft">${en ? 'Date' : 'วันที่'}</span>
-          <input type="date" id="planDate" class="w-full py-2 px-3 input-themed rounded-lg" value="${v(defDate)}"></label>
-        <label class="block"><span class="text-[11px] text-soft">${en ? 'Time (optional)' : 'เวลา (ไม่บังคับ)'}</span>
-          <input type="time" id="planTime" class="w-full py-2 px-3 input-themed rounded-lg" value="${v(cur ? cur.time : '')}"></label>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end">
+        <label class="block" style="min-width:0"><span class="text-[11px] text-soft block mb-1">${en ? 'Date' : 'วันที่'}</span>
+          <input type="date" id="planDate" class="w-full py-2 px-2 input-themed rounded-lg font-medium row-input date-input" value="${v(defDate)}"></label>
+        <label class="block" style="min-width:0"><span class="text-[11px] text-soft block mb-1">${en ? 'Time (optional)' : 'เวลา (ไม่บังคับ)'}</span>
+          <input type="time" id="planTime" class="w-full py-2 px-2 input-themed rounded-lg font-medium row-input date-input" value="${v(cur ? cur.time : '')}"></label>
       </div>
-      <label class="block mt-2"><span class="text-[11px] text-soft">${en ? 'Place' : 'สถานที่'}</span>
-        <input type="text" id="planPlace" maxlength="200" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${en ? 'e.g. Senso-ji Temple' : 'เช่น วัดเซ็นโซจิ'}" value="${v(cur ? cur.place : '')}" autocomplete="off"></label>
-      <label class="block mt-2"><span class="text-[11px] text-soft">${en ? 'Google Maps link' : 'ลิงก์ Google Maps'}</span>
-        <input type="text" id="planUrl" inputmode="url" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="https://maps.app.goo.gl/..." value="${v(cur ? cur.mapUrl : '')}" autocomplete="off" autocapitalize="off"></label>
+      <label class="block mt-3"><span class="text-[11px] text-soft block mb-1">${en ? 'Place' : 'สถานที่'}</span>
+        <input type="text" id="planPlace" maxlength="200" class="w-full py-2 px-3 input-themed rounded-lg row-input" placeholder="${en ? 'e.g. Senso-ji Temple' : 'เช่น วัดเซ็นโซจิ'}" value="${v(cur ? cur.place : '')}" autocomplete="off"></label>
+      <label class="block mt-3"><span class="text-[11px] text-soft block mb-1">${en ? 'Google Maps link' : 'ลิงก์ Google Maps'}</span>
+        <input type="text" id="planUrl" inputmode="url" class="w-full py-2 px-3 input-themed rounded-lg row-input" placeholder="https://maps.app.goo.gl/..." value="${v(cur ? cur.mapUrl : '')}" autocomplete="off" autocapitalize="off"></label>
       <div class="flex items-center justify-between mt-1.5">
         <span class="text-[11px] text-muted">${en ? 'Google Maps → Share → Copy link' : 'Google Maps → แชร์ → คัดลอกลิงก์'}</span>
         <a id="planSearchLink" href="#" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold" style="color:var(--primary)">${en ? 'Find in Google Maps ↗' : 'ค้นหาใน Google Maps ↗'}</a>
       </div>
-      <label class="block mt-2"><span class="text-[11px] text-soft">${en ? 'Note (optional)' : 'โน้ต (ไม่บังคับ)'}</span>
+      <label class="block mt-3"><span class="text-[11px] text-soft block mb-1">${en ? 'Note (optional)' : 'โน้ต (ไม่บังคับ)'}</span>
         <textarea id="planNote" rows="2" maxlength="500" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${en ? 'e.g. booking no., opening hours' : 'เช่น เลขที่จอง เวลาเปิด-ปิด'}">${v(cur ? cur.note : '')}</textarea></label>`;
     const placeEl = document.getElementById('planPlace'), urlEl = document.getElementById('planUrl'), srch = document.getElementById('planSearchLink');
     const syncSearch = () => { srch.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(placeEl.value.trim() || ''); };
