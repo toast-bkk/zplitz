@@ -499,18 +499,6 @@
         backdrop-filter: none;
       }
     }
-    @media (display-mode: standalone) and (pointer: coarse) and (max-width: 820px) {
-      @supports (-webkit-touch-callout: none) {
-        body:not(.is-offline):not(:has(#offlineBanner:not(.hidden), #syncBanner:not(.hidden), #updateBanner:not(.hidden))) .app-header::before {
-          content: "";
-          position: absolute;
-          inset: 0 0 auto;
-          height: env(safe-area-inset-top, 0px);
-          background: #161412;
-          pointer-events: none;
-        }
-      }
-    }
     /* เมื่อแถบออฟไลน์แสดงอยู่ (ไม่มี .hidden) → banner เว้น safe-area ให้แล้ว
        header จึงไม่ต้องเว้นซ้ำ กันช่องว่างซ้อนสองชั้น */
     body:has(#offlineBanner:not(.hidden)) .app-header,
@@ -1090,6 +1078,21 @@
     }
     /* The phone keypad is only an extension of the existing amount calc strip. */
     .zp-amount-pad { display: none; }
+    .zp-use-web-pad {
+      display: block;
+      width: 100%;
+      min-block-size: 44px;
+      margin-top: 4px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--primary);
+      font-size: 14px;
+      font-weight: 700;
+      touch-action: manipulation;
+    }
+    .zp-use-web-pad[hidden] { display: none; }
+    .zp-use-web-pad:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
     .calc-strip.zp-mobile-amount-pad .zp-amount-pad {
       display: grid;
       grid-template-columns: repeat(3,minmax(0,1fr));
@@ -2345,6 +2348,7 @@
           <button type="button" class="calc-btn" data-op="/" aria-label="หาร">÷</button>
           <button type="button" class="calc-btn calc-eq" data-op="=" aria-label="เท่ากับ">=</button>
         </div>
+        <button type="button" id="amountUseWebPad" class="zp-use-web-pad" hidden>ใช้แป้นเว็บ</button>
         <div id="amountWebPad" class="zp-amount-pad" role="group" aria-label="แป้นจำนวนเงิน" aria-hidden="true">
           <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
           <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
@@ -9481,14 +9485,19 @@
     const input = document.getElementById('amount');
     const strip = document.getElementById('calcStrip');
     const pad = document.getElementById('amountWebPad');
-    if (!input || !strip || !pad) return;
-    const phonePad = isZplitzPhone() && !_useDeviceAmountKeys;
+    const useWeb = document.getElementById('amountUseWebPad');
+    if (!input || !strip || !pad || !useWeb) return;
+    const isPhone = isZplitzPhone();
+    const phonePad = isPhone && !_useDeviceAmountKeys;
     input.inputMode = phonePad ? 'none' : 'decimal';
-    const visible = phonePad && _calcActiveInput === input && strip.classList.contains('show');
+    const active = _calcActiveInput === input && strip.classList.contains('show');
+    const visible = phonePad && active;
     strip.classList.toggle('zp-mobile-amount-pad', visible);
     pad.setAttribute('aria-hidden', String(!visible));
+    useWeb.hidden = !(isPhone && _useDeviceAmountKeys && active);
+    const en = getLang() === 'en';
+    useWeb.textContent = en ? 'Use web keypad' : 'ใช้แป้นเว็บ';
     if (visible) {
-      const en = getLang() === 'en';
       pad.setAttribute('aria-label', en ? 'Amount keypad' : 'แป้นจำนวนเงิน');
       pad.querySelector('[data-key="backspace"]').setAttribute('aria-label', en ? 'Delete last character' : 'ลบตัวล่าสุด');
       pad.querySelector('[data-key="."]').setAttribute('aria-label', en ? 'Decimal point' : 'จุดทศนิยม');
@@ -9521,10 +9530,35 @@
     return { value: raw.slice(0,start)+key+raw.slice(end), cursor: start+key.length };
   }
 
+  function switchAmountKeypad(useDevice) {
+    const input = document.getElementById('amount');
+    if (!input || _calcActiveInput !== input || !isZplitzPhone()) return;
+    const start = input.selectionStart, end = input.selectionEnd;
+    _suppressBlurUntil = Date.now() + 400;
+    _useDeviceAmountKeys = useDevice;
+    syncAmountWebPad();
+    input.blur();
+    const refocus = () => {
+      const nextFocus = document.activeElement;
+      if (nextFocus && nextFocus !== document.body && nextFocus !== input &&
+          !document.getElementById('calcStrip')?.contains(nextFocus)) return;
+      input.focus({preventScroll:true});
+      if (start !== null && end !== null) input.setSelectionRange(start,end);
+    };
+    if (useDevice) refocus();
+    else requestAnimationFrame(refocus);
+  }
+
   function initAmountWebPad() {
     const pad = document.getElementById('amountWebPad');
-    if (!pad) return;
+    const useWeb = document.getElementById('amountUseWebPad');
+    if (!pad || !useWeb) return;
     syncAmountWebPad();
+    useWeb.addEventListener('pointerdown', e => e.preventDefault());
+    useWeb.addEventListener('mousedown', e => e.preventDefault());
+    useWeb.addEventListener('click', () => {
+      if (!useWeb.hidden) switchAmountKeypad(false);
+    });
     pad.addEventListener('pointerdown', e => {
       if (e.target.closest('button[data-key]')) e.preventDefault();
     });
@@ -9537,10 +9571,7 @@
       const input = _calcActiveInput;
       const key = button.dataset.key;
       if (key === 'device') {
-        _useDeviceAmountKeys = true;
-        syncAmountWebPad();
-        input.blur();
-        input.focus({preventScroll:true});
+        switchAmountKeypad(true);
         return;
       }
       if (key === 'done') {
