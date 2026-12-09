@@ -1078,6 +1078,11 @@
     }
     /* The phone keypad is only an extension of the existing amount calc strip. */
     .zp-amount-pad { display: none; }
+    .calc-strip.zp-number-native .calc-strip-inner { display: none; }
+    .calc-strip.zp-number-modal { z-index: 91; }
+    #inputModal.zp-number-pad-open {
+      padding-bottom: calc(12px + var(--zp-number-pad-inset, 0px));
+    }
     .zp-use-web-pad {
       display: block;
       width: 100%;
@@ -2366,7 +2371,7 @@
       </div>
       <div class="flex items-center gap-2">
         <span id="ratePrefix" class="text-xs font-medium whitespace-nowrap text-soft">1 THB =</span>
-        <input type="number" id="exchangeRate" inputmode="decimal"
+        <input type="number" id="exchangeRate" inputmode="decimal" data-zp-number-pad
                onkeyup="calculateSplit()" oninput="calculateSplit()"
                class="w-full py-1.5 px-2 input-themed rounded-md text-center font-medium text-sm" value="1">
         <span id="rateSuffix" class="text-xs font-medium whitespace-nowrap text-soft">VND</span>
@@ -2445,7 +2450,7 @@
 
     <div>
       <label class="block text-[11px] font-semibold text-soft uppercase tracking-wider mb-1.5" data-i18n="topup_per_person">ทุกคน เติมคนละ (บาท)</label>
-      <input type="number" id="topupPerPerson" inputmode="decimal" min="0" step="any" oninput="updateTopupAllPreview()" placeholder="เช่น 2000" class="w-full py-2 px-3 input-themed rounded-lg font-medium text-base">
+      <input type="number" id="topupPerPerson" inputmode="decimal" data-zp-number-pad min="0" step="any" oninput="updateTopupAllPreview()" placeholder="เช่น 2000" class="w-full py-2 px-3 input-themed rounded-lg font-medium text-base">
       <div id="topupAllPreview" class="text-xs text-soft mt-2"></div>
     </div>
 
@@ -4080,6 +4085,7 @@
 
   function toggleModal(id, show) {
     const modal = document.getElementById(id);
+    if (!show && id === 'inputModal' && _calcActiveInput && modal.contains(_calcActiveInput)) hideCalcStrip();
     if (show) {
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -6738,7 +6744,7 @@
     const cur = Number(appState.budget) || 0;
     document.getElementById('inputModalTitle').innerText = en ? 'Trip budget' : 'งบประมาณทริป';
     document.getElementById('inputModalBody').innerHTML = `
-      <input type="text" inputmode="decimal" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${en ? 'Amount in THB, e.g. 20000' : 'จำนวนเงิน (บาท) เช่น 20000'}" autocomplete="off" value="${cur || ''}">
+      <input type="text" inputmode="decimal" data-zp-number-pad id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${en ? 'Amount in THB, e.g. 20000' : 'จำนวนเงิน (บาท) เช่น 20000'}" autocomplete="off" value="${cur || ''}">
       <p class="text-xs text-muted mt-2">${en ? 'Leave empty to remove the budget' : 'เว้นว่างเพื่อลบงบประมาณ'}</p>`;
     toggleModal('inputModal', true);
     setTimeout(() => { const i = document.getElementById('modalInput1'); if (i) { i.focus({ preventScroll: true }); i.select(); } }, 250);
@@ -8664,7 +8670,7 @@
         <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">${escapeHtml(t('cur_rate_label'))}</label>
         <div class="flex gap-2 items-center surface-2 p-2.5 rounded-lg border border-themed">
           <span class="text-xs font-semibold whitespace-nowrap text-soft min-w-[44px] text-right" id="curPrefix">1 ??? =</span>
-          <input type="number" id="modalInput2" inputmode="decimal" step="0.0001" min="0"
+          <input type="number" id="modalInput2" inputmode="decimal" data-zp-number-pad step="0.0001" min="0"
                  class="flex-1 min-w-0 py-1.5 px-2 input-themed rounded-md text-center font-bold"
                  placeholder="0.00">
           <span class="text-xs font-semibold whitespace-nowrap text-soft min-w-[44px]" id="curSuffix">THB</span>
@@ -8799,7 +8805,7 @@
         <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">${escapeHtml(t('cur_rate_label'))}</label>
         <div class="flex gap-2 items-center surface-2 p-2.5 rounded-lg border border-themed">
           <span class="text-xs font-semibold whitespace-nowrap text-soft min-w-[44px] text-right" id="curPrefix">1 ${code} =</span>
-          <input type="number" id="modalInput2" inputmode="decimal" step="0.0001" min="0"
+          <input type="number" id="modalInput2" inputmode="decimal" data-zp-number-pad step="0.0001" min="0"
                  class="flex-1 min-w-0 py-1.5 px-2 input-themed rounded-md text-center font-bold"
                  value="${s.rate}">
           <span class="text-xs font-semibold whitespace-nowrap text-soft min-w-[44px]" id="curSuffix">THB</span>
@@ -9481,24 +9487,75 @@
     return nav.userAgentData?.mobile === true || /iPhone|iPod|Android.*Mobile/i.test(nav.userAgent || '');
   }
 
+  const phoneNumericSelector = 'input#amount, input.custom-amount-input, input[data-zp-number-pad]';
+  let _plainNumberPad = null;
+
+  function isLegacyCalcField(input) {
+    return !!input?.matches?.('input#amount, input.custom-amount-input');
+  }
+
+  function isPhoneNumericField(input) {
+    return isZplitzPhone() && !!input?.matches?.(phoneNumericSelector);
+  }
+
+  function setPhoneNumericMode(input) {
+    if (isPhoneNumericField(input)) {
+      const mode = _useDeviceAmountKeys ? 'decimal' : 'none';
+      if (input.inputMode !== mode) input.inputMode = mode;
+    }
+  }
+
+  function setAllPhoneNumericModes(root = document) {
+    setPhoneNumericMode(root);
+    root.querySelectorAll?.(phoneNumericSelector).forEach(setPhoneNumericMode);
+  }
+
+  function getPlainNumberPad(input) {
+    if (!isPhoneNumericField(input) || isLegacyCalcField(input)) return null;
+    if (_plainNumberPad?.field !== input) {
+      _plainNumberPad = { field: input, draft: input.value, replace: input.type === 'number' };
+    }
+    return _plainNumberPad;
+  }
+
+  // A number input cannot hold "1." or an expression. Keep that draft in
+  // the keypad and publish only values accepted by the existing form.
+  function setPlainNumberDraft(state, value) {
+    const input = state.field;
+    state.draft = value;
+    state.replace = false;
+    if (value === '' || /^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value)) {
+      const committed = value.endsWith('.') ? value.slice(0, -1) : value;
+      if (input.value !== committed) {
+        input.value = committed;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (input.selectionStart !== null) input.setSelectionRange(input.value.length,input.value.length);
+    }
+    updateCalcPreview();
+  }
+
   function syncAmountWebPad() {
-    const input = document.getElementById('amount');
+    const input = _calcActiveInput;
     const strip = document.getElementById('calcStrip');
     const pad = document.getElementById('amountWebPad');
     const useWeb = document.getElementById('amountUseWebPad');
-    if (!input || !strip || !pad || !useWeb) return;
-    const isPhone = isZplitzPhone();
-    const phonePad = isPhone && !_useDeviceAmountKeys;
-    input.inputMode = phonePad ? 'none' : 'decimal';
-    const active = _calcActiveInput === input && strip.classList.contains('show');
-    const visible = phonePad && active;
+    if (!strip || !pad || !useWeb) return;
+    const active = isPhoneNumericField(input) && strip.classList.contains('show');
+    const visible = active && !_useDeviceAmountKeys;
+    const native = active && _useDeviceAmountKeys;
+    const modal = active && input.closest('#inputModal');
+    setPhoneNumericMode(input);
     strip.classList.toggle('zp-mobile-amount-pad', visible);
+    strip.classList.toggle('zp-number-native', native && !isLegacyCalcField(input));
+    strip.classList.toggle('zp-number-modal', !!modal);
+    document.getElementById('inputModal')?.classList.toggle('zp-number-pad-open', !!modal && visible);
     pad.setAttribute('aria-hidden', String(!visible));
-    useWeb.hidden = !(isPhone && _useDeviceAmountKeys && active);
+    useWeb.hidden = !native;
     const en = getLang() === 'en';
     useWeb.textContent = en ? 'Use web keypad' : 'ใช้แป้นเว็บ';
     if (visible) {
-      pad.setAttribute('aria-label', en ? 'Amount keypad' : 'แป้นจำนวนเงิน');
+      pad.setAttribute('aria-label', en ? 'Numeric keypad' : 'แป้นตัวเลข');
       pad.querySelector('[data-key="backspace"]').setAttribute('aria-label', en ? 'Delete last character' : 'ลบตัวล่าสุด');
       pad.querySelector('[data-key="."]').setAttribute('aria-label', en ? 'Decimal point' : 'จุดทศนิยม');
       pad.querySelector('[data-key="device"]').textContent = en ? 'Use device keypad' : 'ใช้แป้นของเครื่อง';
@@ -9507,7 +9564,7 @@
   }
 
   function isAmountPadVisible() {
-    return _calcActiveInput?.id === 'amount' &&
+    return isPhoneNumericField(_calcActiveInput) &&
       document.getElementById('calcStrip')?.classList.contains('zp-mobile-amount-pad');
   }
 
@@ -9531,12 +9588,14 @@
   }
 
   function switchAmountKeypad(useDevice) {
-    const input = document.getElementById('amount');
-    if (!input || _calcActiveInput !== input || !isZplitzPhone()) return;
+    const input = _calcActiveInput;
+    if (!isPhoneNumericField(input)) return;
     const start = input.selectionStart, end = input.selectionEnd;
     _suppressBlurUntil = Date.now() + 400;
     _useDeviceAmountKeys = useDevice;
+    setAllPhoneNumericModes();
     syncAmountWebPad();
+    positionCalcStrip();
     input.blur();
     const refocus = () => {
       const nextFocus = document.activeElement;
@@ -9553,6 +9612,21 @@
     const pad = document.getElementById('amountWebPad');
     const useWeb = document.getElementById('amountUseWebPad');
     if (!pad || !useWeb) return;
+    setAllPhoneNumericModes();
+    if (isZplitzPhone()) {
+      const prime = event => setPhoneNumericMode(event.target);
+      document.addEventListener('pointerdown', prime, true);
+      document.addEventListener('touchstart', prime, { capture: true, passive: true });
+      document.addEventListener('focus', prime, true);
+      new MutationObserver(records => {
+        for (const record of records) {
+          record.addedNodes.forEach(node => {
+            if (node.nodeType === 1) setAllPhoneNumericModes(node);
+          });
+        }
+        if (_calcActiveInput && !_calcActiveInput.isConnected) hideCalcStrip();
+      }).observe(document.body, { childList: true, subtree: true });
+    }
     syncAmountWebPad();
     useWeb.addEventListener('pointerdown', e => e.preventDefault());
     useWeb.addEventListener('mousedown', e => e.preventDefault());
@@ -9580,6 +9654,16 @@
         hideCalcStrip();
         return;
       }
+      const state = getPlainNumberPad(input);
+      if (state) {
+        const text = state.draft;
+        const selectionApplies = input.type !== 'number' && text === input.value;
+        const start = state.replace ? 0 : selectionApplies ? input.selectionStart : text.length;
+        const end = selectionApplies && !state.replace ? input.selectionEnd : text.length;
+        const edit = padAmountEdit(text,start,end,key);
+        if (edit) setPlainNumberDraft(state,edit.value);
+        return;
+      }
       const edit = padAmountEdit(input.value,input.selectionStart,input.selectionEnd,key);
       if (!edit) return;
       input.value = edit.value;
@@ -9592,6 +9676,7 @@
     const strip = document.getElementById('calcStrip');
     if (!strip) return;
     _calcActiveInput = input;
+    getPlainNumberPad(input);
     strip.classList.add('show');
     strip.setAttribute('aria-hidden', 'false');
     syncAmountWebPad();
@@ -9605,6 +9690,7 @@
     strip.classList.remove('show');
     strip.setAttribute('aria-hidden', 'true');
     _calcActiveInput = null;
+    _plainNumberPad = null;
     syncAmountWebPad();
   }
 
@@ -9618,12 +9704,28 @@
     const nav = document.querySelector('nav.glass-nav');
     const navH = nav ? nav.offsetHeight : 0;
     // มีคีย์บอร์ดบนจอ → เกาะเหนือคีย์บอร์ด / ไม่มี (เช่น เดสก์ท็อป) → เกาะเหนือแถบเมนูล่าง
-    strip.style.bottom = (kb > 80 ? kb : navH) + 'px';
+    const inModal = strip.classList.contains('zp-number-modal');
+    strip.style.bottom = (kb > 80 ? kb : inModal ? 0 : navH) + 'px';
+    if (inModal) {
+      document.getElementById('inputModal')?.style.setProperty(
+        '--zp-number-pad-inset', strip.getBoundingClientRect().height + 'px'
+      );
+    }
   }
 
   function updateCalcPreview() {
     const preview = document.getElementById('calcPreview');
     if (!preview || !_calcActiveInput) return;
+    const state = _plainNumberPad?.field === _calcActiveInput ? _plainNumberPad : null;
+    if (state) {
+      const val = state.draft;
+      const result = isCalcExpr(val) ? safeEvalExpr(val) : null;
+      const differs = val !== _calcActiveInput.value;
+      preview.innerText = result !== null ? val + ' = ' + result : differs ? val : '';
+      preview.classList.toggle('has-expr', !!preview.innerText);
+      preview.classList.toggle('err', isCalcExpr(val) && result === null);
+      return;
+    }
     const val = _calcActiveInput.value || '';
     if (!val) {
       preview.innerText = '';
@@ -9705,10 +9807,7 @@
     setTimeout(() => {
       const active = document.activeElement;
       // ถ้า focus ย้ายไปที่ input ตัวอื่นที่รองรับ calc → keep strip เปิดต่อ
-      const isAmountField = active && (
-        active.id === 'amount' ||
-        (active.classList && active.classList.contains('custom-amount-input'))
-      );
+      const isAmountField = isLegacyCalcField(active) || isPhoneNumericField(active);
       if (isAmountPadVisible() && document.getElementById('calcStrip')?.contains(active)) return;
       if (isAmountField) {
         _calcActiveInput = active;
@@ -9726,7 +9825,8 @@
     if (!_calcActiveInput) return;
     _suppressBlurUntil = Date.now() + 600;
     const input = _calcActiveInput;
-    let v = input.value || '';
+    const state = getPlainNumberPad(input);
+    let v = state ? state.draft : (input.value || '');
     // ถ้าตัวสุดท้ายเป็น operator แล้ว → แทนที่
     if (/[+\-*/]$/.test(v)) {
       v = v.slice(0, -1) + op;
@@ -9737,7 +9837,8 @@
     } else {
       v = v + op;
     }
-    input.value = v;
+    if (state) setPlainNumberDraft(state,v);
+    else input.value = v;
     updateCalcPreview();
     // คง focus ที่ input
     input.focus();
@@ -9747,6 +9848,24 @@
     if (!_calcActiveInput) return;
     _suppressBlurUntil = Date.now() + 600;
     const input = _calcActiveInput;
+    const state = getPlainNumberPad(input);
+    if (state) {
+      const val = state.draft;
+      const r = /^[0-9.()+*/\-]+$/.test(val) ? safeEvalExpr(val) : null;
+      if (r !== null) {
+        // Do not round exchange-rate and other numeric inputs to cents.
+        const precise = String(Number(r.toPrecision(15)));
+        if (/e/i.test(precise)) {
+          state.draft = precise;
+          state.replace = false;
+          input.value = precise;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          updateCalcPreview();
+        } else setPlainNumberDraft(state,precise);
+      }
+      input.focus();
+      return;
+    }
     const r = safeEvalExpr(input.value);
     if (r !== null) {
       // ตัด .00 ถ้าเป็นจำนวนเต็ม
@@ -9768,7 +9887,29 @@
       window.visualViewport.addEventListener('scroll', positionCalcStrip);
     }
     window.addEventListener('resize', positionCalcStrip);
-    const isCalcField = (a) => a && (a.id === 'amount' || (a.classList && a.classList.contains('custom-amount-input')));
+    const isCalcField = a => isLegacyCalcField(a) || isPhoneNumericField(a);
+    document.addEventListener('focusin', e => {
+      if (isPhoneNumericField(e.target)) {
+        if (!isLegacyCalcField(e.target)) showCalcStrip(e.target);
+      } else if (isZplitzPhone() && _calcActiveInput && !strip.contains(e.target)) {
+        hideCalcStrip();
+      }
+    });
+    document.addEventListener('input', e => {
+      if (e.isTrusted && _plainNumberPad?.field === e.target) {
+        _plainNumberPad.draft = e.target.value;
+        _plainNumberPad.replace = false;
+        updateCalcPreview();
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && isAmountPadVisible() && (e.target === _calcActiveInput || strip.contains(e.target))) {
+        e.preventDefault();
+        _suppressBlurUntil = 0;
+        _calcActiveInput.blur();
+        hideCalcStrip();
+      }
+    });
     const checkHide = () => {
       if (Date.now() < _suppressBlurUntil) { setTimeout(checkHide, _suppressBlurUntil - Date.now() + 50); return; }   // เพิ่งกดปุ่มคิดเลข → เช็คใหม่ทีหลัง
       if (!isCalcField(document.activeElement) &&
