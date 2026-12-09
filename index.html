@@ -370,6 +370,13 @@
       scroll-behavior: smooth;
       position: relative;
     }
+    /* Extra scroll room only while the in-page phone keypad covers the bottom. */
+    #appContent::after {
+      content: '';
+      display: block;
+      height: var(--zp-number-pad-room, 0px);
+      pointer-events: none;
+    }
     /* เมื่อ inputModal เปิด: ล็อกพื้นหลังไม่ให้ scroll
        → iOS จะไม่ดัน/เลื่อนทั้งหน้าขึ้นตอน input ได้ focus (modal จัดตำแหน่งเองด้วย vv-height แล้ว) */
     body:has(#inputModal:not(.hidden)) #appContent {
@@ -1107,7 +1114,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       margin-top: 4px;
-      max-block-size: min(52dvh, 280px);
+      max-block-size: min(52dvh, 280px, var(--zp-number-pad-fit, 280px));
       overflow: auto;
       overscroll-behavior: contain;
     }
@@ -9460,6 +9467,7 @@
   // - scroll → ปิด numpad + ปิด calc (blur input)
   let _calcActiveInput = null;
   let _calcKbHeight = 0;
+  let _calcScrollTop = 0;
   let _suppressBlurUntil = 0;   // กด +−×÷= แล้วช่วงสั้นๆ ไม่ปิด strip (หมดอายุเอง — ไม่ค้างจนกลืน blur จริง)
 
   function isCalcExpr(s) {
@@ -9692,6 +9700,69 @@
     _calcActiveInput = null;
     _plainNumberPad = null;
     syncAmountWebPad();
+    resetCalcFieldVisibility(strip);
+  }
+
+  function resetCalcFieldVisibility(strip) {
+    strip.style.removeProperty('--zp-number-pad-fit');
+    const scroller = document.getElementById('appContent');
+    if (!scroller?.style.getPropertyValue('--zp-number-pad-room')) return;
+    scroller.style.removeProperty('--zp-number-pad-room');
+    // Removing room can clamp scrollTop at the end. Do not treat it as a user scroll.
+    _calcScrollTop = scroller.scrollTop;
+  }
+
+  function revealCalcField(strip, nativeKeyboardOpen, vv) {
+    const input = _calcActiveInput;
+    const scroller = document.getElementById('appContent');
+    if (!scroller || !isAmountPadVisible() || !scroller.contains(input) ||
+        strip.classList.contains('zp-number-modal')) {
+      resetCalcFieldVisibility(strip);
+      return;
+    }
+    // During a switch back to the web pad, wait for the device keyboard to close.
+    if (nativeKeyboardOpen || (document.activeElement !== input &&
+        !strip.contains(document.activeElement))) return;
+
+    const field = input.getBoundingClientRect();
+    const content = scroller.getBoundingClientRect();
+    let panel = strip.getBoundingClientRect();
+    if (!field.height || !content.height || !panel.height) return;
+    const top = Math.max(content.top, vv?.offsetTop || 0);
+    const gap = 10;
+    const openingShift = 6;
+    const grid = document.getElementById('amountWebPad');
+    if (grid) {
+      // Keep room for the field even in landscape. The grid already scrolls internally.
+      const controlsHeight = panel.height - grid.getBoundingClientRect().height;
+      const limit = Math.max(56, Math.floor(panel.bottom - top - controlsHeight - field.height - gap * 2 - openingShift));
+      if (limit < 280) {
+        const size = limit + 'px';
+        if (strip.style.getPropertyValue('--zp-number-pad-fit') !== size) {
+          strip.style.setProperty('--zp-number-pad-fit', size);
+        }
+      } else {
+        strip.style.removeProperty('--zp-number-pad-fit');
+      }
+      panel = strip.getBoundingClientRect();
+    }
+
+    // The strip translates by up to 6px while opening. Reserve that clearance too.
+    const bottom = Math.min(content.bottom, panel.top - openingShift) - gap;
+    const room = Math.max(0, Math.ceil(content.bottom - bottom)) + 'px';
+    if (scroller.style.getPropertyValue('--zp-number-pad-room') !== room) {
+      scroller.style.setProperty('--zp-number-pad-room', room);
+      _calcScrollTop = scroller.scrollTop;
+    }
+    const delta = field.bottom > bottom ? Math.ceil(field.bottom - bottom) :
+      field.top < top + gap ? Math.floor(field.top - top - gap) : 0;
+    if (!delta) return;
+    const scrollTop = Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight,
+      scroller.scrollTop + delta));
+    if (Math.abs(scrollTop - scroller.scrollTop) < 1) return;
+    // The global scroll handler still closes inputs on a user scroll, not on this adjustment.
+    scroller.scrollTo({ top: scrollTop, behavior: 'instant' });
+    _calcScrollTop = scroller.scrollTop;
   }
 
   // วาง strip ให้ลอยเหนือคีย์บอร์ดเสมอ (ไม่ผูกกับตำแหน่งช่อง input)
@@ -9711,6 +9782,7 @@
         '--zp-number-pad-inset', strip.getBoundingClientRect().height + 'px'
       );
     }
+    revealCalcField(strip, kb > 80, vv);
   }
 
   function updateCalcPreview() {
@@ -9973,11 +10045,12 @@
     };
 
     if (scroller) {
-      let lastTop = scroller.scrollTop;
+      _calcScrollTop = scroller.scrollTop;
       scroller.addEventListener('scroll', () => {
-        const diff = Math.abs(scroller.scrollTop - lastTop);
+        const top = scroller.scrollTop;
+        const diff = Math.abs(top - _calcScrollTop);
+        _calcScrollTop = top;
         if (diff > 4) blurActiveInput();
-        lastTop = scroller.scrollTop;
       }, { passive: true });
     }
 
