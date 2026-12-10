@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.44">
+  <meta name="zplitz-build" content="v3.45">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -752,7 +752,7 @@
     /* override .nav-item.active .nav-icon-wrap for FAB (since FAB doesn't use nav-icon-wrap) */
     .nav-fab.active .nav-icon-wrap { background: transparent; transform: none; }
 
-    /* Three record actions on one shell, attached to the main record button. */
+    /* Colored light fans out from the record button; no opaque menu panel. */
     .record-wheel[hidden], .record-wheel-scrim[hidden] { display: none !important; }
     .record-wheel-scrim {
       position: fixed;
@@ -771,8 +771,8 @@
       position: absolute;
       left: 50%;
       bottom: calc(100% - 12px);
-      width: min(356px, calc(100% - 16px));
-      height: 156px;
+      width: min(380px, calc(100% - 16px));
+      height: 190px;
       transform: translateX(-50%);
       pointer-events: none;
       isolation: isolate;
@@ -782,23 +782,13 @@
       z-index: -1;
       left: 0;
       right: 0;
-      bottom: 2px;
-      height: 146px;
-      border: 1px solid color-mix(in srgb, var(--primary) 43%, var(--border));
-      border-radius: 50% 50% 22px 22px / 78% 78% 22px 22px;
-      background: var(--surface);
-      background: radial-gradient(ellipse at 50% 100%, var(--primary-soft) 0%, var(--surface) 71%);
-      box-shadow: 0 -8px 30px -12px rgba(0, 0, 0, .26), inset 0 0 0 4px color-mix(in srgb, var(--surface) 78%, transparent);
+      bottom: -2px;
+      height: 174px;
+      background:
+        radial-gradient(ellipse 50% 88% at 50% 100%, color-mix(in srgb, var(--primary) 46%, transparent), transparent 100%),
+        radial-gradient(ellipse 42% 63% at 25% 86%, color-mix(in srgb, var(--accent) 33%, transparent), transparent 100%),
+        radial-gradient(ellipse 42% 63% at 75% 86%, color-mix(in srgb, var(--warning) 29%, transparent), transparent 100%);
       animation: recordWheelReveal .22s ease-out both;
-    }
-    .record-wheel-arc::after {
-      content: '';
-      position: absolute;
-      inset: 12px 14px 7px;
-      border: 1px dashed color-mix(in srgb, var(--primary) 30%, transparent);
-      border-bottom: 0;
-      border-radius: 50% 50% 16px 16px / 78% 78% 16px 16px;
-      opacity: .7;
     }
     .record-wheel-option {
       --wheel-accent: var(--primary);
@@ -808,10 +798,10 @@
       display: grid;
       align-content: center;
       justify-items: center;
-      gap: 6px;
-      width: min(110px, 34%);
-      min-height: 64px;
-      padding: 5px 4px 6px;
+      gap: 5px;
+      width: min(120px, 33%);
+      min-height: 80px;
+      padding: 6px 3px;
       border-radius: 14px;
       background: transparent;
       color: var(--text);
@@ -825,7 +815,7 @@
     .record-wheel-option[data-record-type="Expense"] {
       left: 50%;
       top: 3px;
-      margin-left: max(-55px, -17%);
+      margin-left: max(-60px, -16.5%);
       color: var(--text);
     }
     .record-wheel-option[data-record-type="Repayment"] {
@@ -833,7 +823,7 @@
       --wheel-tint: var(--accent-soft);
       --wheel-fan-x: 25px;
       --wheel-delay: 25ms;
-      left: 8px;
+      left: 0;
       bottom: 15px;
     }
     .record-wheel-option[data-record-type="Topup"] {
@@ -841,24 +831,30 @@
       --wheel-tint: var(--warning-soft);
       --wheel-fan-x: -25px;
       --wheel-delay: 25ms;
-      right: 8px;
+      right: 0;
       bottom: 15px;
+    }
+    .record-wheel-option > span:last-child {
+      background: var(--wheel-tint);
+      border-radius: 999px;
+      padding: 3px 6px;
+      box-shadow: 0 3px 9px -5px rgba(0, 0, 0, .32);
     }
     .record-wheel-icon {
       display: grid;
       place-items: center;
-      width: 38px;
-      height: 38px;
+      width: 48px;
+      height: 48px;
       border-radius: 50%;
       background: var(--wheel-tint);
       border: 1px solid color-mix(in srgb, var(--wheel-accent) 55%, var(--border));
       box-shadow: 0 5px 12px -7px var(--wheel-accent);
-      font-size: 19px;
+      font-size: 23px;
       line-height: 1;
     }
     .record-wheel-option[data-record-type="Expense"] .record-wheel-icon {
-      width: 43px;
-      height: 43px;
+      width: 54px;
+      height: 54px;
       border-width: 2px;
     }
     .record-wheel-option[aria-disabled="true"] { color: var(--text-2); }
