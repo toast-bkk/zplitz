@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.54">
+  <meta name="zplitz-build" content="v3.55">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1146,12 +1146,11 @@
     .plan-day-head { flex-wrap: wrap; }
     .plan-day-actions { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; }
     .plan-postcard-trigger {
-      display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 34px; min-height: 34px;
-      padding: 5px 8px; border-radius: 999px; color: var(--primary); background: var(--primary-soft);
-      font-size: 11px; font-weight: 700; white-space: nowrap;
+      display: inline-grid; place-items: center; flex: none; inline-size: 40px; block-size: 40px;
+      padding: 0; border: 0; border-radius: 10px; color: var(--text-2); background: transparent;
     }
-    .plan-postcard-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-    @media (max-width: 365px) { .plan-postcard-trigger span { display: none; } }
+    .plan-postcard-trigger:active { background: var(--surface-2); }
+    .plan-postcard-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
     dialog.plan-postcard-dialog {
       width: min(92vw, 420px); max-height: min(88dvh, 780px); margin: auto; overflow: auto; overscroll-behavior: contain;
       padding: 16px; border-radius: 20px; border: 1px solid var(--border);
@@ -7213,7 +7212,7 @@
           <div class="plan-day-actions">
             ${byDate[date].filter(x => x.place || x.mapUrl).length >= 2 ? `<button onclick="openDayRoute('${date}')" class="text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1" style="color:var(--primary);background:var(--primary-soft)"><i data-lucide="route" class="h-3.5 w-3.5"></i>${en ? 'Route for the day' : 'เส้นทางทั้งวัน'}</button>` : ''}
             <button type="button" class="plan-postcard-trigger" data-postcard-date="${escapeHtml(date)}" onclick="openDayPostcard(this.dataset.postcardDate)" aria-haspopup="dialog" title="${en ? 'Preview the daily postcard' : 'ดูโปสการ์ดประจำวัน'}" aria-label="${en ? 'Preview the daily postcard' : 'ดูโปสการ์ดประจำวัน'}">
-              <i data-lucide="image" aria-hidden="true" class="h-3.5 w-3.5"></i><span>${en ? 'Postcard' : 'โปสการ์ด'}</span>
+              <i data-lucide="image" aria-hidden="true" class="h-4 w-4"></i>
             </button>
             <button onclick="openPlanModal(null,'${date}')" class="p-1.5 rounded-lg text-muted" aria-label="${en ? 'Add stop' : 'เพิ่มจุด'}"><i data-lucide="plus" class="h-4 w-4"></i></button>
           </div>
