@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.40">
+  <meta name="zplitz-build" content="v3.41">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1040,29 +1040,70 @@
     .lang-seg button { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--text-2); line-height: 1.2; }
     .lang-seg button[aria-pressed="true"] { background: var(--primary); color: var(--primary-text); }
 
-    /* ===== แอนิเมชันหลังบันทึก: โทเคนบินไปแท็บประวัติ + รายการใหม่เด้งเข้า ===== */
-    .fly-token {
+    /* Save feedback: collapse the form, send its card, then show the category rain. */
+    .save-flight-card {
       position: fixed;
       z-index: 200;
       pointer-events: none;
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: var(--primary);
-      color: var(--primary-text);
-      font-weight: 700;
-      font-size: 14px;
-      white-space: nowrap;
-      box-shadow: 0 8px 22px -6px rgba(0,0,0,0.35);
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: min(228px, calc(100vw - 48px));
+      padding: 12px 14px;
+      border-radius: 16px;
+      border: 1px solid var(--primary);
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 10px 32px -7px rgba(0,0,0,0.25);
+    }
+    .save-flight-icon {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--primary-soft);
+      font-size: 22px;
+    }
+    .save-flight-copy { min-width: 0; display: grid; gap: 2px; }
+    .save-flight-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+    .save-flight-amount { color: var(--primary); font-size: 16px; font-weight: 800; }
+    .save-emoji-rain {
+      position: fixed;
+      inset: var(--save-rain-top, 0px) 0 0;
+      z-index: 95;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .save-emoji-rain span {
+      position: absolute;
+      top: -38px;
+      line-height: 1;
+      opacity: 0;
+      animation: saveEmojiFall var(--fall-duration) var(--fall-delay) ease-in forwards;
+    }
+    @keyframes saveEmojiFall {
+      0% { opacity: 0; transform: translateY(0) rotate(var(--fall-tilt)); }
+      18% { opacity: .95; }
+      68% { opacity: .72; }
+      100% { opacity: 0; transform: translate(var(--fall-drift), var(--fall-distance)) rotate(12deg); }
     }
     .hist-new { animation: histNew 1.4s ease-out both; }
     @keyframes histNew {
-      0%   { transform: translateY(-16px) scale(0.96); opacity: 0; box-shadow: 0 0 0 0 transparent; }
-      22%  { transform: translateY(0) scale(1.03); opacity: 1; box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent); }
-      50%  { transform: scale(0.99); }
-      70%  { transform: scale(1); }
-      100% { transform: none; opacity: 1; box-shadow: 0 0 0 0 transparent; }
+      0% { transform: translateY(-8px) scale(.98); box-shadow: 0 0 0 2px var(--accent); }
+      26% { transform: none; box-shadow: 0 0 0 2px var(--accent); }
+      72% { box-shadow: 0 0 0 2px var(--accent); }
+      100% { transform: none; box-shadow: none; }
     }
-    @media (prefers-reduced-motion: reduce) { .hist-new { animation: none; } }
+    @keyframes histNewStill {
+      0%, 72% { box-shadow: 0 0 0 2px var(--accent); }
+      100% { box-shadow: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .save-flight-card, .save-emoji-rain { display: none; }
+      .hist-new { animation-name: histNewStill; }
+    }
 
     /* ลอยเกาะเหนือคีย์บอร์ด (ตำแหน่ง bottom คำนวณจาก visualViewport ใน positionCalcStrip) */
     .calc-strip {
@@ -5380,6 +5421,7 @@
 
   // ============ TABS ============
   function switchTab(tabId) {
+    document.querySelector('.save-emoji-rain')?.remove();
     try { hideCalcStrip(); } catch (e) {}
     // ถ้าอยู่ในโหมด edit แล้วเปลี่ยนไปแท็บอื่นที่ไม่ใช่ view-add → ออกจาก edit mode
     const inEdit = document.body.classList.contains('edit-mode');
@@ -5810,68 +5852,152 @@
     });
   }
 
-  // ============ แอนิเมชันหลังบันทึก: โทเคนบินเด้งไปแท็บประวัติ ============
-  let _flashIds = null, _flashStart = 0;
+  // Save animations are presentation only; the existing write pipeline owns persistence.
+  let _flashIds = null, _flashStart = 0, _saveFormAnimating = false;
   const FLASH_MS = 1400;
-  function flyToHistory(data) {
-    const tid = data && data._tempId ? String(data._tempId) : null;
-    _flashIds = tid ? [tid, tid.replace(/^off_/, '')] : null;   // id ชั่วคราว + id จริงหลัง sync
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function rainSavedCategory(icon, top) {
+    const layer = document.createElement('div');
+    layer.className = 'save-emoji-rain';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.setProperty('--save-rain-top', Math.max(0, top) + 'px');
+    const fall = Math.max(160, Math.min(430, (window.innerHeight - top) * .68));
+    [12, 25, 39, 53, 67, 81].forEach((lane, i) => {
+      const emoji = document.createElement('span');
+      emoji.textContent = icon;
+      emoji.style.left = lane + '%';
+      emoji.style.fontSize = (20 + (i % 3) * 4) + 'px';
+      emoji.style.setProperty('--fall-distance', (fall - (i % 3) * 24) + 'px');
+      emoji.style.setProperty('--fall-drift', (i % 2 ? 18 : -15) + 'px');
+      emoji.style.setProperty('--fall-tilt', (i % 2 ? -16 : 10) + 'deg');
+      emoji.style.setProperty('--fall-duration', (620 + (i % 3) * 68) + 'ms');
+      emoji.style.setProperty('--fall-delay', i * 45 + 'ms');
+      layer.appendChild(emoji);
+    });
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(), 1100);
+  }
+
+  function flyToHistory(data, resetSavedForm) {
+    const tid = data._tempId ? String(data._tempId) : '';
+    const ids = tid ? [tid, tid.replace(/^off_/, '')] : [];
+    const recorded = (appState.history || []).some(row => ids.includes(String(row.id)));
+    const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const form = document.getElementById('view-add');
     const btn = document.getElementById('btnSubmit');
+    const sc = document.getElementById('appContent');
     const target = document.querySelector('.nav-item[data-target="view-history"] .nav-icon-wrap');
-    const go = () => {
-      switchTab('view-history');
+    const stillAdding = () => form?.classList.contains('active');
+    const sameTrip = () => String(data.tripId) === String(appState.activeTripId);
+    const cat = (appState.categories || []).find(c => c.name === data.category);
+    const icon = data.type === 'Repayment' ? '🤝' : (cat?.icon || '🏷️');
+    let card, fold, flight, timer, completed = false;
+    const wasInert = form?.inert;
+    const complete = (celebrate = false) => {
+      if (completed) return;
+      completed = true;
+      clearTimeout(timer);
+      card?.remove();
+      fold?.cancel();
+      flight?.cancel();
+      if (form) form.inert = !!wasInert;
+      if (btn) btn.disabled = false;
+      _saveFormAnimating = false;
+      if (!sameTrip()) return;
+      try { resetSavedForm(); }
+      catch (e) {
+        console.error('UI update error:', e);
+        showToast('บันทึกแล้ว แต่ UI โหลดผิดพลาด: ' + e.message);
+      }
+      // A deliberate trip/tab change must not be undone by a finishing animation.
+      if (!stillAdding()) return;
+      _flashIds = recorded ? ids : null;
       _flashStart = Date.now();
-      updateHistoryUI();   // วาดใหม่ให้รายการที่เพิ่งบันทึกมีไฮไลต์
-      // เลื่อนขึ้นบนสุดทันที (ไม่ smooth — กันถูกการวาดใหม่ขัดจังหวะ)
-      const sc = document.getElementById('appContent');
+      switchTab('view-history');
+      updateHistoryUI();
+      // Reveal the saved record even if a previous history filter would hide it.
+      if (recorded && !document.querySelector('#historyList .hist-new')) {
+        const search = document.getElementById('historySearch');
+        if (historyFilter !== 'all' || search?.value) {
+          historyFilter = 'all';
+          if (search) search.value = '';
+          renderHistoryFilters();
+          updateHistoryUI();
+        }
+      }
       if (sc) { try { sc.scrollTo({ top: 0, behavior: 'instant' }); } catch (e) { sc.scrollTop = 0; } }
-      try { window.scrollTo(0, 0); } catch (e) {}
-      // รายการใหม่ไม่ได้อยู่ในจอ (เช่น บันทึกย้อนหลังวันที่เก่า) → เลื่อนไปหา เฉพาะกรณีนี้
+      // Bring a backdated record into view without a motion effect when reduced.
       setTimeout(() => {
         const row = document.querySelector('#historyList .hist-new');
-        if (!row || !sc) return;
+        if (!row || !sc || !document.getElementById('view-history')?.classList.contains('active')) return;
         const r = row.getBoundingClientRect(), v = sc.getBoundingClientRect();
         const navH = (document.querySelector('nav.glass-nav') || { offsetHeight: 80 }).offsetHeight;
-        const visible = r.top >= v.top && r.bottom <= v.bottom - navH;
-        if (!visible && row.scrollIntoView) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      }, 80);
-    };
-    if (reduce || !btn || !target || !target.animate) { go(); return; }
-
-    const cat = (appState.categories || []).find(c => c.name === data.category);
-    const icon = data.type === 'Repayment' ? '🤝' : data.payer === '__POOL__' ? '🏦' : (cat ? cat.icon : '🏷️');
-    const amt = data.currency && data.currency !== 'THB' ? fmt(data.amount) + ' ' + data.currency : baht(data.amount);
-    const b = btn.getBoundingClientRect(), t = target.getBoundingClientRect();
-    const sx = b.left + b.width / 2, sy = b.top + b.height / 2;
-    const dx = t.left + t.width / 2 - sx, dy = t.top + t.height / 2 - sy;
-    const tok = document.createElement('div');
-    tok.className = 'fly-token';
-    tok.textContent = icon + ' ' + amt;
-    tok.style.left = sx + 'px'; tok.style.top = sy + 'px';
-    document.body.appendChild(tok);
-    const at = (fx, fy, s) => `translate(calc(-50% + ${fx}px), calc(-50% + ${fy}px)) scale(${s})`;
-    const fly = tok.animate([
-      { transform: at(0, 0, 0.6), opacity: 0, offset: 0 },
-      { transform: at(0, 0, 1.08), opacity: 1, offset: 0.15 },
-      { transform: at(dx * 0.45, dy * 0.45 - 90, 1), opacity: 1, offset: 0.55 },
-      { transform: at(dx, dy, 0.35), opacity: 0.3, offset: 1 }
-    ], { duration: 650, easing: 'ease-in-out', fill: 'forwards' });
-    let done = false;
-    const finish = () => {
-      if (done) return; done = true;
-      tok.remove();
+        if (r.top < v.top || r.bottom > v.bottom - navH) {
+          row.scrollIntoView?.({ block: 'center', behavior: reduceMotion() ? 'instant' : 'smooth' });
+        }
+      }, 70);
+      if (!celebrate || reduceMotion() || document.hidden) return;
       try {
-        target.animate([{ scale: '1' }, { scale: '1.4' }, { scale: '0.9' }, { scale: '1.12' }, { scale: '1' }],
-                       { duration: 480, easing: 'ease-out' });                    // ไอคอนประวัติเด้ง
-      } catch (e) { /* เบราว์เซอร์เก่า: ข้ามเอฟเฟกต์เด้ง */ }
-      setTimeout(go, 220);
+        target.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.13)' }, { transform: 'scale(1)' }],
+                       { duration: 240, easing: 'ease-out' });
+        rainSavedCategory(icon, sc?.getBoundingClientRect().top || 0);
+      } catch (e) { /* Visual feedback must not affect the saved record. */ }
     };
-    fly.onfinish = finish;
-    setTimeout(finish, 1200);   // กันกรณี animation ไม่ fire onfinish (แท็บอยู่เบื้องหลัง ฯลฯ)
+
+    if (!recorded || !sameTrip() || !stillAdding() || reduceMotion() || document.hidden ||
+        !form?.animate || !target?.animate || !btn) return complete();
+
+    try {
+      if (form.contains(document.activeElement)) document.activeElement.blur();
+      const r = form.getBoundingClientRect(), clip = sc?.getBoundingClientRect();
+      const t = target.getBoundingClientRect();
+      const top = Math.max(r.top, clip?.top ?? 0);
+      const bottom = Math.min(r.bottom, clip?.bottom ?? window.innerHeight, window.innerHeight - 65);
+      if (!r.width || bottom - top < 40 || !t.width || !t.height) return complete();
+      const sx = r.left + r.width / 2, sy = (top + bottom) / 2;
+      const dx = t.left + t.width / 2 - sx, dy = t.top + t.height / 2 - sy;
+      const origin = (sx - r.left) + 'px ' + (sy - r.top) + 'px';
+      const amount = data.currency && data.currency !== 'THB' ? fmt(data.amount) + ' ' + data.currency : baht(data.amount);
+
+      _saveFormAnimating = true;
+      btn.disabled = true;
+      form.inert = true;
+      card = document.createElement('div');
+      card.className = 'save-flight-card';
+      card.setAttribute('aria-hidden', 'true');
+      card.style.left = sx + 'px';
+      card.style.top = sy + 'px';
+      const emblem = document.createElement('span');
+      emblem.className = 'save-flight-icon'; emblem.textContent = icon;
+      const copy = document.createElement('div');
+      copy.className = 'save-flight-copy';
+      const name = document.createElement('span');
+      name.className = 'save-flight-name'; name.textContent = data.item || data.category || '–';
+      const total = document.createElement('span');
+      total.className = 'save-flight-amount'; total.textContent = amount;
+      copy.append(name, total); card.append(emblem, copy);
+      document.body.appendChild(card);
+
+      fold = form.animate([
+        { transform: 'scale(1)', transformOrigin: origin, opacity: 1 },
+        { transform: 'scale(.26)', transformOrigin: origin, opacity: 0 }
+      ], { duration: 215, fill: 'forwards', easing: 'cubic-bezier(.3,.05,.25,1)' });
+      const at = (x, y, scale) => 'translate(calc(-50% + ' + x + 'px), calc(-50% + ' + y + 'px)) scale(' + scale + ')';
+      flight = card.animate([
+        { transform: at(0, 0, .72), opacity: 0 },
+        { transform: at(0, 0, 1), opacity: 1, offset: .22 },
+        { transform: at(dx * .57, dy * .50 - 20, .76), opacity: 1, offset: .62 },
+        { transform: at(dx, dy, .26), opacity: .14 }
+      ], { delay: 110, duration: 435, fill: 'both', easing: 'ease-in-out' });
+      flight.onfinish = () => complete(true);
+      timer = setTimeout(() => complete(false), 690);
+    } catch (e) {
+      complete(false);
+    }
   }
 
   function submitData() {
+    if (_saveFormAnimating) return;
     const type = document.getElementById('expenseType').value;
     const editingId = document.getElementById('editingId').value;
 
@@ -5994,21 +6120,22 @@
       try {
         appState = res;
         try { hideCalcStrip(); } catch (e) {}
-        const wasEditing = isEditing;
-        cancelEdit(true); // silent: ล้าง form แต่ไม่ switchTab (จะทำเองข้างล่าง)
-        document.getElementById('amount').value = '';
-        document.getElementById('item').value = '';
-        const ni = document.getElementById('noteInput'); if (ni) ni.value = ''; const ppx = document.getElementById('prepaidInput'); if (ppx) ppx.checked = false;
-        const tp = document.getElementById('tipPercent'); if (tp) tp.value = '';
-        updateAllUI();
-        calculateSplit();
-        showToast(wasEditing ? t('edit_success') : t('save_success'), 'success');
-        // ถ้าเป็นการแก้ไข กลับหน้าเดิม / ถ้าเพิ่มใหม่ → โทเคนบินเด้งไปหน้าประวัติ
-        if (wasEditing) {
-          const returnTo = _editReturnTab || 'view-history';
-          switchTab(returnTo);
+        const resetSavedForm = () => {
+          cancelEdit(true);
+          document.getElementById('amount').value = '';
+          document.getElementById('item').value = '';
+          const ni = document.getElementById('noteInput'); if (ni) ni.value = '';
+          const pp = document.getElementById('prepaidInput'); if (pp) pp.checked = false;
+          const tp = document.getElementById('tipPercent'); if (tp) tp.value = '';
+          updateAllUI();
+          calculateSplit();
+          showToast(isEditing ? t('edit_success') : t('save_success'), 'success');
+        };
+        if (isEditing) {
+          resetSavedForm();
+          switchTab(_editReturnTab || 'view-history');
         } else {
-          flyToHistory(data);
+          flyToHistory(data, resetSavedForm);
         }
       } catch (e) {
         console.error('UI update error:', e);
