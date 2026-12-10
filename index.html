@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.39">
+  <meta name="zplitz-build" content="v3.40">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1130,6 +1130,10 @@
       font-size: 18px;
       touch-action: manipulation;
     }
+    .zp-amount-pad button.zp-pad-utility {
+      background: var(--surface-3);
+      color: var(--text);
+    }
     .zp-amount-pad button:active { background: var(--surface-3); }
     .zp-amount-pad button:not(.zp-pad-device):not(.zp-pad-done):active,
     .zp-amount-pad button.zp-key-pressed {
@@ -1180,11 +1184,20 @@
       white-space: nowrap;
     }
     .calc-preview:empty::before {
-      content: 'คิดเลขได้ เช่น 100×2+50';
-      color: var(--text-3);
-      opacity: 0.55;
+      content: 'คิดเลขได้';
+      color: var(--text-2);
       font-weight: 500;
       font-size: 12px;
+    }
+    html[lang="en"] .calc-preview:empty::before { content: 'Calculator'; }
+    @media (max-width: 360px) {
+      .calc-preview:empty {
+        padding-inline: 3px;
+        white-space: normal;
+        text-overflow: clip;
+        overflow-wrap: anywhere;
+        line-height: 1.2;
+      }
     }
     .calc-preview.has-expr { color: var(--primary); }
     .calc-preview.err { color: var(--danger); }
@@ -2389,7 +2402,7 @@
           <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
           <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
           <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
-          <button type="button" data-key="." aria-label="จุดทศนิยม">.</button><button type="button" data-key="0">0</button><button type="button" data-key="backspace" aria-label="ลบตัวล่าสุด">⌫</button>
+          <button type="button" class="zp-pad-utility" data-key="." aria-label="จุดทศนิยม">.</button><button type="button" data-key="0">0</button><button type="button" class="zp-pad-utility" data-key="backspace" aria-label="ลบตัวล่าสุด">⌫</button>
           <button type="button" class="zp-pad-device" data-key="device" aria-label="ใช้แป้นของเครื่อง">แป้นเครื่อง</button><button type="button" class="zp-pad-done" data-key="done">เสร็จ</button>
         </div>
       </div>
