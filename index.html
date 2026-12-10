@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.49">
+  <meta name="zplitz-build" content="v3.50">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1169,16 +1169,26 @@
     .plan-stop-action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     .plan-stamp { color: var(--text); background: var(--surface-2); border-color: var(--border); }
     .plan-stamp[aria-pressed="true"] {
-      color: var(--text); background: var(--success-soft); border-color: var(--success); border-style: dashed;
+      padding: 2px; min-height: 38px; border-color: transparent; background: transparent;
     }
-    .plan-stamp[aria-pressed="true"] svg { color: var(--success); }
-    .plan-stamp-new { animation: planStampIn .31s cubic-bezier(.2,.8,.23,1) both; }
+    .plan-stamp-art {
+      position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center;
+      gap: 4px; min-height: 34px; min-width: 79px; padding: 3px 11px; transform: rotate(-4deg);
+      color: var(--text); color: color-mix(in srgb, var(--text) 72%, var(--success));
+      font-weight: 800; white-space: nowrap; pointer-events: none;
+    }
+    .plan-stamp-paper { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+    .plan-stamp-perf { fill: var(--success-soft); stroke: var(--success); stroke-width: 1.15; }
+    .plan-stamp-ink {
+      fill: none; stroke: var(--success); stroke-width: 1; stroke-dasharray: 6 1 2 1; opacity: .65;
+    }
+    .plan-stamp-new .plan-stamp-art { animation: planStampIn .32s cubic-bezier(.2,.8,.23,1) both; }
     @keyframes planStampIn {
-      0% { transform: scale(1.22) rotate(-8deg); opacity: .5; }
-      64% { transform: scale(.97) rotate(1deg); opacity: 1; }
-      100% { transform: scale(1) rotate(0); }
+      0% { transform: translateY(-6px) scale(1.25) rotate(-12deg); opacity: 0; }
+      60% { transform: translateY(1px) scale(.97) rotate(-3deg); opacity: 1; }
+      100% { transform: rotate(-4deg); opacity: 1; }
     }
-    @media (prefers-reduced-motion: reduce) { .plan-stamp-new { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .plan-stamp-new .plan-stamp-art { animation: none; } }
 
     .header-icon-btn.active { background: var(--primary-soft); color: var(--primary); }
 
@@ -7126,7 +7136,13 @@
             ${isNext ? `<div class="text-[10px] font-bold mt-1.5" style="color:var(--primary)">${en ? 'NEXT UP' : 'ถัดไป'}</div>` : ''}
             ${sid ? `<div class="plan-stop-actions">
               ${checkable ? `<button type="button" class="plan-stop-action plan-stamp" onclick="togglePlanCheckIn(this)" aria-pressed="${arrived}" title="${arrived ? (en ? 'Undo check-in' : 'ยกเลิกเช็กอิน') : (en ? 'Check in on this device' : 'เช็กอินเฉพาะเครื่องนี้')}">
-                <i data-lucide="${arrived ? 'badge-check' : 'map-pin-check'}" class="h-3.5 w-3.5" aria-hidden="true"></i> ${en ? 'Arrived' : 'ถึงแล้ว'}
+                ${arrived ? `<span class="plan-stamp-art">
+                  <svg class="plan-stamp-paper" viewBox="0 0 120 34" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                    <path class="plan-stamp-perf" vector-effect="non-scaling-stroke" d="M 5 1.5 H 6 q 2 5 4 0 H 14 q 2 5 4 0 H 22 q 2 5 4 0 H 30 q 2 5 4 0 H 38 q 2 5 4 0 H 46 q 2 5 4 0 H 54 q 2 5 4 0 H 62 q 2 5 4 0 H 70 q 2 5 4 0 H 78 q 2 5 4 0 H 86 q 2 5 4 0 H 94 q 2 5 4 0 H 102 q 2 5 4 0 H 114 Q 118.5 1.5 118.5 6 V 7 q -6 2 -0 4 V 15 q -6 2 -0 4 V 23 q -6 2 -0 4 V 28 Q 118.5 32.5 114 32.5 H 110 q -2 -5 -4 0 H 102 q -2 -5 -4 0 H 94 q -2 -5 -4 0 H 86 q -2 -5 -4 0 H 78 q -2 -5 -4 0 H 70 q -2 -5 -4 0 H 62 q -2 -5 -4 0 H 54 q -2 -5 -4 0 H 46 q -2 -5 -4 0 H 38 q -2 -5 -4 0 H 30 q -2 -5 -4 0 H 22 q -2 -5 -4 0 H 14 q -2 -5 -4 0 H 6 q -2 -5 -4 0 H 5 Q 1.5 32.5 1.5 28 V 27 q 6 -2 0 -4 V 19 q 6 -2 0 -4 V 11 q 6 -2 0 -4 V 6 Q 1.5 1.5 5 1.5 Z"/>
+                    <rect class="plan-stamp-ink" vector-effect="non-scaling-stroke" x="8" y="7" width="104" height="20" rx="2"/>
+                  </svg>
+                  <i data-lucide="stamp" class="h-3.5 w-3.5" aria-hidden="true"></i> ${en ? 'Arrived' : 'ถึงแล้ว'}
+                </span>` : `<i data-lucide="map-pin-check" class="h-3.5 w-3.5" aria-hidden="true"></i> ${en ? 'Arrived' : 'ถึงแล้ว'}`}
               </button>
               ${arrived ? `<button type="button" class="plan-stop-action accent-bg-soft" onclick="recordExpenseFromPlan(this.closest('[data-plan-stop]').dataset.planStop)">
                 <i data-lucide="receipt-text" class="h-3.5 w-3.5" aria-hidden="true"></i> ${en ? 'Add expense' : 'บันทึกรายจ่าย'}
