@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.62">
+  <meta name="zplitz-build" content="v3.63">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2199,6 +2199,10 @@
     }
     @media (prefers-reduced-motion: reduce) { .trip-end-stamp-new { animation: none; } }
 
+    .settlement-header { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; }
+    .settlement-heading { flex: 1 1 88px; min-width: 0; }
+    .settlement-heading > svg { flex: none; }
+    .settlement-header-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; flex: none; white-space: nowrap; }
     .settlement-lock-toggle {
       display: inline-flex; align-items: center; gap: 7px; color: var(--text); font-size: 12px;
       font-weight: 700; border-radius: 8px; min-height: 40px;
@@ -2929,19 +2933,19 @@
 
   <!-- Settlements with mark-paid button -->
   <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
-    <div class="flex justify-between items-center mb-4">
-      <h3 class="font-bold text-main flex items-center gap-2">
+    <div class="settlement-header mb-4">
+      <h3 class="font-bold text-main settlement-heading flex items-center gap-2">
         <i data-lucide="arrow-right-left" class="h-4 w-4 accent-text"></i> <span data-i18n="to_settle">ยอดต้องเคลียร์</span>
       </h3>
-      <button onclick="copySettlements()" class="accent-bg-soft px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1">
-        <i data-lucide="copy" class="h-3 w-3"></i> <span data-i18n="copy">คัดลอก</span>
-      </button>
+      <div class="settlement-header-actions">
+        <button type="button" id="settlementLockToggle" class="settlement-lock-toggle" role="switch"
+          aria-checked="false" aria-describedby="settlementLockHint" onclick="flipSettlementLock()" disabled>ล็อกยอด</button>
+        <button onclick="copySettlements()" class="accent-bg-soft px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1">
+          <i data-lucide="copy" class="h-3 w-3"></i> <span data-i18n="copy">คัดลอก</span>
+        </button>
+      </div>
     </div>
-    <div class="settlement-lock-row mb-2">
-      <button type="button" id="settlementLockToggle" class="settlement-lock-toggle" role="switch"
-        aria-checked="false" aria-describedby="settlementLockHint" onclick="flipSettlementLock()" disabled>ล็อกยอด</button>
-      <p id="settlementLockHint" class="text-xs text-soft mt-1" hidden></p>
-    </div>
+    <p id="settlementLockHint" class="text-xs text-soft mb-2" hidden></p>
     <div id="resultsList" class="space-y-3"></div>
   </div>
 
