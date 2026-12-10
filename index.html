@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.45">
+  <meta name="zplitz-build" content="v3.46">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -771,8 +771,8 @@
       position: absolute;
       left: 50%;
       bottom: calc(100% - 12px);
-      width: min(380px, calc(100% - 16px));
-      height: 190px;
+      width: min(344px, calc(100% - 32px));
+      height: 174px;
       transform: translateX(-50%);
       pointer-events: none;
       isolation: isolate;
@@ -780,12 +780,14 @@
     .record-wheel-arc {
       position: absolute;
       z-index: -1;
-      left: 0;
-      right: 0;
+      left: -8px;
+      right: -8px;
       bottom: -2px;
-      height: 174px;
+      height: 152px;
+      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 17%, #000 77%, transparent);
+      mask-image: linear-gradient(to bottom, transparent, #000 17%, #000 77%, transparent);
       background:
-        radial-gradient(ellipse 50% 88% at 50% 100%, color-mix(in srgb, var(--primary) 46%, transparent), transparent 100%),
+        radial-gradient(ellipse 50% 88% at 50% 100%, color-mix(in srgb, var(--primary) 49%, transparent), transparent 100%),
         radial-gradient(ellipse 42% 63% at 25% 86%, color-mix(in srgb, var(--accent) 33%, transparent), transparent 100%),
         radial-gradient(ellipse 42% 63% at 75% 86%, color-mix(in srgb, var(--warning) 29%, transparent), transparent 100%);
       animation: recordWheelReveal .22s ease-out both;
@@ -824,7 +826,7 @@
       --wheel-fan-x: 25px;
       --wheel-delay: 25ms;
       left: 0;
-      bottom: 15px;
+      bottom: 8px;
     }
     .record-wheel-option[data-record-type="Topup"] {
       --wheel-accent: var(--warning);
@@ -832,7 +834,7 @@
       --wheel-fan-x: -25px;
       --wheel-delay: 25ms;
       right: 0;
-      bottom: 15px;
+      bottom: 8px;
     }
     .record-wheel-option > span:last-child {
       background: var(--wheel-tint);
@@ -1072,6 +1074,13 @@
     }
 
     /* ===== Friend chip with delete ===== */
+    .category-edit-chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      min-height: 42px; padding: 5px 11px; text-align: left;
+    }
+    .category-edit-chip span { font-size: 16px; color: var(--text-2); }
+    .category-edit-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+    #confirmModal.above-category-editor { z-index: 94; }
     .friend-chip { position: relative; padding-right: 28px !important; }
     .friend-chip-del {
       position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
@@ -7286,17 +7295,30 @@
       <label class="block text-sm text-soft">${en ? 'Emoji' : 'อีโมจิ'}
         <input type="text" id="modalInput2" class="w-full py-2 px-3 input-themed rounded-lg" maxlength="32" autocomplete="off">
       </label>
-      <p class="text-xs text-soft">${en ? 'The name and emoji update in all trips using this category. Expenses and balances stay unchanged.' : 'ชื่อและอีโมจิจะเปลี่ยนในทุกทริปที่ใช้หมวดนี้ รายการเก่าและยอดเงินไม่เปลี่ยน'}</p>`;
+      <p class="text-xs text-soft">${en ? 'The name and emoji update in all trips using this category. Expenses and balances stay unchanged.' : 'ชื่อและอีโมจิจะเปลี่ยนในทุกทริปที่ใช้หมวดนี้ รายการเก่าและยอดเงินไม่เปลี่ยน'}</p>
+      <button type="button" id="deleteCategoryFromEditor" class="block px-2 py-2 rounded-lg text-sm font-semibold" style="color: var(--danger)">
+        ${en ? 'Delete category…' : 'ลบหมวด…'}
+      </button>`;
     const name = document.getElementById('modalInput1'), emoji = document.getElementById('modalInput2');
+    const remove = document.getElementById('deleteCategoryFromEditor');
+    const confirming = () => !document.getElementById('confirmModal').classList.contains('hidden');
     name.value = previous.name; emoji.value = previous.icon;
+    remove.addEventListener('click', () => {
+      if (submit.disabled || confirming()) return;
+      if (modal.contains(document.activeElement)) document.activeElement.blur();
+      deleteCategoryPrompt(category.name, true);
+    });
     toggleModal('inputModal', true);
-    setTimeout(() => { if (!modal.classList.contains('hidden') && name.isConnected) name.focus({ preventScroll: true }); }, 250);
+    setTimeout(() => {
+      if (!modal.classList.contains('hidden') && name.isConnected && !confirming()) name.focus({ preventScroll: true });
+    }, 250);
     const save = async () => {
+      if (submit.disabled || confirming()) return;
       if (!isOnline()) return showToast(en ? 'Reconnect to edit a category.' : 'เชื่อมต่ออินเทอร์เน็ตก่อนแก้ไขหมวด', 'info');
       const label = name.value.trim(), icon = emoji.value.trim();
       if (!label || label.length > 60) return showToast(en ? 'Enter a name (1–60 characters).' : 'โปรดใส่ชื่อหมวดไม่เกิน 60 ตัวอักษร', 'error');
       if (icon !== previous.icon && !isCategoryEmoji(icon)) return showToast(en ? 'Enter one emoji.' : 'โปรดใส่อีโมจิ 1 ตัว', 'error');
-      submit.disabled = true; showProgress();
+      submit.disabled = true; remove.disabled = true; showProgress();
       try {
         const res = await fetchAPI('editCategory', [category.name, previous, label, icon]);
         appState.categories = res.categories;
@@ -7306,7 +7328,7 @@
         showToast(en ? 'Category updated' : 'แก้ไขหมวดหมู่แล้ว', 'success');
       } catch (err) {
         showToast(String(err?.message || (en ? 'Could not confirm the edit.' : 'ยังยืนยันผลการแก้ไขไม่ได้')), 'error');
-      } finally { submit.disabled = false; hideProgress(); }
+      } finally { submit.disabled = false; remove.disabled = false; hideProgress(); }
     };
     submit.onclick = save;
   }
@@ -7451,7 +7473,8 @@
     };
   }
 
-  function confirmAction(title, msg, onConfirm) {
+  function confirmAction(title, msg, onConfirm, options) {
+    document.getElementById('confirmModal').classList.toggle('above-category-editor', options?.aboveCategoryEditor === true);
     document.getElementById('confirmModalTitle').innerText = title;
     document.getElementById('confirmModalMsg').innerText = msg;
     toggleModal('confirmModal', true);
@@ -7535,17 +7558,21 @@
     );
   }
 
-  function deleteCategoryPrompt(name) {
+  function deleteCategoryPrompt(name, fromEditor = false) {
+    const en = getLang() === 'en';
     confirmAction(
-      `ลบหมวด "${catLabel(name)}"?`,
-      'รายการเก่าที่ใช้หมวดนี้ยังคงอยู่',
+      en ? 'Delete category "' + catLabel(name) + '"?' : 'ลบหมวด "' + catLabel(name) + '"?',
+      en ? 'This removes the category from all trips. Existing expenses and balances stay unchanged.'
+         : 'หมวดนี้จะหายจากตัวเลือกในทุกทริป แต่รายการเก่าและยอดเงินยังอยู่',
       () => {
+        if (fromEditor) closeModal('inputModal');
         callBackend('deleteCategory', [name, appState.activeTripId], res => {
           appState = res;
           updateAllUI();
-          showToast('ลบเรียบร้อย', 'success');
+          showToast(en ? 'Category deleted' : 'ลบหมวดแล้ว', 'success');
         });
-      }
+      },
+      { aboveCategoryEditor: fromEditor }
     );
   }
 
@@ -9093,21 +9120,18 @@
       return;
     }
     div.replaceChildren(...appState.categories.map(c => {
-      const chip = document.createElement('span');
-      chip.className = 'chip friend-chip surface-2 text-main border border-themed';
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip category-edit-chip surface-2 text-main border border-themed';
       const label = String(catLabel(c.name));
-      chip.append(document.createTextNode(c.icon + ' ' + label));
-      const edit = document.createElement('button');
-      edit.type = 'button'; edit.className = 'px-1 text-soft';
-      edit.textContent = '✎';
-      edit.setAttribute('aria-label', (en ? 'Edit ' : 'แก้ไข ') + label);
-      edit.addEventListener('click', () => openEditCategoryModal(c));
-      const remove = document.createElement('button');
-      remove.type = 'button'; remove.className = 'friend-chip-del';
-      remove.textContent = '×';
-      remove.setAttribute('aria-label', (en ? 'Delete ' : 'ลบ ') + label);
-      remove.addEventListener('click', () => deleteCategoryPrompt(c.name));
-      chip.append(edit, remove);
+      chip.textContent = c.icon + ' ' + label;
+      const chevron = document.createElement('span');
+      chevron.setAttribute('aria-hidden', 'true');
+      chevron.textContent = '›';
+      chip.append(chevron);
+      chip.setAttribute('aria-label', (en ? 'Edit ' : 'แก้ไข ') + label);
+      chip.setAttribute('aria-haspopup', 'dialog');
+      chip.addEventListener('click', () => openEditCategoryModal(c));
       return chip;
     }));
   }
