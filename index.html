@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.59">
+  <meta name="zplitz-build" content="v3.60">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2175,6 +2175,30 @@
       transform: translate(18px, -50%);
     }
 
+    .trip-end-panel {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      border: 1px solid var(--border); border-radius: 17px; padding: 12px 14px;
+      background: var(--surface);
+    }
+    .trip-end-done { background: var(--success-soft); }
+    .trip-end-kicker { font-size: 11px; font-weight: 700; color: var(--text-2); }
+    .trip-end-heading { color: var(--text); font-size: 16px; font-weight: 800; }
+    .trip-end-caption { color: var(--text-2); font-size: 12px; margin-top: 2px; }
+    .trip-end-share { color: var(--text); font-size: 12px; font-weight: 700; padding: 5px 0; min-height: 36px; text-decoration: underline; }
+    .trip-end-stamp {
+      flex: none; display: grid; align-content: center; justify-items: center; gap: 2px;
+      width: 67px; height: 67px; border: 2px solid var(--success); outline: 1px dashed var(--success);
+      outline-offset: -6px; border-radius: 50%; color: var(--text); font-size: 10px; font-weight: 800;
+      transform: rotate(-9deg);
+    }
+    .trip-end-stamp span { color: var(--success); font-size: 20px; line-height: 1; }
+    .trip-end-stamp-new { animation: tripEndStampIn .32s cubic-bezier(.2,.8,.23,1) both; }
+    @keyframes tripEndStampIn {
+      from { transform: rotate(-16deg) translateY(-5px) scale(1.15); opacity: 0; }
+      to { transform: rotate(-9deg); opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) { .trip-end-stamp-new { animation: none; } }
+
     /* ===== Balance Card (settle page) — redesigned ===== */
     .balance-card {
       background: var(--surface);
@@ -2886,6 +2910,7 @@
   </div>
 
   <div id="myBalanceCard" class="hidden"></div>
+  <div id="tripEndCard" hidden></div>
 
   <!-- Per-person balance -->
   <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
@@ -4515,7 +4540,11 @@
       if (typeof firebase === 'undefined') throw new Error('Firebase SDK not loaded');
       if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
       db = firebase.database();
-      db.ref('.info/connected').on('value', s => { connected = s.val() === true; });
+      db.ref('.info/connected').on('value', s => {
+        const next = s.val() === true;
+        if (!next && connected) invalidateTripEndState();
+        connected = next;
+      });
       // ล็อกอินแบบ Anonymous เงียบๆ (ไม่ต้องกรอกอะไร) — ใช้คู่กับ rules ที่ต้อง auth != null
       // ถ้ายังไม่ได้เปิด Anonymous ใน Console จะข้ามไป แอปยังทำงานได้ตราบที่ rules ยังเปิดอยู่
       if (typeof firebase.auth === 'function') {
@@ -5177,12 +5206,21 @@
         return res;
       } finally { busy--; scheduleCheck(); }
     }
-    return { call, onRemoteChange };
+    return { call, onRemoteChange, isConnected: () => connected };
   })();
 
   // เรียก backend — ใช้ชื่อ/รูปแบบเดิม (ส่วนอื่นของแอปไม่ต้องแก้)
+  // Only server results, not restored cache or optimistic writes, can earn this stamp.
+  const verifiedTripEnd = new WeakSet();
+  function invalidateTripEndState() {
+    if (appState) verifiedTripEnd.delete(appState);
+    renderTripEndCard();
+  }
   async function fetchAPI(fnName, args) {
-    return FB.call(fnName, args || []);
+    const res = await FB.call(fnName, args || []);
+    if (FB.isConnected() && res?.activeTripId && Array.isArray(res.history) &&
+        Array.isArray(res.settlements)) verifiedTripEnd.add(res);
+    return res;
   }
 
   // สร้าง temp id เดียวที่ใช้ร่วมกันระหว่าง queue arg, optimistic record, และ backend matching
@@ -5218,6 +5256,7 @@
   // เพื่อให้รายการแสดงบนจอเลย ไม่ "หาย" ระหว่างรอ sync
   function applyOptimistic(fnName, args) {
     if (!appState) return;
+    if (tripEndQueueApplies({ fnName, args }, appState.activeTripId)) verifiedTripEnd.delete(appState);
     const active = appState.activeTripId;
 
     if (fnName === 'addExpense') {
@@ -5411,6 +5450,7 @@
       .catch(err => {
         hideProgress();
         // ถ้า failure: write op → queue, read op → ลอง cache, fallback → appState ปัจจุบัน
+        if (fnName === 'getAppData') invalidateTripEndState();
         if (OFFLINE_WRITABLE.has(fnName)) {
           stampTempId(fnName, args);
           pushOfflineQueue(fnName, args);
@@ -5869,6 +5909,7 @@
     { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
     if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+    if (tabId === 'view-settle') renderTripEndCard();
     if (tabId === 'view-plan') { renderPlan(); setTimeout(scrollPlanToToday, 150); }   // เปิดแผน → เลื่อนไปวันนี้/จุดถัดไป
 
     // เข้าหน้า Add ใหม่ (ไม่ใช่ edit) → set วันที่เป็นวันนี้
@@ -8581,6 +8622,172 @@
   // ============ RENDER: Summary + Dashboard ============
   // This is a display projection of the already-suggested transfers, not a new
   // settlement calculation. Add displayed satang so the same rows always tie out.
+  const tripEndSeen = new Set();
+
+  function tripEndQueueApplies(entry, tripId) {
+    const args = entry.args || [];
+    let target;
+    switch (entry.fnName) {
+      case 'addExpense': case 'editExpense': target = args[0]?.tripId; break;
+      case 'deleteExpense': case 'addParticipant': case 'deleteParticipant': target = args[1]; break;
+      case 'addTopupAll': case 'refundPool': case 'setTripPool': target = args[0]; break;
+      default: return false;
+    }
+    return target == null || String(target) === String(tripId);
+  }
+
+  function tripEndData() {
+    const tripId = appState?.activeTripId;
+    const history = Array.isArray(appState?.history) ? appState.history : [];
+    if (!tripId || !appState.participants?.length || !history.some(h => (!h.type || h.type === 'Expense') && Number(h.baseAmount) > 0)) return null;
+    const en = getLang() === 'en';
+    const total = Number(appState.totalSpent);
+    const transfers = Array.isArray(appState.settlements) ? appState.settlements : null;
+    const pending = !verifiedTripEnd.has(appState) || !isOnline() || !FB.isConnected() || !transfers ||
+      !Number.isFinite(total) || history.some(h => h._pending) ||
+      getOfflineQueue().some(entry => tripEndQueueApplies(entry, tripId)) ||
+      getDeadLetter().some(entry => tripEndQueueApplies(entry, tripId));
+    const remaining = appState.hasPool ? Number(appState.pool?.remaining) : 0;
+    const count = transfers?.length || 0;
+    const phase = pending || !Number.isFinite(remaining) ? 'waiting'
+      : count ? 'transfers' : Math.abs(remaining) > 0.5 ? 'pool' : 'done';
+    const trip = (appState.trips || []).find(t => String(t.id) === String(tripId));
+    return { tripId, phase, count, total, remaining, en, title: trip?.name || (en ? 'Trip' : 'ทริป') };
+  }
+
+  function renderTripEndCard() {
+    const box = document.getElementById('tripEndCard');
+    if (!box) return;
+    const data = tripEndData();
+    if (!data) {
+      box.hidden = true; box.innerHTML = ''; delete box.dataset.key;
+      return;
+    }
+    const { tripId, phase, count, total, remaining, en } = data;
+    const onScreen = document.getElementById('view-settle')?.classList.contains('active');
+    const done = phase === 'done';
+    if (phase === 'transfers' || phase === 'pool') tripEndSeen.delete(String(tripId));
+    const animate = done && onScreen && !tripEndSeen.has(String(tripId));
+    if (animate) tripEndSeen.add(String(tripId));
+    const key = JSON.stringify(data);
+    if (box.dataset.key === key && !animate) return;
+    box.dataset.key = key;
+    box.hidden = false;
+    const heading = done ? (en ? 'All settled' : 'เคลียร์ยอดครบแล้ว')
+      : phase === 'waiting' ? (en ? 'Waiting for latest balances' : 'รอยืนยันยอดล่าสุด')
+        : phase === 'pool' ? (en ? 'Shared pool still has a balance' : 'ยังมียอดกองกลาง')
+          : (en ? `${count} ${count === 1 ? 'transfer' : 'transfers'} left` : `เหลืออีก ${count} รายการโอน`);
+    const caption = done ? (en ? 'Trip expenses' : 'รายจ่ายรวมของทริป') + ' ' + baht(total)
+      : phase === 'waiting' ? (en ? 'The finish stamp appears after balances sync.' : 'ตราจบทริปจะขึ้นเมื่อยืนยันยอดที่ซิงก์แล้ว')
+        : phase === 'pool' ? (en ? 'Pool balance: ' : 'ยอดกองกลางคงเหลือ ') + baht(remaining)
+          : (en ? 'See who pays whom in the list below.' : 'ดูว่าใครต้องโอนให้ใครจากรายการด้านล่าง');
+    box.innerHTML = `<section class="trip-end-panel${done ? ' trip-end-done' : ''}">
+      <div class="min-w-0">
+        <div class="trip-end-kicker">${en ? 'Trip wrap-up' : 'สรุปจบทริป'}</div>
+        <h3 class="trip-end-heading">${heading}</h3>
+        <p class="trip-end-caption">${caption}</p>
+        ${done ? `<button type="button" class="trip-end-share" onclick="openTripEndMemento()">${en ? 'Share card' : 'แชร์การ์ด'}</button>` : ''}
+      </div>
+      ${done ? `<div class="trip-end-stamp${animate ? ' trip-end-stamp-new' : ''}" aria-hidden="true"><span>✓</span>${en ? 'SETTLED' : 'จบทริป'}</div>` : ''}
+    </section>`;
+  }
+
+  function drawTripEndMemento(data) {
+    const w = 580, h = 350, canvas = document.createElement('canvas');
+    canvas.width = w * 2; canvas.height = h * 2;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    const en = data.en, paper = '#faf4e8', ink = '#24332b', green = '#355b48';
+    const font = (weight, size) => `${weight} ${size}px "IBM Plex Sans Thai", "Plus Jakarta Sans", sans-serif`;
+    const text = (value,x,y,weight,size,color,maxWidth) => {
+      ctx.fillStyle = color; ctx.font = font(weight,size);
+      ctx.fillText(value, x, y, maxWidth);
+    };
+    ctx.scale(2,2); ctx.textBaseline = 'top';
+    ctx.fillStyle = paper; ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle = '#d5bea0'; ctx.lineWidth = 1;
+    roundRect(ctx,14,14,w-28,h-28,16);ctx.stroke();
+    ctx.fillStyle = '#405e4d';
+    for (let x=20;x<w-18;x+=28) {ctx.fillRect(x,0,14,5);ctx.fillRect(x,h-5,14,5);}
+    text(en?'TRIP WRAP-UP':'สรุปจบทริป',37,34,800,16,green,350);
+    const clean = String(data.title).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim();
+    const letters = typeof Intl.Segmenter === 'function'
+      ? [...new Intl.Segmenter(en?'en':'th',{granularity:'grapheme'}).segment(clean)].map(x=>x.segment)
+      : Array.from(clean);
+    let title = letters.slice(0,70).join('');
+    ctx.font=font(800,37);
+    if (ctx.measureText(title).width > 376 || letters.length > 70) {
+      const short = letters.slice(0,70);
+      while (short.length && ctx.measureText(short.join('')+'…').width > 376) short.pop();
+      title = short.join('')+'…';
+    }
+    text(title,37,68,800,37,ink,376);
+    text(en?'All transfers settled':'เคลียร์ยอดครบแล้ว',37,127,700,20,green,344);
+    ctx.save();ctx.translate(474,110);ctx.rotate(-.14);
+    ctx.fillStyle = '#e5ede0';ctx.beginPath();ctx.arc(0,0,53,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle = green;ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,50,0,Math.PI*2);ctx.stroke();
+    ctx.setLineDash([3,3]);ctx.lineWidth=1;ctx.beginPath();ctx.arc(0,0,43,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+    ctx.textAlign='center';text('✓',0,-30,800,32,green,70);text(en?'SETTLED':'จบทริป',0,10,800,16,green,73);
+    ctx.restore();
+    ctx.fillStyle='#efe3ce';roundRect(ctx,37,183,w-74,94,12);ctx.fill();
+    text(en?'TOTAL TRIP EXPENSES':'รายจ่ายรวมของทริป',53,196,800,16,'#805340',w-106);
+    text(baht(data.total),53,228,800,31,ink,w-106);
+    text(en?'ZPLITZ  ·  A TRIP TO REMEMBER':'ZPLITZ  ·  บันทึกการเดินทาง',37,306,700,13,green,w-74);
+    return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Could not encode trip card')),'image/jpeg',.92));
+  }
+
+  function openTripEndMemento() {
+    const data = tripEndData();
+    if (data?.phase !== 'done' || !document.getElementById('view-settle')?.classList.contains('active') ||
+        document.getElementById('tripEndDialog')) return;
+    const { en } = data, same = () => JSON.stringify(tripEndData()) === JSON.stringify(data);
+    const title = en ? 'Trip wrap-up card' : 'การ์ดจบทริป';
+    const dialog = document.createElement('dialog');
+    if (typeof dialog.showModal !== 'function') return showToast(en ? 'Preview is not supported in this browser.' : 'เบราว์เซอร์นี้เปิดตัวอย่างรูปไม่ได้');
+    dialog.id = 'tripEndDialog'; dialog.className = 'plan-postcard-dialog modal-overlay shadow-strong';
+    dialog.setAttribute('aria-labelledby','tripEndDialogTitle');
+    dialog.innerHTML = `<div class="flex items-center justify-between gap-3 mb-2">
+      <h3 id="tripEndDialogTitle" class="text-lg font-bold">${title}</h3>
+      <button type="button" autofocus class="p-2 rounded-lg surface-2 text-sm font-medium" data-close>${en ? 'Close' : 'ปิด'}</button></div>
+      <p class="text-sm text-soft mb-3" role="status">${en ? 'Preparing the card…' : 'กำลังสร้างการ์ด…'}</p>
+      <img class="plan-postcard-preview hidden mb-3" alt="${title}">
+      <div class="plan-postcard-actions"><button type="button" class="rounded-xl font-semibold btn-primary" data-share disabled>${en ? 'Share image' : 'แชร์รูป'}</button></div>`;
+    const status=dialog.querySelector('[role="status"]'), btn=dialog.querySelector('[data-share]');
+    const image=dialog.querySelector('img');
+    let url='';
+    dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+    dialog.addEventListener('close',()=>{if(url) URL.revokeObjectURL(url);dialog.remove();},{once:true});
+    document.body.appendChild(dialog);dialog.showModal();
+    (async()=>{
+      const changed=en?'Balances changed. Close and check the trip again.':'ยอดเปลี่ยนแล้ว ปิดการ์ดแล้วตรวจยอดอีกครั้ง';
+      try {
+        if(document.fonts?.load)try{
+          await Promise.race([document.fonts.load("800 37px 'IBM Plex Sans Thai'"),new Promise(r=>setTimeout(r,700))]);
+        }catch{}
+        if(!dialog.open)return;
+        const blob=await drawTripEndMemento(data);
+        if(!dialog.open)return;
+        if(!same()){status.textContent=changed;return;}
+        url=URL.createObjectURL(blob);image.src=url;image.classList.remove('hidden');
+        status.textContent='';
+        const files=[new File([blob],'Zplitz-trip-wrap-up.jpg',{type:'image/jpeg'})];
+        if(!navigator.share || !navigator.canShare?.({files})){
+          status.textContent=en?'This browser cannot share image files.':'เบราว์เซอร์นี้ยังแชร์ไฟล์รูปไม่ได้';
+          return;
+        }
+        btn.disabled=false;
+        btn.onclick=async()=>{
+          if(!same()){status.textContent=changed;btn.disabled=true;return;}
+          if(btn.disabled)return;
+          btn.disabled=true;
+          try{await navigator.share({files,title});}
+          catch(e){if(e?.name!=='AbortError' && dialog.open)status.textContent=en?'Could not share the image. Try again.':'แชร์รูปไม่สำเร็จ ลองอีกครั้ง';}
+          finally{if(dialog.open)btn.disabled=false;}
+        };
+      }catch(e){if(dialog.open)status.textContent=en?'Could not create the card.':'สร้างการ์ดไม่สำเร็จ';}
+    })();
+  }
+
   function actionableTransfersByMember(rows) {
     const map = new Map();
     for (const row of rows || []) {
@@ -8683,6 +8890,7 @@
     renderInsights();
     renderBudgetCard();
     renderMyBalance();
+    renderTripEndCard();
 
     renderActionableMemberBalances();
 
@@ -10274,6 +10482,7 @@
     const btn = document.getElementById('deadLetterBtn');
     const cnt = document.getElementById('deadLetterCount');
     if (!btn) return;
+    renderTripEndCard();
     const n = getDeadLetter().length;
     if (n > 0) {
       btn.classList.remove('hidden');
@@ -10611,6 +10820,8 @@
     if (!banner) return;
     const queue = getOfflineQueue();
     const offline = !isOnline();
+    if (offline) invalidateTripEndState();
+    else renderTripEndCard();
     // toggle class ที่ body เพื่อให้ header รู้ว่าควรเว้น safe-area บนหรือไม่
     // (fallback สำหรับเบราว์เซอร์ที่ไม่รองรับ CSS :has())
     document.body.classList.toggle('is-offline', offline);
@@ -11393,6 +11604,7 @@
 
     // Live sync: มีคนอื่นแก้ข้อมูลทริปนี้ → โหลดใหม่เงียบๆ (รอถ้าผู้ใช้กำลังกรอกฟอร์ม/เปิด dialog)
     FB.onRemoteChange(() => {
+      invalidateTripEndState();
       if (document.visibilityState !== 'visible') return;          // กลับมาเห็นแอปแล้วจะ refresh เองอยู่แล้ว
       if (!isOnline() || _syncing || getOfflineQueue().length > 0) return;
       const el = document.activeElement;
