@@ -5420,9 +5420,8 @@
       document.getElementById('payerSection')?.classList.remove('hidden');
       document.getElementById('amountSection')?.classList.remove('hidden');
       document.getElementById('noteSection')?.classList.remove('hidden');
-      document.getElementById('itemRow')?.classList.remove('hidden');
+      document.getElementById('itemRow')?.classList.add('hidden');
       document.getElementById('poolPayerNote')?.classList.add('hidden');
-      document.getElementById('itemLabel').innerText = getLang() === 'en' ? 'Memo (optional)' : 'บันทึกช่วยจำ (ถ้ามี)';
       // ถ้า payer ค้างที่ POOL → reset เป็นคนแรก
       const sel = document.getElementById('payer');
       if (sel && sel.value === '__POOL__') {
@@ -5925,7 +5924,9 @@
       tripId: appState.activeTripId,
       type: type,
       payer: payer,
-      item: document.getElementById('item').value.trim() || defaultItem,
+      item: type === 'Repayment'
+        ? ((editingId && appState.history?.find(h => String(h.id) === editingId && h.type === 'Repayment')?.item) || defaultItem)
+        : document.getElementById('item').value.trim() || defaultItem,
       category: type === 'Repayment' ? 'Repayment' : type === 'Topup' ? 'Topup' : document.getElementById('category').value,
       amount: amount,
       currency: document.getElementById('currency').value,
