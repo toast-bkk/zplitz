@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
+  <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
+  <meta name="zplitz-build" content="v3.37">
+  <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Zplitz — หารค่าใช้จ่ายทริปกับเพื่อน</title>
@@ -5386,7 +5389,10 @@
   // ============ FORM: Add ============
   function setExpenseType(type) {
     document.getElementById('expenseType').value = type;
-    document.getElementById('prepaidRow')?.classList.toggle('hidden', type !== 'Expense');
+    const prepaidRow = document.getElementById('prepaidRow');
+    const itemRow = document.getElementById('itemRow');
+    if (prepaidRow) prepaidRow.hidden = type !== 'Expense';
+    if (itemRow) itemRow.hidden = type !== 'Expense';
     const btnExp = document.getElementById('typeBtnExpense');
     const btnRep = document.getElementById('typeBtnRepayment');
     const btnTop = document.getElementById('typeBtnTopup');
@@ -5407,7 +5413,6 @@
       document.getElementById('payerSection')?.classList.remove('hidden');
       document.getElementById('amountSection')?.classList.remove('hidden');
       document.getElementById('noteSection')?.classList.remove('hidden');
-      document.getElementById('itemRow')?.classList.remove('hidden');
       document.getElementById('itemLabel').innerText = getLang() === 'en' ? 'Item' : 'ชื่อรายการ';
       // ถ้า payer เป็น POOL อยู่ ให้ trigger handle เพื่อ sync UI
       handlePayerChange();
@@ -5420,7 +5425,6 @@
       document.getElementById('payerSection')?.classList.remove('hidden');
       document.getElementById('amountSection')?.classList.remove('hidden');
       document.getElementById('noteSection')?.classList.remove('hidden');
-      document.getElementById('itemRow')?.classList.add('hidden');
       document.getElementById('poolPayerNote')?.classList.add('hidden');
       // ถ้า payer ค้างที่ POOL → reset เป็นคนแรก
       const sel = document.getElementById('payer');
@@ -5437,8 +5441,6 @@
       document.getElementById('payerSection')?.classList.add('hidden');
       document.getElementById('amountSection')?.classList.add('hidden');
       document.getElementById('noteSection')?.classList.remove('hidden');
-      // เติมกองกลางไม่ต้องมีช่อง "บันทึกช่วยจำ" (item field) — ซ่อนทั้งแถว
-      document.getElementById('itemRow')?.classList.add('hidden');
       document.getElementById('poolPayerNote')?.classList.add('hidden');
       updateTopupAllPreview();
     }
@@ -9118,23 +9120,12 @@
   let _syncing = false;
 
   // ============ APP UPDATE (Service Worker) ============
-  // ต้องตรงกับ CACHE_VERSION ใน sw.js — ใช้เป็น fallback ถ้าถาม SW ไม่ได้
-  const APP_VERSION = 'v2';
+  // The badge is the HTML build being displayed, not the active worker's version.
+  const APP_VERSION = document.querySelector('meta[name="zplitz-build"]').content;
 
-  // ถามเวอร์ชันที่ทำงานอยู่จริงจาก service worker แล้วอัปเดต badge
   function refreshVersionBadge() {
     const vb = document.getElementById('versionBadge');
-    if (!vb) return;
-    vb.innerText = APP_VERSION; // ตั้ง fallback ไว้ก่อน
-    try {
-      const ctrl = navigator.serviceWorker && navigator.serviceWorker.controller;
-      if (!ctrl) return; // ยังไม่มี SW คุม (เช่นเปิดครั้งแรกก่อน activate) → ใช้ fallback
-      const ch = new MessageChannel();
-      ch.port1.onmessage = (e) => {
-        if (e.data && e.data.version) vb.innerText = e.data.version;
-      };
-      ctrl.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
-    } catch (e) { /* ใช้ fallback */ }
+    if (vb) vb.innerText = APP_VERSION;
   }
 
   function showUpdateBanner() {

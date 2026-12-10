@@ -7,25 +7,44 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v3.36';
+const CACHE_VERSION = 'v3.37';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 
-// ไฟล์ที่จะ cache ไว้ตอน install (ครั้งแรกที่เปิดเว็บ)
-const PRECACHE_URLS = [
-  './',
-  './index.html',
-  './manifest.json'
-];
+// Never activate a worker whose cached page still belongs to an older build.
+const ROOT_URL = new URL('./', self.registration.scope);
+const INDEX_URL = new URL('index.html', ROOT_URL);
+const MANIFEST_URL = new URL('manifest.json', ROOT_URL);
 
-// Install event — pre-cache app shell
-// หมายเหตุ: ไม่เรียก skipWaiting() ที่นี่ เพื่อให้ SW ใหม่รอในสถานะ "waiting"
-//          แอปจะตรวจเจอแล้วแจ้งเตือนผู้ใช้ ให้กดอัปเดตเอง (ส่ง SKIP_WAITING มา)
+async function fetchMatchingShell() {
+  const source = new URL(INDEX_URL);
+  source.searchParams.set('__zplitz_build', CACHE_VERSION);
+  const response = await fetch(source, {cache: 'reload'});
+  if (!response.ok || !((await response.clone().text()).includes(
+      '<meta name="zplitz-build" content="' + CACHE_VERSION + '">'))) {
+    throw new Error('Zplitz page build is not ready: ' + CACHE_VERSION);
+  }
+  return response;
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(PRECACHE_URLS))
-  );
+  // Create this version's cached shell only after the matching HTML is available.
+  // Keep the previous worker active if Pages is still serving an older build.
+  event.waitUntil((async () => {
+    const shell = await fetchMatchingShell();
+    const cache = await caches.open(CACHE_NAME);
+    await cache.add(new Request(MANIFEST_URL, {cache: 'reload'}));
+    await Promise.all([cache.put(ROOT_URL, shell.clone()), cache.put(INDEX_URL, shell)]);
+  })());
 });
+
+async function serveAppShell() {
+  const cache = await caches.open(CACHE_NAME);
+  const stored = await cache.match(INDEX_URL);
+  if (stored) return stored;
+  const shell = await fetchMatchingShell();
+  await cache.put(INDEX_URL, shell.clone());
+  return shell;
+}
 
 // รับคำสั่งจากแอป
 self.addEventListener('message', (event) => {
@@ -71,7 +90,14 @@ self.addEventListener('fetch', (event) => {
   // 2. POST requests — network only (เช่นไม่น่าจะ cache POST อยู่แล้ว แต่ guard ไว้)
   if (event.request.method !== 'GET') return;
 
-  // 3. Same-origin (index.html, sw.js, manifest, icons) → cache-first
+  // An invite query still needs the same verified app shell. Its URL is preserved.
+  if (event.request.mode === 'navigate' && url.origin === ROOT_URL.origin &&
+      (url.pathname === ROOT_URL.pathname || url.pathname === INDEX_URL.pathname)) {
+    event.respondWith(serveAppShell());
+    return;
+  }
+
+  // 3. Other same-origin assets → cache-first
   if (url.origin === location.origin) {
     event.respondWith(cacheFirst(event.request));
     return;
