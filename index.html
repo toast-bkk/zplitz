@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.60">
+  <meta name="zplitz-build" content="v3.61">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2912,14 +2912,6 @@
   <div id="myBalanceCard" class="hidden"></div>
   <div id="tripEndCard" hidden></div>
 
-  <!-- Per-person balance -->
-  <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
-    <h3 class="font-bold text-main mb-3 flex items-center gap-2">
-      <i data-lucide="users" class="h-4 w-4 accent-text"></i> <span data-i18n="per_person_balance">ยอดที่เหลือรายคน</span>
-    </h3>
-    <div id="balanceList" class="space-y-3"></div>
-  </div>
-
   <!-- Settlements with mark-paid button -->
   <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
     <div class="flex justify-between items-center mb-4">
@@ -2932,6 +2924,15 @@
     </div>
     <div id="resultsList" class="space-y-3"></div>
   </div>
+
+  <!-- Per-person balance -->
+  <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
+    <h3 class="font-bold text-main mb-3 flex items-center gap-2">
+      <i data-lucide="users" class="h-4 w-4 accent-text"></i> <span data-i18n="per_person_balance">ยอดที่เหลือรายคน</span>
+    </h3>
+    <div id="balanceList" class="space-y-3"></div>
+  </div>
+
   <div class="bottom-spacer" style="height: 24px;"></div>
 </main>
 
