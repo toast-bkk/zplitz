@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.52">
+  <meta name="zplitz-build" content="v3.53">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1160,15 +1160,20 @@
     .plan-place .pin { flex: none; }
     .plan-place .go { flex: none; color: var(--primary); margin-top: 2px; }
     .plan-item.checked-in .plan-card {
-      position: relative; opacity: 1; margin-bottom: 16px;
+      position: relative; opacity: 1;
       --plan-stamp-diameter: clamp(48px, 15vw, 58px);
     }
     .plan-item.checked-in .plan-stop-actions {
       padding-inline-start: calc(var(--plan-stamp-diameter) - 12px);
-      min-block-size: calc(var(--plan-stamp-diameter) - 15px);
     }
     .plan-item.checked-in .plan-dot { border-color: var(--success); background: var(--success); }
-    .plan-stop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+    /* The status, expense shortcut, and tools share one row in both states. */
+    .plan-stop-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; min-block-size: 34px; }
+    .plan-stop-tools, .plan-stamp[aria-pressed="false"] { flex: none; }
+    .plan-stop-next { color: var(--primary); font-size: 10px; font-weight: 700; }
+    .plan-stop-expense { min-inline-size: 0; }
+    .plan-stop-expense svg { flex: none; }
+    .plan-stop-next, .plan-stop-expense span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .plan-stop-action {
       display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 4px 8px;
       border: 1px solid transparent; border-radius: 9px; font-size: 11px; font-weight: 700;
@@ -1181,6 +1186,7 @@
       min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent;
       color: var(--success);
     }
+    .plan-stamp[aria-pressed="true"]:focus-visible { outline-offset: -1px; }
     .plan-stamp-art {
       position: relative; isolation: isolate; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 1px;
@@ -7142,7 +7148,6 @@
               <span class="pin">📍</span><span style="flex:1;min-width:0">${escapeHtml(it.place || (en ? 'Place' : 'สถานที่'))}</span><i data-lucide="navigation" class="go h-4 w-4"></i>
             </a>
             ${it.note ? `<div class="text-xs text-soft mt-1" style="white-space:pre-line;word-break:break-word">${escapeHtml(it.note)}</div>` : ''}
-            ${isNext ? `<div class="text-[10px] font-bold mt-1.5" style="color:var(--primary)">${en ? 'NEXT UP' : 'ถัดไป'}</div>` : ''}
             ${sid ? `<div class="plan-stop-actions">
               ${checkable ? `<button type="button" class="plan-stop-action plan-stamp" onclick="togglePlanCheckIn(this)" aria-pressed="${arrived}" title="${arrived ? (en ? 'Undo check-in' : 'ยกเลิกเช็กอิน') : (en ? 'Check in on this device' : 'เช็กอินเฉพาะเครื่องนี้')}">
                 ${arrived ? `<span class="plan-stamp-art">
@@ -7153,10 +7158,11 @@
                   <i data-lucide="stamp" class="h-3.5 w-3.5" aria-hidden="true"></i> ${en ? 'Arrived' : 'ถึงแล้ว'}
                 </span>` : `<i data-lucide="map-pin-check" class="h-3.5 w-3.5" aria-hidden="true"></i> ${en ? 'Arrived' : 'ถึงแล้ว'}`}
               </button>
-              ${arrived ? `<button type="button" class="plan-stop-action accent-bg-soft" onclick="recordExpenseFromPlan(this.closest('[data-plan-stop]').dataset.planStop)">
-                <i data-lucide="receipt-text" class="h-3.5 w-3.5" aria-hidden="true"></i> ${en ? 'Add expense' : 'บันทึกรายจ่าย'}
+              ${arrived ? `<button type="button" class="plan-stop-action plan-stop-expense accent-bg-soft" onclick="recordExpenseFromPlan(this.closest('[data-plan-stop]').dataset.planStop)">
+                <i data-lucide="receipt-text" class="h-3.5 w-3.5" aria-hidden="true"></i> <span>${en ? 'Add expense' : 'บันทึกรายจ่าย'}</span>
               </button>` : ''}` : ''}
-              <div class="flex gap-1 ml-auto">
+              ${isNext ? `<span class="plan-stop-next">${en ? 'NEXT UP' : 'ถัดไป'}</span>` : ''}
+              <div class="plan-stop-tools flex gap-1 ml-auto">
                 <button onclick="openPlanModal('${sid}')" aria-label="${en ? 'Edit' : 'แก้ไข'}" class="p-1.5 rounded-lg text-muted"><i data-lucide="pencil" class="h-3.5 w-3.5"></i></button>
                 <button onclick="deletePlanItemPrompt('${sid}')" aria-label="${en ? 'Delete' : 'ลบ'}" class="p-1.5 rounded-lg text-muted"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button>
               </div>
