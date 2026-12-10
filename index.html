@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.64">
+  <meta name="zplitz-build" content="v3.65">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -6101,7 +6101,7 @@ function settlementRowsSignature(rows) {
   }, true);
 
   // ============ TABS ============
-  function switchTab(tabId) {
+  function switchTab(tabId, { scrollToTop = true } = {}) {
     closeRecordWheel();
     document.querySelector('.save-emoji-rain')?.remove();
     try { hideCalcStrip(); } catch (e) {}
@@ -6128,7 +6128,7 @@ function settlementRowsSignature(rows) {
     document.querySelector(`[data-target="${tabId}"]`).classList.add('active');
     { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
-    if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+    if (scrollToTop && scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
     if (tabId === 'view-settle') { renderTripEndCard(); renderSettlementLockControl(); }
     if (tabId === 'view-plan') { renderPlan(); setTimeout(scrollPlanToToday, 150); }   // เปิดแผน → เลื่อนไปวันนี้/จุดถัดไป
 
@@ -6679,6 +6679,44 @@ function settlementRowsSignature(rows) {
     }
   }
 
+  function returnToEditedHistory(recordId, tripId) {
+    const sameTrip = () => String(appState.activeTripId) === String(tripId);
+    if (!sameTrip()) return;
+    const id = String(recordId);
+    // A queued new row can lose its temporary prefix when it syncs.
+    const ids = id.startsWith('off_') ? [id, id.slice(4)] : [id];
+    const record = (appState.history || []).find(h => ids.includes(String(h.id)));
+    if (!record) { switchTab('view-history'); return; }
+    _flashIds = ids;
+    _flashStart = Date.now();
+    switchTab('view-history', { scrollToTop: false });
+    const findRow = () => Array.from(document.querySelectorAll('#historyList [data-hid]'))
+      .find(row => ids.includes(row.dataset.hid));
+
+    // Keep any search/category that still shows the edited entry.
+    if (historyFilter !== 'all' && historyFilter !== record.category) {
+      historyFilter = 'all';
+      renderHistoryFilters();
+    }
+    updateHistoryUI();
+    if (!findRow()) {
+      const search = document.getElementById('historySearch');
+      if (search?.value) {
+        search.value = '';
+        updateHistoryUI();
+      }
+    }
+
+    requestAnimationFrame(() => {
+      if (_flashIds !== ids || !sameTrip() || !document.getElementById('view-history')?.classList.contains('active')) return;
+      const row = findRow(), scroller = document.getElementById('appContent');
+      if (!row || !scroller) return;
+      const item = row.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+      const top = scroller.scrollTop + item.top - view.top - Math.max(0, (scroller.clientHeight - item.height) / 2);
+      scroller.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+    });
+  }
+
   function submitData() {
     if (_saveFormAnimating) return;
     if (_prefilledDraftTripId && _prefilledDraftTripId !== appState.activeTripId) {
@@ -6820,7 +6858,7 @@ function settlementRowsSignature(rows) {
         };
         if (isEditing) {
           resetSavedForm();
-          switchTab(_editReturnTab || 'view-history');
+          returnToEditedHistory(editingId, data.tripId);
         } else {
           flyToHistory(data, resetSavedForm);
         }
