@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.57">
+  <meta name="zplitz-build" content="v3.58">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2535,8 +2535,7 @@
   <p id="planPostcardStatus" class="text-sm text-soft mb-3" role="status"></p>
   <img id="planPostcardImage" class="plan-postcard-preview hidden mb-3" alt="">
   <div class="plan-postcard-actions">
-    <button type="button" id="planPostcardSave" class="rounded-xl font-semibold surface-2" disabled></button>
-    <button type="button" id="planPostcardShare" class="rounded-xl font-semibold btn-primary hidden" disabled></button>
+    <button type="button" id="planPostcardShare" class="rounded-xl font-semibold btn-primary" disabled></button>
   </div>
 </dialog>
 
@@ -7284,7 +7283,8 @@
   // ---------- โปสการ์ดประจำวัน: อ่านเฉพาะชื่อจุด สถานะในเครื่อง และยอดรวม ----------
   function dailyPostcardData(date, en) {
     if (!appState.hasPlan || !appState.activeTripId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || planYMD(planDate(date)) !== date) return null;
-    const stops = sortPlan(appState.plan || []).filter(stop => stop.date === date);
+    const itinerary = sortPlan(appState.plan || []);
+    const stops = itinerary.filter(stop => stop.date === date);
     if (!stops.length) return null;
     const checkedIn = [], planned = [], checked = readPlanCheckIns(appState.activeTripId);
     const clean = (text, fallback) => String(text || '').replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').trim() || fallback;
@@ -7320,6 +7320,7 @@
     }
     return {
       date, en, checkedIn, planned, total, pendingSpend,
+      dayNumber: Math.max(1, Math.round((planDate(date) - planDate(itinerary[0].date)) / 86400000) + 1) || 1,
       trip: clean(planTripName(), en ? 'Trip' : 'ทริป'),
       label: planDate(date).toLocaleDateString(en ? 'en-US' : 'th-TH', {
         weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
@@ -7334,7 +7335,7 @@
     canvas.width = W * scale;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas unavailable');
-    const ink = '#282d45', muted = '#625769', rust = '#a04634', green = '#126452', paper = '#fff6e5', cream = '#fffdf7';
+    const ink = '#29322c', muted = '#625d50', rust = '#8f4534', green = '#355b48', paper = '#faf4e8', cream = '#fffdf7';
     const font = (w, px) => w + ' ' + px + 'px "IBM Plex Sans Thai", "Plus Jakarta Sans", system-ui, sans-serif';
     const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(en ? 'en' : 'th', { granularity: 'grapheme' }) : null;
     function fit(text, width, cap) {
@@ -7357,18 +7358,20 @@
       if (line) out.push(line.trimEnd());
       return out;
     }
-    ctx.font = font(800, 38);
-    const title = fit(data.trip, content - 96, 2);
-    ctx.font = font(700, 22);
+    ctx.font = font(800, 40);
+    const title = fit(data.trip, content - 120, 2);
+    const titleRows = Math.max(1, title.length);
+    ctx.font = font(700, 21);
     const arrange = names => ({
-      lines: names.slice(0, 6).map(name => fit(name, content - 67, 2)),
+      lines: names.slice(0, 6).map(name => fit(name, content - 70, 2)),
       hidden: Math.max(0, names.length - 6)
     });
     const visits = arrange(checkedIn), plans = arrange(planned);
-    const sectionHeight = x => 42 + (x.lines.length ? x.lines.reduce((y, lines) => y + 13 + lines.length * 25, 0) : 38) + (x.hidden ? 35 : 0);
-    const start = 208 + (title.length - 1) * 42;
-    const sectionStart = start + (data.pendingSpend ? 147 : 123);
-    const H = sectionStart + sectionHeight(visits) + sectionHeight(plans) + 72;
+    const sectionHeight = x => 40 + (x.lines.length ? x.lines.reduce((y, lines) => y + 13 + lines.length * 25, 0) : 32) + (x.hidden ? 32 : 0);
+    const sectionStart = 185 + (titleRows - 1) * 43;
+    const receiptTop = sectionStart + sectionHeight(visits) + sectionHeight(plans) + 6;
+    const receiptHeight = data.pendingSpend ? 107 : 80;
+    const H = receiptTop + receiptHeight + 66;
     canvas.height = H * scale;
     ctx.scale(scale, scale);
     ctx.textBaseline = 'top';
@@ -7382,54 +7385,73 @@
       roundRect(ctx, x, y, w, h, r);
       ctx.fill();
     };
+    const stitch = (x1,y1,x2,y2) => {
+      ctx.strokeStyle = '#d7c2a5'; ctx.lineWidth = 1; ctx.setLineDash([3, 5]); ctx.beginPath();
+      ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); ctx.setLineDash([]);
+    };
+
+    // Warm paper and understated diagonal airmail edging.
     ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = '#e7c5aa'; ctx.lineWidth = 1.5;
-    roundRect(ctx, 17, 17, W - 34, H - 34, 14); ctx.stroke();
-    for (let x = 0, i = 0; x < W; x += 32, i++) {
-      ctx.fillStyle = i % 2 ? '#427780' : '#c8715a';
-      ctx.fillRect(x, 0, 20, 7); ctx.fillRect(x + 10, H - 7, 20, 7);
+    ctx.strokeStyle = '#d9c2a4'; ctx.lineWidth = 1;
+    roundRect(ctx, 18, 17, W - 36, H - 34, 16); ctx.stroke();
+    for (let x = -8, i = 0; x < W; x += 32, i++) {
+      ctx.fillStyle = i % 2 ? '#5e8375' : '#bc735a';
+      for (const y of [0, H - 6]) {
+        ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+16,y);
+        ctx.lineTo(x+10,y+6); ctx.lineTo(x-6,y+6); ctx.closePath(); ctx.fill();
+      }
     }
-    write(en ? 'TRAVEL POSTCARD' : 'โปสการ์ดประจำวัน', pad, 39, 800, 18, rust);
-    title.forEach((line, i) => write(line, pad, 77 + i * 42, 800, 38, ink));
-    write(data.label, pad, 135 + (title.length - 1) * 42, 600, 19, muted);
-    block('#f3decc', W - 115, 42, 72, 80, 9);
-    ctx.strokeStyle = rust; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
-    ctx.strokeRect(W - 107, 50, 56, 64); ctx.setLineDash([]);
+    write(en ? 'A POSTCARD FROM THE TRIP' : 'โปสการ์ดจากทริป', pad, 39, 800, 16, rust);
+    title.forEach((line, i) => write(line, pad, 75 + i * 43, 800, 40, ink));
+    ctx.font = font(600, 17);
+    for (const line of fit(data.label, content - 115, 1)) write(line, pad, 128 + (titleRows-1)*43, 600, 17, muted);
+    stitch(pad,sectionStart-15,W-pad,sectionStart-15);
+
+    // A circular postmark, set in the same green as the itinerary's arrival stamp.
+    ctx.save(); ctx.translate(W-84,98); ctx.rotate(-.13);
+    ctx.fillStyle = '#e6eee1'; ctx.beginPath(); ctx.arc(0,0,43,0,2*Math.PI); ctx.fill();
+    ctx.strokeStyle = green; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0,0,41,0,2*Math.PI); ctx.stroke();
+    ctx.setLineDash([2,3]); ctx.lineWidth=1; ctx.beginPath(); ctx.arc(0,0,36,0,2*Math.PI); ctx.stroke(); ctx.setLineDash([]);
     ctx.textAlign = 'center';
-    write('✦', W - 79, 55, 800, 27, rust);
-    write('Zplitz', W - 79, 90, 700, 12, ink);
-    ctx.textAlign = 'left';
-    block('#f4e4cb', pad, start, content, data.pendingSpend ? 119 : 95, 14);
-    write(en ? 'SPENDING RECORDED FOR THIS DAY' : 'รายจ่ายที่บันทึกในวันนี้', pad + 17, start + 11, 800, 15, rust);
-    ctx.font = font(800, 39);
-    const sumLines = fit(baht(data.total), content - 34, 1);
-    sumLines.forEach(line => write(line, pad + 17, start + 36, 800, 39, ink));
-    if (data.pendingSpend) write(en ? 'Includes entries waiting to sync' : 'รวมรายการที่ยังรอซิงก์', pad + 18, start + 89, 600, 15, muted);
+    write(en ? 'DAY' : 'วันที่', 0, -23, 700, 13, green);
+    write(String(data.dayNumber || 1).padStart(2,'0'), 0, -8, 800, 32, green);
+    ctx.restore();
+
     function section(x, top, caption, empty, marked) {
-      write(caption, pad, top, 800, 21, marked ? green : rust);
+      const tint = marked ? green : rust;
+      write(caption, pad, top + 1, 800, 21, tint);
+      const count = String(marked ? checkedIn.length : planned.length);
+      block(marked ? '#e2ede2' : '#f1e5d6', W-pad-43, top, 43, 29, 14);
+      ctx.textAlign = 'center'; write(count, W-pad-21.5, top + 5, 800, 15, tint);ctx.textAlign = 'left';
       let y = top + 34;
       if (!x.lines.length) {
-        write(empty, pad + 2, y + 3, 600, 18, muted);
+        write(empty, pad + 2, y + 2, 600, 17, muted);
         return top + sectionHeight(x);
       }
       for (const lines of x.lines) {
         const height = 9 + lines.length * 25;
-        block(cream, pad, y, content, height, 8);
-        block(marked ? '#d9ebe3' : '#f3e2cd', pad + 9, y + 5, 26, 25, 7);
-        write(marked ? '✓' : '○', pad + 15, y + 7, 700, 18, marked ? green : rust);
-        lines.forEach((line, i) => write(line, pad + 47, y + 5 + i * 25, 700, 22, ink));
+        block(cream, pad, y, content, height, 9);
+        block(marked ? '#e2ede2' : '#f1e5d6', pad + 9, y + 5, 26, 24, 7);
+        write(marked ? '✓' : '○', pad + 15, y + 7, 700, 17, tint);
+        lines.forEach((line, i) => write(line, pad + 46, y + 5 + i * 25, 700, 21, ink));
         y += height + 4;
       }
-      if (x.hidden) write(en ? `+ ${x.hidden} more stops` : `+ อีก ${x.hidden} จุด`, pad + 3, y + 4, 700, 17, muted);
+      if (x.hidden) write(en ? `+ ${x.hidden} more stops` : `+ อีก ${x.hidden} จุด`, pad + 3, y + 2, 700, 16, muted);
       return top + sectionHeight(x);
     }
-    const next = section(visits, sectionStart, en ? 'Checked in on this device' : 'เช็กอินแล้วในเครื่องนี้',
-      en ? 'No check-ins on this device' : 'ยังไม่มีการเช็กอินในเครื่องนี้', true);
-    section(plans, next, en ? 'Planned only' : 'ตามแผน (ยังไม่ได้เช็กอินในเครื่องนี้)',
+    const next = section(visits, sectionStart, en ? 'Checked in' : 'เช็กอินแล้ว',
+      en ? 'No stops checked in yet' : 'ยังไม่มีจุดที่เช็กอิน', true);
+    section(plans, next, en ? 'Planned' : 'ตามแผน',
       en ? 'No other planned stops' : 'ไม่มีจุดอื่นในแผน', false);
-    ctx.strokeStyle = '#dfbda5'; ctx.setLineDash([4, 6]); ctx.beginPath();
-    ctx.moveTo(pad, H - 54); ctx.lineTo(W - pad, H - 54); ctx.stroke(); ctx.setLineDash([]);
-    write('ZPLITZ  ·  ' + (en ? 'TRIP DIARY' : 'บันทึกการเดินทาง'), pad, H - 43, 800, 13, muted);
+
+    // A small receipt summary sits below the itinerary, not above the trip.
+    block('#f2e7d3', pad, receiptTop, content, receiptHeight, 13);
+    write(en ? 'DAY’S RECORDED EXPENSES' : 'รายจ่ายรวมของวัน',pad+16,receiptTop+12,800,15,rust);
+    ctx.font=font(800,28);
+    for (const line of fit(baht(data.total), content-32, 1)) write(line,pad+16,receiptTop+34,800,28,ink);
+    if (data.pendingSpend) write(en ? 'Includes entries waiting to sync' : 'รวมรายการที่ยังรอซิงก์',pad+16,receiptTop+75,600,14,muted);
+    stitch(pad,H-47,W-pad,H-47);
+    write('ZPLITZ  ·  ' + (en ? 'TRIP DIARY' : 'บันทึกการเดินทาง'), pad, H-37, 800, 12, muted);
     return new Promise((resolve, reject) => canvas.toBlob(blob => {
       if (blob) resolve(blob); else reject(new Error('Could not encode postcard'));
     }, 'image/jpeg', .92));
@@ -7442,7 +7464,7 @@
     const data = dailyPostcardData(date, en);
     if (!data) return showToast(en ? 'No plan for that day' : 'ไม่มีแผนสำหรับวันนั้น', 'info');
     const el = suffix => document.getElementById('planPostcard' + suffix);
-    const dialog = el('Dialog'), image = el('Image'), save = el('Save'), share = el('Share'), status = el('Status');
+    const dialog = el('Dialog'), image = el('Image'), share = el('Share'), status = el('Status');
     const unavailable = en ? 'Could not make a postcard. Please try again.' : 'ยังสร้างโปสการ์ดไม่ได้ ลองใหม่อีกครั้ง';
     if (dialog.open) return;
     if (typeof dialog.showModal !== 'function') return showToast(unavailable, 'error');
@@ -7456,20 +7478,17 @@
     };
     release();
     el('Title').textContent = en ? 'Daily postcard' : 'โปสการ์ดประจำวัน';
-    el('Hint').textContent = en ? 'The image contains place names and the day’s total only. Check-ins come from this device.'
-      : 'รูปมีชื่อจุดหมายกับยอดรวมของวันเท่านั้น สถานะเช็กอินมาจากเครื่องนี้';
+    el('Hint').textContent = en ? 'Preview the image before sharing.' : 'ดูตัวอย่างก่อนแชร์รูป';
     el('Close').textContent = en ? 'Close' : 'ปิด';
     el('Close').onclick = () => dialog.close();
-    save.textContent = en ? 'Save image' : 'บันทึกรูป';
     share.textContent = en ? 'Share image' : 'แชร์รูป';
-    save.disabled = share.disabled = true;
-    share.classList.add('hidden');
+    share.disabled = true;
     status.textContent = en ? 'Preparing your postcard…' : 'กำลังสร้างโปสการ์ด…';
     dialog.onclose = () => {
       if (dialog.open) return;
       ++_postcardRun;
       release();
-      save.onclick = share.onclick = null;
+      share.onclick = null;
       dialog.classList.add('hidden');
     };
     dialog.classList.remove('hidden');
@@ -7496,31 +7515,26 @@
             `เช็กอินแล้ว ${data.checkedIn.length} จุด ตามแผน ${data.planned.length} จุด`);
         image.classList.remove('hidden');
         status.textContent = '';
-        save.onclick = () => {
-          if (!ready() || !_postcardUrl) return;
-          const a = document.createElement('a');
-          a.href = _postcardUrl; a.download = filename;
-          document.body.appendChild(a); a.click(); a.remove();
-        };
-        save.disabled = false;
-        if (typeof File === 'function' && typeof navigator.canShare === 'function' && typeof navigator.share === 'function') {
-          const files = [new File([blob], filename, { type: 'image/jpeg' })];
-          let canShare = false;
-          try { canShare = navigator.canShare({ files }); } catch { /* Save is still available */ }
-          if (canShare) {
-            share.classList.remove('hidden');
-            share.disabled = false;
-            share.onclick = async () => {
-              if (!ready() || share.disabled) return;
-              share.disabled = true;
-              try { await navigator.share({ files, title: en ? 'Daily postcard' : 'โปสการ์ดประจำวัน' }); }
-              catch (e) {
-                if (e?.name !== 'AbortError') showToast(en ? 'Could not share. You can save the image instead.'
-                  : 'แชร์ไม่สำเร็จ คุณยังบันทึกรูปได้', 'info');
-              } finally { if (ready()) share.disabled = false; }
-            };
-          }
+        const notSupported = en ? 'This browser cannot share image files.' : 'เบราว์เซอร์นี้ยังแชร์ไฟล์รูปไม่ได้';
+        if (typeof File !== 'function' || typeof navigator.canShare !== 'function' || typeof navigator.share !== 'function') {
+          status.textContent = notSupported;
+          return;
         }
+        const files = [new File([blob], filename, { type: 'image/jpeg' })];
+        let canShare = false;
+        try { canShare = navigator.canShare({ files }); } catch { /* Keep the preview visible. */ }
+        if (!canShare) { status.textContent = notSupported; return; }
+        share.disabled = false;
+        share.onclick = async () => {
+          if (!ready() || share.disabled) return;
+          share.disabled = true;
+          status.textContent = '';
+          try { await navigator.share({ files, title: en ? 'Daily postcard' : 'โปสการ์ดประจำวัน' }); }
+          catch (e) {
+            if (e?.name !== 'AbortError' && ready()) status.textContent =
+              en ? 'Could not share the image. Try again.' : 'แชร์รูปไม่สำเร็จ ลองอีกครั้ง';
+          } finally { if (ready()) share.disabled = false; }
+        };
       } catch (err) {
         if (ready()) status.textContent = unavailable;
         console.warn('postcard preview failed', err);
