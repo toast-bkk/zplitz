@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.63">
+  <meta name="zplitz-build" content="v3.64">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2216,7 +2216,17 @@
     }
     .settlement-lock-toggle:disabled { opacity: .55; }
     .settlement-lock-toggle:focus-visible { outline: 2px solid var(--primary); }
-    .settlement-bucket { font-size: 12px; font-weight: 800; color: var(--text-2); padding-top: 4px; }
+    .settlement-group {
+      display: grid; gap: 8px; padding: 10px; border-radius: 14px;
+      border: 1px solid var(--border); min-width: 0;
+    }
+    .settlement-group--locked { background: var(--primary-soft); }
+    .settlement-group--new { background: var(--accent-soft); }
+    .settlement-bucket {
+      display: flex; align-items: center; gap: 6px; padding: 1px 2px 3px; margin: 0;
+      font-size: 12px; font-weight: 800; color: var(--text);
+    }
+    .settlement-bucket > svg { width: 15px; height: 15px; flex: none; }
 
     /* ===== Balance Card (settle page) — redesigned ===== */
     .balance-card {
@@ -5330,7 +5340,8 @@ function settlementRowsSignature(rows) {
         const stale=()=>Error('ยอดเปลี่ยนแล้ว เปิดหน้าเคลียร์อีกครั้งก่อนล็อกหรือปลดล็อก');
         if (state.error || state.activeTripId!==tripId || (state.settlementLock?.id || '')!==expectedId ||
             !!state.settlementLock === !!wantLocked) throw stale();
-        if (wantLocked && (state.settlements.length===0 || settlementRowsSignature(state.settlements)!==shownRows)) throw stale();
+        const rows=wantLocked ? state.settlements : settlementRowsForScreen(state,computeSettlements);
+        if ((wantLocked && rows.length===0) || settlementRowsSignature(rows)!==shownRows) throw stale();
         const record=wantLocked ? {...buildSettlementLock(state,'batch_'+token,now()),tripId} : null;
         await checkLease();
         const saved=await withTimeout(ref.transaction(t=>{
@@ -8362,7 +8373,9 @@ function settlementRowsSignature(rows) {
     document.getElementById('confirmModalTitle').innerText = title;
     document.getElementById('confirmModalMsg').innerText = msg;
     toggleModal('confirmModal', true);
-    document.getElementById('confirmActionBtn').onclick = () => {
+    const confirmButton = document.getElementById('confirmActionBtn');
+    confirmButton.textContent = options?.confirmLabel || t('confirm');
+    confirmButton.onclick = () => {
       closeModal('confirmModal');
       onConfirm();
     };
@@ -9019,10 +9032,27 @@ function settlementRowsSignature(rows) {
       return settlementLockNotice(en?'Sync this trip before changing the lock.':'ซิงก์ยอดทริปให้เรียบร้อยก่อนเปลี่ยนการล็อก');
     }
     if (!current && !(appState.settlements || []).length) return;
-    const wantLocked=!current;
-    const shown=settlementRowsSignature(appState.settlements);
-    await runSettlementLockAction('setSettlementLock',[tripId,wantLocked,current?.id || '',shown],tripId,
+    const wantLocked=!current, lockId=current?.id || '';
+    const rows=wantLocked ? appState.settlements : visibleSettlementRows();
+    const shown=settlementRowsSignature(rows);
+    const change=() => runSettlementLockAction('setSettlementLock',[tripId,wantLocked,lockId,shown],tripId,
       wantLocked?(en?'Transfers locked':'ล็อกยอดแล้ว'):(en?'Balances combined':'รวมยอดแล้ว'));
+    if (wantLocked || !rows.some(row=>row.bucket==='locked') || !rows.some(row=>row.bucket==='current')) return change();
+    confirmAction(
+      en?'Unlock and combine balances?':'ปลดล็อกและรวมยอด?',
+      en?'The remaining locked transfers and new balances will be combined. Payments already recorded won’t be counted again.'
+        :'ยอดที่ล็อกไว้ที่ยังค้างจะรวมกับยอดใหม่ ยอดที่จ่ายแล้วจะไม่ถูกนับซ้ำ',
+      () => {
+        if (settlementLockBusy) return;
+        if (!settlementLockActionReady() || appState.activeTripId!==tripId || appState.settlementLock?.id!==lockId ||
+            settlementRowsSignature(visibleSettlementRows())!==shown) {
+          return settlementLockNotice(en?'The balance changed. Check the latest transfers and try again.'
+            :'ยอดเปลี่ยนแล้ว กรุณาตรวจยอดล่าสุดแล้วลองอีกครั้ง');
+        }
+        return change();
+      },
+      {confirmLabel: en?'Combine balances':'รวมยอด'}
+    );
   }
 
   async function runSettlementLockAction(method, args, tripId, success) {
@@ -9185,14 +9215,23 @@ function settlementRowsSignature(rows) {
     const div = document.getElementById('resultsList');
     const shownTransfers = visibleSettlementRows();
     renderSettlementLockControl();
-    if (shownTransfers.length === 0) {
+    renderSettlementTransfers(div, shownTransfers);
+
+    renderMatrix();
+    renderCharts();
+    lucide.createIcons();
+  }
+
+  function renderSettlementTransfers(div, rows) {
+    if (rows.length === 0) {
       div.innerHTML = `<div class="text-center p-4 success-bg-soft rounded-xl text-sm border border-themed">
         <i data-lucide="check-circle-2" class="h-8 w-8 mx-auto mb-2"></i>
         ${t('all_settled')}
       </div>`;
-    } else {
-      div.innerHTML = shownTransfers.map((s, idx) => `
-        ${s.bucket && (idx === 0 || shownTransfers[idx-1].bucket !== s.bucket) ? `<h4 class="settlement-bucket">${settlementBucketName(s.bucket)}</h4>` : ''}
+      return;
+    }
+
+    const rowHtml = (s, idx) => `
         <div class="surface border border-themed shadow-soft rounded-xl overflow-hidden">
           <div class="flex items-center justify-between p-3.5 relative">
             <div class="absolute left-0 top-0 bottom-0 w-1.5" style="background: var(--danger);"></div>
@@ -9210,12 +9249,24 @@ function settlementRowsSignature(rows) {
             <i data-lucide="check" class="h-3.5 w-3.5"></i> ${t('mark_paid')}
           </button>
         </div>
-      `).join('');
+    `;
+    if (!rows.some(s => s.bucket)) {
+      div.innerHTML = rows.map(rowHtml).join('');
+      return;
     }
-
-    renderMatrix();
-    renderCharts();
-    lucide.createIcons();
+    const groups = new Map();
+    rows.forEach((s, idx) => {
+      if (!groups.has(s.bucket)) groups.set(s.bucket, []);
+      groups.get(s.bucket).push(rowHtml(s, idx));
+    });
+    div.innerHTML = Array.from(groups, ([bucket, items]) => {
+      if (!bucket) return items.join('');
+      const locked = bucket === 'locked';
+      return `<section class="settlement-group settlement-group--${locked ? 'locked' : 'new'}" aria-label="${settlementBucketName(bucket)}">
+        <h4 class="settlement-bucket"><i data-lucide="${locked ? 'lock' : 'plus'}" aria-hidden="true"></i>${settlementBucketName(bucket)}</h4>
+        ${items.join('')}
+      </section>`;
+    }).join('');
   }
 
   // ============ Mark as Paid ============
