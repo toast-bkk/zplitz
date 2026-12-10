@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.38">
+  <meta name="zplitz-build" content="v3.39">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1131,6 +1131,16 @@
       touch-action: manipulation;
     }
     .zp-amount-pad button:active { background: var(--surface-3); }
+    .zp-amount-pad button:not(.zp-pad-device):not(.zp-pad-done):active,
+    .zp-amount-pad button.zp-key-pressed {
+      background: var(--surface-3);
+      background: color-mix(in srgb, var(--primary) 26%, var(--surface-2));
+      box-shadow: inset 0 0 0 2px var(--primary);
+      transform: scale(var(--zp-key-press-scale, .95));
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .zp-amount-pad { --zp-key-press-scale: 1; }
+    }
     .zp-amount-pad button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
     .zp-amount-pad .zp-pad-device {
       grid-area: 5 / 1;
@@ -1138,9 +1148,9 @@
       padding-inline: 4px;
       white-space: nowrap;
     }
-    .zp-amount-pad .zp-pad-backspace { grid-area: 5 / 2; }
     .zp-amount-pad .zp-pad-done {
-      grid-area: 4 / 3 / span 2;
+      grid-row: 5;
+      grid-column: 2 / span 2;
       background: var(--primary);
       color: var(--primary-text);
       font-size: 14px;
@@ -2379,8 +2389,8 @@
           <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
           <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
           <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
-          <button type="button" data-key="." aria-label="จุดทศนิยม">.</button><button type="button" data-key="0">0</button><button type="button" class="zp-pad-done" data-key="done">เสร็จ</button>
-          <button type="button" class="zp-pad-device" data-key="device" aria-label="ใช้แป้นของเครื่อง">แป้นเครื่อง</button><button type="button" class="zp-pad-backspace" data-key="backspace" aria-label="ลบตัวล่าสุด">⌫</button>
+          <button type="button" data-key="." aria-label="จุดทศนิยม">.</button><button type="button" data-key="0">0</button><button type="button" data-key="backspace" aria-label="ลบตัวล่าสุด">⌫</button>
+          <button type="button" class="zp-pad-device" data-key="device" aria-label="ใช้แป้นของเครื่อง">แป้นเครื่อง</button><button type="button" class="zp-pad-done" data-key="done">เสร็จ</button>
         </div>
       </div>
     </div>
@@ -9653,6 +9663,7 @@
     pad.addEventListener('mousedown', e => {
       if (e.target.closest('button[data-key]')) e.preventDefault();
     });
+    const pressTimers = new WeakMap();
     pad.addEventListener('click', e => {
       const button = e.target.closest('button[data-key]');
       if (!button || !isAmountPadVisible()) return;
@@ -9668,6 +9679,10 @@
         hideCalcStrip();
         return;
       }
+      // Leave a short visual confirmation even on a quick touch.
+      button.classList.add('zp-key-pressed');
+      clearTimeout(pressTimers.get(button));
+      pressTimers.set(button, setTimeout(() => button.classList.remove('zp-key-pressed'), 150));
       const state = getPlainNumberPad(input);
       if (state) {
         const text = state.draft;
