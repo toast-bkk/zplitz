@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.41">
+  <meta name="zplitz-build" content="v3.42">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -751,6 +751,84 @@
     .nav-fab.active span { color: var(--primary); font-weight: 700; }
     /* override .nav-item.active .nav-icon-wrap for FAB (since FAB doesn't use nav-icon-wrap) */
     .nav-fab.active .nav-icon-wrap { background: transparent; transform: none; }
+
+    /* Quick record actions fan out above the center button, not over the nav. */
+    .record-wheel[hidden], .record-wheel-scrim[hidden] { display: none !important; }
+    .record-wheel-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 49;
+      background: rgba(14, 11, 9, .22);
+    }
+    .glass-nav.record-wheel-open { position: relative; z-index: 70; }
+    .nav-fab[aria-expanded="true"] .nav-fab-circle { transform: rotate(45deg); }
+    .record-wheel {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% - 12px);
+      width: min(340px, calc(100% - 16px));
+      height: 138px;
+      transform: translateX(-50%);
+      pointer-events: none;
+      isolation: isolate;
+    }
+    .record-wheel-arc {
+      position: absolute;
+      z-index: -1;
+      left: 50%;
+      bottom: 4px;
+      width: calc(100% - 76px);
+      height: 108px;
+      transform: translateX(-50%);
+      border: 2px solid var(--primary);
+      border-bottom: 0;
+      border-radius: 150px 150px 0 0;
+      opacity: .48;
+    }
+    .record-wheel-option {
+      position: absolute;
+      pointer-events: auto;
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      gap: 4px;
+      width: min(112px, 36%);
+      min-height: 60px;
+      padding: 7px 5px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-lg);
+      background: var(--surface);
+      color: var(--text);
+      text-align: center;
+      font-weight: 700;
+      font-size: 12px;
+      line-height: 1.2;
+      touch-action: manipulation;
+      animation: recordWheelReveal .18s ease-out both;
+    }
+    .record-wheel-option[data-record-type="Expense"] {
+      left: 50%;
+      top: 0;
+      margin-left: max(-56px, -18%);
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .record-wheel-option[data-record-type="Repayment"] { left: 0; bottom: 13px; }
+    .record-wheel-option[data-record-type="Topup"] { right: 0; bottom: 13px; }
+    .record-wheel-option[aria-disabled="true"] { color: var(--text-2); background: var(--surface-2); }
+    .record-wheel-option[aria-disabled="true"] .record-wheel-icon { opacity: .56; }
+    .record-wheel-option:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .record-wheel-option:active { background: var(--surface-3); }
+    .record-wheel-icon { font-size: 18px; line-height: 1; }
+    @keyframes recordWheelReveal {
+      from { opacity: 0; transform: translateY(10px) scale(.94); }
+      to { opacity: 1; transform: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .record-wheel-option { animation: none; }
+      .nav-fab[aria-expanded="true"] .nav-fab-circle { transition: none; }
+    }
 
     /* ===== Onboarding (วิธีใช้งาน) ===== */
     #onboarding {
@@ -2886,6 +2964,7 @@
 </div><!-- /#appContent -->
 
 <!-- ===== Bottom Nav ===== -->
+<div id="recordWheelScrim" class="record-wheel-scrim" aria-hidden="true" onclick="closeRecordWheel(true)" hidden></div>
 <nav class="glass-nav z-50">
   <div class="max-w-md mx-auto grid grid-cols-5 items-end px-2 pt-2 pb-1 relative">
     <button onclick="switchTab('view-summary')" class="nav-item flex flex-col items-center active" data-target="view-summary">
@@ -2898,12 +2977,28 @@
     </button>
 
     <!-- Center FAB: บันทึก (เด่นกว่าปุ่มอื่น) -->
-    <button onclick="switchTab('view-add')" class="nav-fab nav-item" data-target="view-add" aria-label="บันทึก">
+    <button id="recordWheelTrigger" type="button" onclick="toggleRecordWheel()" class="nav-fab nav-item" data-target="view-add" aria-labelledby="recordNavText" aria-expanded="false" aria-controls="recordWheel">
       <div class="nav-fab-circle">
         <i data-lucide="plus" class="h-6 w-6"></i>
       </div>
-      <span data-i18n="nav_record">บันทึก</span>
+      <span id="recordNavText" data-i18n="nav_record">บันทึก</span>
     </button>
+
+    <div id="recordWheel" class="record-wheel" role="group" aria-label="เลือกสิ่งที่จะบันทึก" hidden>
+      <div class="record-wheel-arc" aria-hidden="true"></div>
+      <button type="button" class="record-wheel-option" data-record-type="Expense" onclick="openRecordChoice('Expense')">
+        <span class="record-wheel-icon" aria-hidden="true">💸</span>
+        <span data-i18n="wheel_expense">รายจ่ายกลุ่ม</span>
+      </button>
+      <button type="button" class="record-wheel-option" data-record-type="Repayment" onclick="openRecordChoice('Repayment')">
+        <span class="record-wheel-icon" aria-hidden="true">🤝</span>
+        <span data-i18n="wheel_repayment">คืนเงินส่วนตัว</span>
+      </button>
+      <button type="button" class="record-wheel-option" data-record-type="Topup" onclick="openRecordChoice('Topup')">
+        <span class="record-wheel-icon" aria-hidden="true">🏦</span>
+        <span data-i18n="wheel_topup">เติมกองกลาง</span>
+      </button>
+    </div>
 
     <button onclick="switchTab('view-history')" class="nav-item flex flex-col items-center" data-target="view-history">
       <div class="nav-icon-wrap"><i data-lucide="history"></i></div>
@@ -2932,6 +3027,7 @@
       mode: 'โหมด',
       // Nav
       nav_record: 'บันทึก',
+      wheel_title: 'เลือกสิ่งที่จะบันทึก', wheel_expense: 'รายจ่ายกลุ่ม', wheel_repayment: 'คืนเงินส่วนตัว', wheel_topup: 'เติมกองกลาง', wheel_pool_off: 'ทริปนี้ยังไม่ได้เปิดกองกลาง เปิดได้ในตั้งค่า',
       nav_summary: 'สรุป',
       nav_history: 'ประวัติ',
       nav_friends: 'เพื่อน',
@@ -3122,6 +3218,7 @@
       new_trip: 'New Trip',
       mode: 'Theme',
       nav_record: 'Add',
+      wheel_title: 'Choose what to record', wheel_expense: 'Group expense', wheel_repayment: 'Personal repayment', wheel_topup: 'Top up pool', wheel_pool_off: 'The pool is off for this trip. Turn it on in Settings.',
       nav_summary: 'Summary',
       nav_history: 'History',
       nav_friends: 'Friends',
@@ -5419,8 +5516,70 @@
     sel.click();
   }
 
+  // The center button selects a form; only the form's existing submit can save.
+  function closeRecordWheel(restoreFocus = false) {
+    const wheel = document.getElementById('recordWheel');
+    if (!wheel || wheel.hidden) return;
+    const trigger = document.getElementById('recordWheelTrigger');
+    wheel.hidden = true;
+    document.getElementById('recordWheelScrim').hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.closest('nav').classList.remove('record-wheel-open');
+    if (restoreFocus) trigger.focus({ preventScroll: true });
+  }
+
+  function toggleRecordWheel() {
+    if (_saveFormAnimating || document.body.classList.contains('edit-mode')) return;
+    const wheel = document.getElementById('recordWheel');
+    const trigger = document.getElementById('recordWheelTrigger');
+    if (!wheel.hidden) return closeRecordWheel(true);
+    const active = document.activeElement;
+    if (active?.matches('input, textarea, select')) active.blur();
+    try { hideCalcStrip(); } catch (e) {}
+    const topup = wheel.querySelector('[data-record-type="Topup"]');
+    const poolOff = appState?.hasPool !== true;
+    topup.setAttribute('aria-disabled', String(poolOff));
+    topup.title = poolOff ? t('wheel_pool_off') : '';
+    wheel.setAttribute('aria-label', t('wheel_title'));
+    document.getElementById('recordWheelScrim').hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    trigger.closest('nav').classList.add('record-wheel-open');
+    wheel.hidden = false;
+    wheel.querySelector('[data-record-type="Expense"]').focus({ preventScroll: true });
+  }
+
+  function openRecordChoice(type) {
+    const wheel = document.getElementById('recordWheel');
+    if (wheel.hidden || _saveFormAnimating ||
+        !['Expense', 'Repayment', 'Topup'].includes(type)) return;
+    if (type === 'Topup' && appState?.hasPool !== true) {
+      showToast(t('wheel_pool_off'), 'info');
+      return;
+    }
+    switchTab('view-add');
+    setExpenseType(type);
+    document.getElementById('typeBtn' + type)?.focus({ preventScroll: true });
+  }
+
+  document.addEventListener('keydown', event => {
+    const wheel = document.getElementById('recordWheel');
+    if (!wheel || wheel.hidden) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeRecordWheel(true);
+    } else if (wheel.contains(document.activeElement) && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      const options = [...wheel.querySelectorAll('button')];
+      const dir = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+      const next = (options.indexOf(document.activeElement) + dir + options.length) % options.length;
+      options[next].focus({ preventScroll: true });
+    }
+  }, true);
+
   // ============ TABS ============
   function switchTab(tabId) {
+    closeRecordWheel();
     document.querySelector('.save-emoji-rain')?.remove();
     try { hideCalcStrip(); } catch (e) {}
     // ถ้าอยู่ในโหมด edit แล้วเปลี่ยนไปแท็บอื่นที่ไม่ใช่ view-add → ออกจาก edit mode
