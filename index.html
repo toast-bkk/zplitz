@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.46">
+  <meta name="zplitz-build" content="v3.47">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -4041,6 +4041,7 @@
     trips: [],
     activeTripId: null,
     participants: [],
+    participantProfiles: [],
     categories: [],
     history: [],
     settlements: [],
@@ -4544,10 +4545,21 @@
         };
       });
     }
-    async function participantsOf(tripId) {
-      const obj = await read('participants/' + tripId);
+    function participantRecords(obj) {
       return Object.keys(obj || {}).sort(byKey)
-        .map(k => String(obj[k] == null ? '' : obj[k]).trim()).filter(n => n);
+        .map(id => ({ id, name: String(obj[id] == null ? '' : obj[id]).trim() })).filter(p => p.name);
+    }
+    async function participantsOf(tripId) {
+      return participantRecords(await read('participants/' + tripId)).map(p => p.name);
+    }
+    // Display metadata lives with the trip; the old scalar participant map remains canonical.
+    function memberProfiles(records, metadata) {
+      return records.map(({ id, name }) => {
+        const item = metadata && Object.prototype.hasOwnProperty.call(metadata, id) ? metadata[id] : null;
+        const hasProfile = item && item.canonical === name && isMemberLabel(item.label) &&
+          typeof item.icon === 'string' && (!item.icon || isCategoryEmoji(item.icon));
+        return hasProfile ? { id, name, label: item.label, icon: item.icon } : { id, name, ...legacyMemberLabel(name) };
+      });
     }
 
     // ---------- คำนวณ (พอร์ตจาก code.gs ตรงๆ) ----------
@@ -4677,7 +4689,7 @@
           const emptyCats = Object.keys(catsObj || {}).sort().map(k => catsObj[k] || {})
             .filter(c => c.name !== '' && c.name != null)
             .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim() }));
-          return { trips: [], activeTripId: null, hasPool: false, participants: [], categories: emptyCats,
+          return { trips: [], activeTripId: null, hasPool: false, participants: [], participantProfiles: [], categories: emptyCats,
                    history: [], totalSpent: 0, settlements: [], balances: {}, pool: computePoolSummary([], []), trash, budget: 0, hasPlan: false, plan: [] };
         }
         let activeTripId = requestedTripId ? String(requestedTripId) : null;
@@ -4687,9 +4699,12 @@
         const budget = activeTrip ? activeTrip.budget : 0;
         const hasPlan = activeTrip ? activeTrip.hasPlan : false;
 
-        const [participants, expObj, plansObj] = await Promise.all([
-          participantsOf(activeTripId), read('expenses/' + activeTripId), read('plans/' + activeTripId)
+        const [participantObj, expObj, plansObj] = await Promise.all([
+          read('participants/' + activeTripId), read('expenses/' + activeTripId), read('plans/' + activeTripId)
         ]);
+        const records = participantRecords(participantObj);
+        const participants = records.map(p => p.name);
+        const participantProfiles = memberProfiles(records, tripsObj[activeTripId]?.participantProfiles);
         const plan = toPlan(plansObj);
         const categories = Object.keys(catsObj || {}).sort().map(k => catsObj[k] || {})
           .filter(c => c.name !== '' && c.name != null)
@@ -4714,7 +4729,7 @@
         const pool = computePoolSummary(rows, participants);
         const settlements = computeSettlements(balances);
         try { watchTrip(activeTripId); } catch (e) { console.warn('watch failed', e); }
-        return { trips, activeTripId, hasPool, budget, hasPlan, plan, participants, categories, history, totalSpent, settlements, balances, pool, trash };
+        return { trips, activeTripId, hasPool, budget, hasPlan, plan, participants, participantProfiles, categories, history, totalSpent, settlements, balances, pool, trash };
       } catch (err) {
         return { error: 'เกิดข้อผิดพลาด: ' + (err && err.message || err) };
       }
@@ -4928,14 +4943,52 @@
       }
       return getAppData(tripId);
     }
-    async function deleteParticipant(name, tripId) {
+    async function deleteParticipant(name, tripId, memberId) {
       await online();
       const nm = String(name == null ? '' : name).trim();
-      const obj = (await read('participants/' + tripId)) || {};
-      const keys = Object.keys(obj).sort(byKey).reverse();
-      const hit = keys.find(k => String(obj[k] == null ? '' : obj[k]).trim() === nm);
-      if (hit !== undefined) await write({ ['participants/' + tripId + '/' + hit]: null });
+      const records = participantRecords(await read('participants/' + tripId));
+      // New editors specify the original id; old offline queue items may still use only a name.
+      const target = records.reverse().find(p => p.name === nm &&
+        (memberId == null || p.id === String(memberId)));
+      if (target) await write({ ['participants/' + tripId + '/' + target.id]: null });
       return getAppData(tripId);
+    }
+    async function editParticipant(tripId, memberId, canonical, previous, label, icon) {
+      const en = getLang() === 'en';
+      const unavailable = en ? 'This member is no longer available. Reopen the trip and retry.' : 'ไม่พบเพื่อนคนนี้แล้ว กรุณาเปิดทริปใหม่แล้วลองอีกครั้ง';
+      const duplicate = en ? 'That name is already in use in this trip.' : 'มีชื่อนี้ในทริปแล้ว';
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(String(tripId || '')) || !/^[A-Za-z0-9_-]{1,80}$/.test(String(memberId || ''))) throw new Error(unavailable);
+      memberId = String(memberId);
+      if (!isMemberLabel(label) || typeof icon !== 'string' || (icon && !isCategoryEmoji(icon))) {
+        throw new Error(en ? 'Enter a valid name and at most one emoji.' : 'โปรดใส่ชื่อให้ถูกต้องและใส่อีโมจิได้ไม่เกิน 1 ตัว');
+      }
+      await online();
+      const path = 'trips/' + tripId;
+      const [obj, before] = await Promise.all([read('participants/' + tripId), read(path)]);
+      const records = participantRecords(obj);
+      if (!before || !records.some(p => p.id === memberId && p.name === canonical) ||
+          records.filter(p => p.name === canonical).length !== 1) throw new Error(unavailable);
+      const labelKey = categoryNameKey(label);
+      let reason = unavailable;
+      const result = await withTimeout(db.ref(path).transaction(trip => {
+        if (!trip || typeof trip !== 'object' || trip.name == null) return;
+        const current = memberProfiles(records, trip.participantProfiles);
+        const target = current.find(p => p.id === memberId);
+        if (target.label === label && target.icon === icon) return trip;
+        if (!previous || target.label !== previous.label || target.icon !== previous.icon) {
+          reason = en ? 'This member changed. Reopen the editor and retry.' : 'รายชื่อถูกแก้ไปแล้ว กรุณาเปิดหน้าแก้ไขใหม่';
+          return;
+        }
+        if (current.some(p => p.id !== memberId && [p.name, p.label, legacyMemberLabel(p.name).label]
+          .some(n => categoryNameKey(n) === labelKey))) { reason = duplicate; return; }
+        const metadata = { ...(trip.participantProfiles || {}) };
+        const original = legacyMemberLabel(canonical);
+        if (label === original.label && icon === original.icon) delete metadata[memberId];
+        else metadata[memberId] = { canonical, label, icon };
+        return { ...trip, participantProfiles: Object.keys(metadata).length ? metadata : null };
+      }, undefined, false), IO_TIMEOUT);
+      if (!result.committed) throw new Error(reason);
+      return { participantProfiles: memberProfiles(records, result.snapshot.val()?.participantProfiles) };
     }
 
     // ---------- WRITE: Category ----------
@@ -5014,7 +5067,7 @@
 
     // ---------- dispatcher (whitelist เหมือน ALLOWED_FUNCTIONS เดิม) ----------
     const API = { getAppData, addExpense, editExpense, deleteExpense, addTopupAll, refundPool,
-                  addTrip, renameTrip, deleteTrip, setTripPool, addParticipant, deleteParticipant,
+                  addTrip, renameTrip, deleteTrip, setTripPool, addParticipant, editParticipant, deleteParticipant,
                   addCategory, editCategory, deleteCategory, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan };
     // ตำแหน่ง arg ที่ใช้เก็บ idempotency key — stamp ลง array เดิม (ตัวเดียวกับที่แอป queue) เพื่อให้ retry ใช้ id เดิม
     const IDEM_POS = { addTopupAll: 5, refundPool: 1, addTrip: 1 };
@@ -5136,6 +5189,7 @@
       const name = args[0], tripId = args[1];
       if (tripId === active && appState.participants) {
         appState.participants = appState.participants.filter(p => p !== name);
+        appState.participantProfiles = (appState.participantProfiles || []).filter(p => p.name !== name);
       }
 
     } else if (fnName === 'addCategory') {
@@ -5156,7 +5210,7 @@
       // ทำให้คนที่เพิ่มเพื่อน/บันทึกรายการต่อไปลงผิดทริป
       appState.activeTripId = tempTripId;
       appState.hasPool = false; appState.budget = 0;
-      appState.participants = []; appState.history = []; appState.settlements = []; appState.balances = {};
+      appState.participants = []; appState.participantProfiles = []; appState.history = []; appState.settlements = []; appState.balances = {};
       appState.totalSpent = 0; appState.pool = { contributed: 0, used: 0, refunded: 0, remaining: 0, contributors: {} };
       try { localStorage.setItem('trip_last_id', tempTripId); } catch (e) {}
 
@@ -5578,7 +5632,7 @@
     const placeholderOption = `<option value="" disabled selected>— เลือกผู้จ่าย —</option>`;
     const poolOption = hasPool ? `<option value="__POOL__">🏦 กองกลาง</option>` : '';
     const pOptions = appState.participants.map(f =>
-      `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`
+      `<option value="${escapeHtml(f)}">${escapeHtml(participantText(f))}</option>`
     ).join('');
     // payer มี placeholder ว่างเป็น default เพื่อกันลงผิด
     document.getElementById('payer').innerHTML = appState.participants.length > 0
@@ -5948,7 +6002,7 @@
         <label class="flex items-center justify-between p-2.5 surface-2 rounded-xl cursor-pointer checkbox-wrapper border border-transparent">
           <div class="flex items-center gap-3">
             <input type="checkbox" class="involved-chk" value="${escapeHtml(f)}" checked onchange="calculateSplit()">
-            <span class="text-sm font-medium text-main">${escapeHtml(f)}</span>
+            <span class="text-sm font-medium text-main" data-member-label="${escapeHtml(f)}">${escapeHtml(participantText(f))}</span>
           </div>
           <span class="text-xs font-bold text-muted split-amount-display" id="display_${escapeHtml(f)}">-</span>
         </label>
@@ -5968,7 +6022,7 @@
         return `
         <div class="share-row ${active ? 'active' : ''}" data-name="${escapeHtml(f)}">
           <input type="checkbox" class="involved-chk share-chk" value="${escapeHtml(f)}" ${active ? 'checked' : ''} onchange="onShareCheck('${safeId}', this.checked)">
-          <span class="share-name">${escapeHtml(f)}</span>
+          <span class="share-name" data-member-label="${escapeHtml(f)}">${escapeHtml(participantText(f))}</span>
           <div class="share-info">
             <div class="share-multiplier">${mult}x</div>
             <div class="share-amount" id="shareAmt_${escapeHtml(f)}">฿0.00</div>
@@ -5985,7 +6039,7 @@
       diffIndicator.classList.remove('hidden');
       list.innerHTML = appState.participants.map(f => `
         <div class="flex items-center justify-between p-2.5 surface-2 rounded-xl border border-transparent focus-within:border-themed relative" data-calc-host>
-          <span class="text-sm font-medium text-main">${escapeHtml(f)}</span>
+          <span class="text-sm font-medium text-main" data-member-label="${escapeHtml(f)}">${escapeHtml(participantText(f))}</span>
           <div class="relative w-28">
             <span class="absolute left-2 top-1/2 -translate-y-1/2 text-muted text-sm pointer-events-none">฿</span>
             <input type="text" inputmode="decimal" class="w-full pl-6 pr-2 py-1.5 input-themed rounded-lg text-sm font-bold text-right custom-amount-input" data-name="${escapeHtml(f)}" placeholder="0" onkeyup="calculateSplit()" oninput="onAmountInput(this)" onfocus="onAmountFocus(this)" onblur="onAmountBlur(this)">
@@ -6737,7 +6791,9 @@
     document.getElementById('inputModalSubmit').onclick = () => {
       const val = document.getElementById('modalInput1').value.trim();
       if (!val) return;
-      if (appState.participants.includes(val)) {
+      const nameKey = categoryNameKey(legacyMemberLabel(val).label);
+      if (appState.participants.some(p => [p, rawMemberProfile(p).label, legacyMemberLabel(p).label]
+        .some(n => categoryNameKey(n) === nameKey))) {
         return showToast('มีชื่อนี้แล้ว');
       }
       closeModal('inputModal');
@@ -7223,7 +7279,7 @@
       icon: '👤',
       title: en ? 'Who are you?' : 'คุณคือใคร?',
       msg: en ? 'Pick your name to see your balance' : 'เลือกชื่อของคุณเพื่อดูยอดของคุณ',
-      buttons: people.map(p => ({ label: p, kind: p === me ? 'primary' : 'plain', onClick: () => setMe(p) }))
+      buttons: people.map(p => ({ label: participantText(p), kind: p === me ? 'primary' : 'plain', onClick: () => setMe(p) }))
         .concat([{ label: en ? 'Not in this trip' : 'ไม่ได้อยู่ในทริปนี้', kind: 'plain', onClick: () => setMe('__none__') }])
     });
   }
@@ -7243,7 +7299,7 @@
         <p class="text-sm font-semibold text-main mb-0.5">${en ? 'Who are you?' : 'คุณคือใคร?'}</p>
         <p class="text-xs text-soft mb-3">${en ? 'Pick your name to see what you owe or get back' : 'เลือกชื่อของคุณ เพื่อดูว่าต้องจ่ายหรือรอรับเท่าไหร่'}</p>
         <div class="flex flex-wrap gap-2">
-          ${people.map((p, i) => `<button onclick="pickMe(${i})" class="px-3 py-1.5 rounded-full surface-2 border border-themed text-sm font-medium text-main">${escapeHtml(p)}</button>`).join('')}
+          ${people.map((p, i) => `<button onclick="pickMe(${i})" class="px-3 py-1.5 rounded-full surface-2 border border-themed text-sm font-medium text-main">${escapeHtml(participantText(p))}</button>`).join('')}
           <button onclick="setMe('__none__')" class="px-3 py-1.5 rounded-full text-xs text-muted">${en ? 'Skip' : 'ข้าม'}</button>
         </div></div>`;
       return;
@@ -7264,7 +7320,7 @@
       return `<div class="flex items-center gap-2 py-2 border-t border-themed">
         <span class="text-lg shrink-0">${pay ? '➡️' : '⬅️'}</span>
         <div class="flex-1 min-w-0">
-          <div class="text-sm text-main truncate">${pay ? (en ? 'Pay ' : 'โอนให้ ') + escapeHtml(s.to) : escapeHtml(s.from) + (en ? ' pays you' : ' โอนให้คุณ')}</div>
+          <div class="text-sm text-main truncate">${pay ? (en ? 'Pay ' : 'โอนให้ ') + escapeHtml(participantText(s.to)) : escapeHtml(participantText(s.from)) + (en ? ' pays you' : ' โอนให้คุณ')}</div>
           <div class="text-sm font-bold" style="color:${pay ? 'var(--danger)' : 'var(--success)'}">${baht(s.amount)}</div>
         </div>
         <button onclick="markAsPaid(${idx})" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${pay ? (en ? 'Paid' : 'จ่ายแล้ว') : (en ? 'Received' : 'ได้รับแล้ว')}</button>
@@ -7544,17 +7600,100 @@
     });
   }
 
-  function deleteParticipantPrompt(name) {
+  function refreshParticipantDisplay() {
+    for (const option of document.querySelectorAll('#payer option, #repaymentTarget option')) {
+      if (appState.participants.includes(option.value)) option.textContent = participantText(option.value);
+    }
+    for (const label of document.querySelectorAll('[data-member-label]')) {
+      label.textContent = participantText(label.dataset.memberLabel);
+    }
+    renderFriendsTab();
+    updateSummaryUI();
+    updateHistoryUI();
+  }
+
+  function openEditParticipantModal(canonical) {
+    const en = getLang() === 'en';
+    const tripId = appState.activeTripId;
+    const previous = rawMemberProfile(canonical);
+    const pending = !previous.id && !isOnline() && getOfflineQueue().some(it =>
+      it.fnName === 'addParticipant' && it.args?.[0] === canonical && String(it.args?.[1]) === String(tripId));
+    if (!tripId || (!previous.id && !pending)) {
+      showToast(en ? 'Refresh the trip to load this member.' : 'โปรดโหลดทริปใหม่ก่อนแก้ไขรายชื่อ', 'info');
+      return;
+    }
+    const modal = document.getElementById('inputModal');
+    const submit = document.getElementById('inputModalSubmit');
+    document.getElementById('inputModalTitle').innerText = en ? 'Edit trip member' : 'แก้ไขเพื่อนในทริป';
+    document.getElementById('inputModalBody').innerHTML = `
+      <label class="block text-sm text-soft">${en ? 'Name' : 'ชื่อเพื่อน'}
+        <input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" maxlength="60" autocomplete="off">
+      </label>
+      <label class="block text-sm text-soft">${en ? 'Emoji (optional)' : 'อีโมจิ (ไม่บังคับ)'}
+        <input type="text" id="modalInput2" class="w-full py-2 px-3 input-themed rounded-lg" maxlength="32" autocomplete="off">
+      </label>
+      <p class="text-xs text-soft">${en ? 'Only in this trip. Existing expenses and balances are not changed.' : 'เปลี่ยนเฉพาะทริปนี้ รายการเดิมและยอดเงินไม่เปลี่ยน'}</p>
+      <button type="button" id="deleteMemberFromEditor" class="block px-2 py-2 rounded-lg text-sm font-semibold" style="color: var(--danger)">
+        ${en ? 'Remove from trip…' : 'ลบออกจากทริป…'}
+      </button>`;
+    const name = document.getElementById('modalInput1');
+    const emoji = document.getElementById('modalInput2');
+    const remove = document.getElementById('deleteMemberFromEditor');
+    const confirming = () => !document.getElementById('confirmModal').classList.contains('hidden');
+    const stillActive = () => String(appState.activeTripId) === String(tripId);
+    name.value = previous.label;
+    emoji.value = previous.icon;
+    remove.addEventListener('click', () => {
+      if (submit.disabled || confirming() || !stillActive()) return;
+      if (modal.contains(document.activeElement)) document.activeElement.blur();
+      deleteParticipantPrompt(canonical, tripId, previous.id);
+    });
+    toggleModal('inputModal', true);
+    setTimeout(() => {
+      if (!modal.classList.contains('hidden') && name.isConnected && !confirming()) name.focus({ preventScroll: true });
+    }, 250);
+    const save = async () => {
+      if (submit.disabled || confirming() || !stillActive()) return;
+      if (!previous.id || !isOnline()) return showToast(en ? 'Reconnect and sync to edit a member.' : 'เชื่อมต่อแล้วซิงก์ข้อมูลก่อนแก้ไขรายชื่อ', 'info');
+      const label = name.value.trim().normalize('NFC');
+      const icon = emoji.value.trim();
+      if (label === previous.label && icon === previous.icon) { closeModal('inputModal'); return; }
+      if (!isMemberLabel(label)) return showToast(en ? 'Enter a name (1–60 characters).' : 'โปรดใส่ชื่อไม่เกิน 60 ตัวอักษร', 'error');
+      if (icon && !isCategoryEmoji(icon)) return showToast(en ? 'Enter one emoji or leave it empty.' : 'ใส่อีโมจิ 1 ตัวหรือเว้นว่าง', 'error');
+      submit.disabled = true; remove.disabled = true; showProgress();
+      try {
+        const res = await fetchAPI('editParticipant', [tripId, previous.id, canonical, previous, label, icon]);
+        if (stillActive()) {
+          appState.participantProfiles = res.participantProfiles;
+          persistActiveCache();
+          refreshParticipantDisplay();
+        }
+        if (submit.onclick === save) closeModal('inputModal');
+        showToast(en ? 'Member updated' : 'แก้ไขเพื่อนในทริปแล้ว', 'success');
+      } catch (err) {
+        showToast(String(err?.message || (en ? 'Could not confirm the edit.' : 'ยังยืนยันผลการแก้ไขไม่ได้')), 'error');
+      } finally { submit.disabled = false; remove.disabled = false; hideProgress(); }
+    };
+    submit.onclick = save;
+  }
+
+  function deleteParticipantPrompt(name, tripId, memberId) {
+    const en = getLang() === 'en';
+    const label = participantText(name);
     confirmAction(
-      `ลบ "${name}"?`,
-      'ลบเฉพาะจากรายชื่อทริปนี้ (รายการเก่ายังคงอยู่)',
+      en ? `Remove “${label}”?` : `ลบ “${label}”?`,
+      en ? 'Remove this member from this trip only. Existing entries are kept.' : 'ลบเฉพาะจากรายชื่อทริปนี้ (รายการเก่ายังคงอยู่)',
       () => {
-        callBackend('deleteParticipant', [name, appState.activeTripId], res => {
+        if (String(appState.activeTripId) !== String(tripId)) return;
+        closeModal('inputModal');
+        callBackend('deleteParticipant', [name, tripId, memberId], res => {
+          if (String(appState.activeTripId) !== String(tripId)) return;
           appState = res;
           updateAllUI();
-          showToast('ลบเรียบร้อย', 'success');
+          showToast(en ? 'Member removed' : 'ลบเรียบร้อย', 'success');
         });
-      }
+      },
+      { aboveCategoryEditor: true }
     );
   }
 
@@ -7833,7 +7972,7 @@
       const [topName, topVal] = payerArr[0];
       rows.push({
         icon: '💪',
-        label: en ? `Paid the most: ${topName}` : `ออกเงินมากสุด: ${topName}`,
+        label: en ? `Paid the most: ${participantText(topName)}` : `ออกเงินมากสุด: ${participantText(topName)}`,
         value: baht(topVal, 0)
       });
     }
@@ -7992,7 +8131,7 @@
             <div class="absolute left-0 top-0 bottom-0 w-1.5" style="background: var(--danger);"></div>
             <div class="pl-2 min-w-0 flex-1">
               <div class="flex items-center gap-1.5 text-sm font-bold text-main truncate">
-                ${escapeHtml(s.from)} <i data-lucide="arrow-right" class="h-3.5 w-3.5 text-muted shrink-0"></i> ${escapeHtml(s.to)}
+                ${escapeHtml(participantText(s.from))} <i data-lucide="arrow-right" class="h-3.5 w-3.5 text-muted shrink-0"></i> ${escapeHtml(participantText(s.to))}
               </div>
               <span class="text-[10px] text-muted">${t('transfer_to')}</span>
             </div>
@@ -8020,7 +8159,7 @@
     if (!s) return;
     confirmAction(
       t('mark_paid_confirm'),
-      t('mark_paid_msg', { from: s.from, to: s.to, amount: baht(s.amount) }),
+      t('mark_paid_msg', { from: participantText(s.from), to: participantText(s.to), amount: baht(s.amount) }),
       () => {
         const repaymentData = {
           tripId: appState.activeTripId,
@@ -8203,17 +8342,39 @@
     return [null, trimmed];
   }
 
-  // คืนชื่อแบบ "ตัด emoji prefix ออก" — ใช้กับจุดที่แสดง avatar คู่กับชื่อ
+  function isMemberLabel(label) {
+    if (typeof label !== 'string' || !label.trim() || label.length > 60 || /[\x00-\x1F\x7F\u202A-\u202E\u2066-\u2069]/.test(label)) return false;
+    return !['__pool__', '__none__'].includes(categoryNameKey(label));
+  }
+
+  function legacyMemberLabel(name) {
+    const canonical = String(name ?? '');
+    const [emoji, rest] = extractLeadingEmoji(canonical);
+    return { label: rest || canonical, icon: emoji || '' };
+  }
+
+  function rawMemberProfile(name) {
+    return appState.participantProfiles?.find(p => p.name === name) || legacyMemberLabel(name);
+  }
+
   function displayName(name) {
-    const [emoji, rest] = extractLeadingEmoji(name);
-    if (emoji && rest) return rest;
-    // ไม่มี emoji หรือชื่อมีแค่ emoji ล้วน → คืนชื่อเดิม
-    return name;
+    const { label } = rawMemberProfile(name);
+    const fallback = legacyMemberLabel(name).label;
+    // Old apps do not know about aliases and may add a conflicting name. Keep the identities readable.
+    if (label !== fallback && (appState.participants || []).some(other => other !== name &&
+        categoryNameKey(rawMemberProfile(other).label) === categoryNameKey(label))) return `${label} (${fallback})`;
+    return label;
+  }
+
+  function participantText(name) {
+    const label = displayName(name);
+    const { icon } = rawMemberProfile(name);
+    return icon && icon !== label ? `${icon} ${label}` : label;
   }
 
   function avatarHTML(name, size) {
     const sz = size || 24;
-    const [emoji, rest] = extractLeadingEmoji(name);
+    const { icon: emoji, label } = rawMemberProfile(name);
 
     if (emoji) {
       // ถ้ามี emoji ขึ้นต้น → ใช้ emoji เป็น avatar แบบไม่มีพื้นหลัง emoji ใหญ่เต็มพื้นที่
@@ -8221,7 +8382,7 @@
       return `<span class="matrix-avatar matrix-avatar-emoji" style="width:${sz}px; height:${sz}px; font-size:${emojiSize}px;">${escapeHtml(emoji)}</span>`;
     }
     // ชื่อปกติ → ใช้ตัวอักษรแรก + สีจาก hash
-    const initial = (name || '?').trim().charAt(0).toUpperCase();
+    const initial = (label || '?').trim().charAt(0).toUpperCase();
     const fontSize = sz <= 24 ? 11 : Math.floor(sz * 0.42);
     return `<span class="matrix-avatar" style="background:${getAvatarColor(name)}; width:${sz}px; height:${sz}px; font-size:${fontSize}px;">${escapeHtml(initial)}</span>`;
   }
@@ -8625,10 +8786,10 @@
         card(PAD, y, CW, 34, 10);
         ctx.textBaseline = 'middle';
         ctx.fillStyle = C.text; ctx.font = F('600', 14);
-        ctx.fillText(clip(ctx, s.from, 230), PAD + 14, y + 17);
+        ctx.fillText(clip(ctx, participantText(s.from), 230), PAD + 14, y + 17);
         ctx.fillStyle = C.soft; ctx.font = F('700', 15); ctx.fillText('→', PAD + 262, y + 17);
         ctx.fillStyle = C.text; ctx.font = F('600', 14);
-        ctx.fillText(clip(ctx, s.to, 230), PAD + 292, y + 17);
+        ctx.fillText(clip(ctx, participantText(s.to), 230), PAD + 292, y + 17);
         ctx.textAlign = 'right'; ctx.fillStyle = C.accent; ctx.font = F('700', 16);
         ctx.fillText(fmtB(s.amount), PAD + CW - 14, y + 17);
         ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -8660,7 +8821,7 @@
         if (i % 2 === 1) { ctx.fillStyle = C.zebra; ctx.fillRect(PAD, y, CW, 28); }
         ctx.textBaseline = 'middle';
         ctx.fillStyle = C.text; ctx.font = F('600', 13); ctx.textAlign = 'left';
-        ctx.fillText(clip(ctx, p, 240), cx[0], y + 14);
+        ctx.fillText(clip(ctx, participantText(p), 240), cx[0], y + 14);
         ctx.font = F('400', 13); ctx.textAlign = 'right';
         ctx.fillText(fmtB(b.paid), cx[1] + 70, y + 14);
         ctx.fillText(fmtB(b.share), cx[2] + 90, y + 14);
@@ -8767,12 +8928,12 @@
         ctx.textAlign = 'left'; ctx.fillText(isEn ? 'Paid by' : 'ผู้จ่าย', col0X + 6, y + hdrH / 2);
       } else {
         participants.forEach((p, i) => {
-          const cxp = pCenter(i), [emo] = extractLeadingEmoji(p);
+          const cxp = pCenter(i), { icon: emo, label } = rawMemberProfile(p);
           ctx.textAlign = 'center';
           if (emo) { ctx.font = '17px ' + FONT; ctx.fillText(emo, cxp, y + 14); }
           else {
             ctx.fillStyle = PCOL[i % PCOL.length]; ctx.beginPath(); ctx.arc(cxp, y + 14, 9, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#ffffff'; ctx.font = F('700', 11); ctx.fillText((p || '?').charAt(0).toUpperCase(), cxp, y + 14.5);
+            ctx.fillStyle = '#ffffff'; ctx.font = F('700', 11); ctx.fillText((label || '?').charAt(0).toUpperCase(), cxp, y + 14.5);
           }
           ctx.fillStyle = C.text; ctx.font = F('600', 10.5);
           ctx.fillText(clip(ctx, displayName(p), pcw - 4), cxp, y + 32);
@@ -8804,7 +8965,7 @@
       ctx.textAlign = 'right'; ctx.fillStyle = C.accent; ctx.font = F('700', 12.5); ctx.fillText(fmtB(e.baseAmount), totalR - 8, mid);
       if (listMode) {
         ctx.textAlign = 'left'; ctx.fillStyle = C.text; ctx.font = F('400', 12);
-        ctx.fillText(clip(ctx, isPool ? (isEn ? 'Pool' : 'กองกลาง') : e.payer, payerW - 10), col0X + 6, mid);
+        ctx.fillText(clip(ctx, isPool ? (isEn ? 'Pool' : 'กองกลาง') : participantText(e.payer), payerW - 10), col0X + 6, mid);
       } else {
         participants.forEach((p, i) => {
           const cxp = pCenter(i), share = parseFloat(e.details && e.details[p]) || 0, isPayer = e.payer === p;
@@ -8898,7 +9059,7 @@
     let text = `💰 ${isEn ? 'Settlement Summary' : 'สรุปเคลียร์หนี้'} — ${trip ? trip.name : (isEn ? 'Trip' : 'ทริป')}\n`;
     text += `📅 ${dateStr} · ${timeStr}${isEn ? '' : ' น.'}\n\n`;
     appState.settlements.forEach(s => {
-      text += `${s.from} → ${s.to}\n   = ${fmt(s.amount)} ${isEn ? 'THB' : 'บาท'}\n`;
+      text += `${participantText(s.from)} → ${participantText(s.to)}\n   = ${fmt(s.amount)} ${isEn ? 'THB' : 'บาท'}\n`;
     });
     text += `\n${isEn ? "Don't forget to transfer!" : 'อย่าลืมโอนกันนะ!'} ✈️`;
     navigator.clipboard.writeText(text)
@@ -8944,11 +9105,12 @@
     if (query) {
       filtered = filtered.filter(h => {
         const item = (h.item || '').toLowerCase();
-        const payer = (h.payer || '').toLowerCase();
+        const payer = (displayPayerName(h.payer) + ' ' + (h.payer || '')).toLowerCase();
         const cat = (String(catLabel(h.category) || '') + ' ' + (h.category || '')).toLowerCase();
         const note = (h.note || '').toLowerCase();
         const amount = String(h.amount || '').toLowerCase();
-        const involved = Object.keys(h.details || {}).join(' ').toLowerCase();
+        const keys = Object.keys(h.details || {});
+        const involved = keys.concat(keys.map(participantText)).join(' ').toLowerCase();
         return item.includes(query) || payer.includes(query) ||
                cat.includes(query) || note.includes(query) ||
                amount.includes(query) || involved.includes(query);
@@ -9000,7 +9162,7 @@
   // แสดงชื่อ payer ให้สวย — ถ้าเป็น __POOL__ ให้แสดง "🏦 กองกลาง"
   function displayPayerName(name) {
     if (name === '__POOL__') return '🏦 ' + (getLang() === 'en' ? 'Pool' : 'กองกลาง');
-    return name;
+    return participantText(name);
   }
 
   function renderHistoryItem(h) {
@@ -9024,7 +9186,7 @@
 
     let involvedText = '';
     if (isRepay) {
-      involvedText = `${t('transfer_to')} ${Object.keys(h.details)[0] || '-'}`;
+      involvedText = `${t('transfer_to')} ${participantText(Object.keys(h.details)[0] || '-')}`;
     } else if (isTopup) {
       involvedText = getLang() === 'en' ? 'into pool' : 'เข้ากองกลาง';
     } else if (isRefund) {
@@ -9102,12 +9264,22 @@
       div.innerHTML = `<span class="text-sm text-muted" data-i18n="no_friends">${t('no_friends')}</span>`;
       return;
     }
-    div.innerHTML = appState.participants.map(f => `
-      <span class="chip friend-chip accent-bg-soft border border-themed">
-        ${escapeHtml(f)}
-        <button class="friend-chip-del" onclick="deleteParticipantPrompt('${escapeHtml(f).replace(/'/g, "\\'")}')">×</button>
-      </span>
-    `).join('');
+    const en = getLang() === 'en';
+    div.replaceChildren(...appState.participants.map(name => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip category-edit-chip surface-2 text-main border border-themed';
+      const label = participantText(name);
+      chip.textContent = label;
+      const chevron = document.createElement('span');
+      chevron.setAttribute('aria-hidden', 'true');
+      chevron.textContent = '›';
+      chip.append(chevron);
+      chip.setAttribute('aria-label', (en ? 'Edit ' : 'แก้ไข ') + label);
+      chip.setAttribute('aria-haspopup', 'dialog');
+      chip.addEventListener('click', () => openEditParticipantModal(name));
+      return chip;
+    }));
   }
 
   function renderCategoriesTab() {
