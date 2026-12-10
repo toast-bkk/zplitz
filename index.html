@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.53">
+  <meta name="zplitz-build" content="v3.54">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1143,6 +1143,27 @@
     .plan-day-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
     .plan-day-chip { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); letter-spacing: .02em; white-space: nowrap; }
     .plan-day.today .plan-day-chip { background: var(--primary); color: var(--primary-text); }
+    .plan-day-head { flex-wrap: wrap; }
+    .plan-day-actions { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+    .plan-postcard-trigger {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 34px; min-height: 34px;
+      padding: 5px 8px; border-radius: 999px; color: var(--primary); background: var(--primary-soft);
+      font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .plan-postcard-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    @media (max-width: 365px) { .plan-postcard-trigger span { display: none; } }
+    dialog.plan-postcard-dialog {
+      width: min(92vw, 420px); max-height: min(88dvh, 780px); margin: auto; overflow: auto; overscroll-behavior: contain;
+      padding: 16px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); backdrop-filter: none;
+    }
+    .plan-postcard-dialog:not([open]), .plan-postcard-preview.hidden { display: none; }
+    .plan-postcard-dialog::backdrop { background: rgba(22,21,30,.62); }
+    .plan-postcard-preview { display: block; max-width: 100%; width: auto; max-height: min(56dvh, 510px);
+      object-fit: contain; margin-inline: auto; border-radius: 10px; }
+    .plan-postcard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .plan-postcard-actions button { flex: 1 0 auto; min-height: 44px; padding-inline: 10px; }
+    .plan-postcard-actions button:disabled { opacity: .55; }
     .plan-item { display: grid; grid-template-columns: 46px 16px minmax(0, 1fr); column-gap: 8px; }
     .plan-time { text-align: right; font-size: 12px; font-weight: 700; color: var(--text-2); padding-top: 12px; font-variant-numeric: tabular-nums; }
     .plan-rail { position: relative; }
@@ -2493,6 +2514,21 @@
     </div>
   </div>
 </div>
+
+<!-- ===== Daily trip postcard ===== -->
+<dialog id="planPostcardDialog" class="plan-postcard-dialog modal-overlay shadow-strong hidden" aria-labelledby="planPostcardTitle">
+  <div class="flex items-center justify-between gap-3 mb-2">
+    <h3 id="planPostcardTitle" class="text-lg font-bold"></h3>
+    <button type="button" id="planPostcardClose" autofocus class="p-2 rounded-lg surface-2 text-sm font-medium"></button>
+  </div>
+  <p id="planPostcardHint" class="text-xs text-soft mb-3"></p>
+  <p id="planPostcardStatus" class="text-sm text-soft mb-3" role="status"></p>
+  <img id="planPostcardImage" class="plan-postcard-preview hidden mb-3" alt="">
+  <div class="plan-postcard-actions">
+    <button type="button" id="planPostcardSave" class="rounded-xl font-semibold surface-2" disabled></button>
+    <button type="button" id="planPostcardShare" class="rounded-xl font-semibold btn-primary hidden" disabled></button>
+  </div>
+</dialog>
 
 <!-- ===== Action Sheet ===== -->
 <div id="actionSheet" class="fixed inset-0 modal-overlay z-50 hidden items-end justify-center opacity-0 transition-opacity">
@@ -7174,8 +7210,13 @@
           <span class="plan-day-chip">${en ? 'DAY ' : 'วัน '}${dayNo}</span>
           <span class="font-semibold text-main text-sm">${escapeHtml(label)}</span>
           ${isToday ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded" style="background:var(--primary);color:var(--primary-text)">${en ? 'TODAY' : 'วันนี้'}</span>` : ''}
-          ${byDate[date].filter(x => x.place || x.mapUrl).length >= 2 ? `<button onclick="openDayRoute('${date}')" class="ml-auto text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1" style="color:var(--primary);background:var(--primary-soft)"><i data-lucide="route" class="h-3.5 w-3.5"></i>${en ? 'Route for the day' : 'เส้นทางทั้งวัน'}</button>` : '<span class="ml-auto"></span>'}
-          <button onclick="openPlanModal(null,'${date}')" class="p-1.5 rounded-lg text-muted" aria-label="${en ? 'Add stop' : 'เพิ่มจุด'}"><i data-lucide="plus" class="h-4 w-4"></i></button>
+          <div class="plan-day-actions">
+            ${byDate[date].filter(x => x.place || x.mapUrl).length >= 2 ? `<button onclick="openDayRoute('${date}')" class="text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1" style="color:var(--primary);background:var(--primary-soft)"><i data-lucide="route" class="h-3.5 w-3.5"></i>${en ? 'Route for the day' : 'เส้นทางทั้งวัน'}</button>` : ''}
+            <button type="button" class="plan-postcard-trigger" data-postcard-date="${escapeHtml(date)}" onclick="openDayPostcard(this.dataset.postcardDate)" aria-haspopup="dialog" title="${en ? 'Preview the daily postcard' : 'ดูโปสการ์ดประจำวัน'}" aria-label="${en ? 'Preview the daily postcard' : 'ดูโปสการ์ดประจำวัน'}">
+              <i data-lucide="image" aria-hidden="true" class="h-3.5 w-3.5"></i><span>${en ? 'Postcard' : 'โปสการ์ด'}</span>
+            </button>
+            <button onclick="openPlanModal(null,'${date}')" class="p-1.5 rounded-lg text-muted" aria-label="${en ? 'Add stop' : 'เพิ่มจุด'}"><i data-lucide="plus" class="h-4 w-4"></i></button>
+          </div>
         </div>${rows}</div>`;
     }).join('');
     if (window.lucide) lucide.createIcons();
@@ -7227,6 +7268,253 @@
       buttons: r.links.map((l, k) => ({ label: `${k + 1}. ${l.from} → ${l.to}`, kind: k === 0 ? 'primary' : 'plain', onClick: () => planOpen(l.url) }))
         .concat([{ label: en ? 'Close' : 'ปิด', kind: 'plain' }])
     });
+  }
+
+  // ---------- โปสการ์ดประจำวัน: อ่านเฉพาะชื่อจุด สถานะในเครื่อง และยอดรวม ----------
+  function dailyPostcardData(date, en) {
+    if (!appState.hasPlan || !appState.activeTripId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || planYMD(planDate(date)) !== date) return null;
+    const stops = sortPlan(appState.plan || []).filter(stop => stop.date === date);
+    if (!stops.length) return null;
+    const checkedIn = [], planned = [], checked = readPlanCheckIns(appState.activeTripId);
+    const clean = (text, fallback) => String(text || '').replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').trim() || fallback;
+    for (const stop of stops) {
+      const place = clean(stop.place, en ? 'Unnamed stop' : 'จุดที่ยังไม่ได้ตั้งชื่อ');
+      (checked.has(String(stop.id)) ? checkedIn : planned).push(place);
+    }
+    // Online history already contains local wall-clock dates. Offline edits may have an ISO
+    // date derived from local noon, so prefer the explicit entry date kept in the queue.
+    const pendingDates = new Map();
+    const history = appState.history || [];
+    if (history.some(row => row._pending)) {
+      for (const entry of getOfflineQueue()) {
+        if (entry.fnName !== 'addExpense' && entry.fnName !== 'editExpense') continue;
+        const data = entry.args?.[0];
+        const id = entry.fnName === 'addExpense' ? data?._tempId : data?.id;
+        if (id != null && (!data.tripId || String(data.tripId) === String(appState.activeTripId)) &&
+            /^\d{4}-\d{2}-\d{2}$/.test(data?.date || '')) pendingDates.set(String(id), data.date);
+      }
+    }
+    let total = 0, pendingSpend = false;
+    for (const row of history) {
+      if (row.type && row.type !== 'Expense') continue;
+      const iso = String(row.date || '');
+      const ms = row._pending && /(?:Z|[+-]\d{2}:\d{2})$/.test(iso) ? Date.parse(iso) : NaN;
+      const day = (row._pending && pendingDates.get(String(row.id))) ||
+        (Number.isFinite(ms) ? planYMD(new Date(ms)) : iso.slice(0, 10));
+      const amount = Number(row.baseAmount);
+      if (day === date && Number.isFinite(amount)) {
+        total += amount;
+        pendingSpend ||= !!row._pending;
+      }
+    }
+    return {
+      date, en, checkedIn, planned, total, pendingSpend,
+      trip: clean(planTripName(), en ? 'Trip' : 'ทริป'),
+      label: planDate(date).toLocaleDateString(en ? 'en-US' : 'th-TH', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+      })
+    };
+  }
+
+  function drawDailyPostcard(data) {
+    const { en, checkedIn, planned } = data;
+    const W = 600, pad = 38, content = W - 2 * pad, scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = W * scale;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    const ink = '#282d45', muted = '#625769', rust = '#a04634', green = '#126452', paper = '#fff6e5', cream = '#fffdf7';
+    const font = (w, px) => w + ' ' + px + 'px "IBM Plex Sans Thai", "Plus Jakarta Sans", system-ui, sans-serif';
+    const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(en ? 'en' : 'th', { granularity: 'grapheme' }) : null;
+    function fit(text, width, cap) {
+      const chars = segmenter ? Array.from(segmenter.segment(text), x => x.segment) : Array.from(text);
+      const out = [];
+      let line = '';
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        if (line && ctx.measureText(line + ch).width > width) {
+          if (out.length === cap - 1) {
+            const trimmed = segmenter ? Array.from(segmenter.segment(line.trimEnd()), x => x.segment) : Array.from(line.trimEnd());
+            while (trimmed.length && ctx.measureText(trimmed.join('') + '…').width > width) trimmed.pop();
+            return out.concat(trimmed.join('') + '…');
+          }
+          out.push(line.trimEnd());
+          line = '';
+        }
+        if (line || ch.trim()) line += ch;
+      }
+      if (line) out.push(line.trimEnd());
+      return out;
+    }
+    ctx.font = font(800, 38);
+    const title = fit(data.trip, content - 96, 2);
+    ctx.font = font(700, 22);
+    const arrange = names => ({
+      lines: names.slice(0, 6).map(name => fit(name, content - 67, 2)),
+      hidden: Math.max(0, names.length - 6)
+    });
+    const visits = arrange(checkedIn), plans = arrange(planned);
+    const sectionHeight = x => 42 + (x.lines.length ? x.lines.reduce((y, lines) => y + 13 + lines.length * 25, 0) : 38) + (x.hidden ? 35 : 0);
+    const start = 208 + (title.length - 1) * 42;
+    const sectionStart = start + (data.pendingSpend ? 147 : 123);
+    const H = sectionStart + sectionHeight(visits) + sectionHeight(plans) + 72;
+    canvas.height = H * scale;
+    ctx.scale(scale, scale);
+    ctx.textBaseline = 'top';
+    const write = (text, x, y, weight, size, color) => {
+      ctx.font = font(weight, size);
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y);
+    };
+    const block = (color, x, y, w, h, r) => {
+      ctx.fillStyle = color;
+      roundRect(ctx, x, y, w, h, r);
+      ctx.fill();
+    };
+    ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#e7c5aa'; ctx.lineWidth = 1.5;
+    roundRect(ctx, 17, 17, W - 34, H - 34, 14); ctx.stroke();
+    for (let x = 0, i = 0; x < W; x += 32, i++) {
+      ctx.fillStyle = i % 2 ? '#427780' : '#c8715a';
+      ctx.fillRect(x, 0, 20, 7); ctx.fillRect(x + 10, H - 7, 20, 7);
+    }
+    write(en ? 'TRAVEL POSTCARD' : 'โปสการ์ดประจำวัน', pad, 39, 800, 18, rust);
+    title.forEach((line, i) => write(line, pad, 77 + i * 42, 800, 38, ink));
+    write(data.label, pad, 135 + (title.length - 1) * 42, 600, 19, muted);
+    block('#f3decc', W - 115, 42, 72, 80, 9);
+    ctx.strokeStyle = rust; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+    ctx.strokeRect(W - 107, 50, 56, 64); ctx.setLineDash([]);
+    ctx.textAlign = 'center';
+    write('✦', W - 79, 55, 800, 27, rust);
+    write('Zplitz', W - 79, 90, 700, 12, ink);
+    ctx.textAlign = 'left';
+    block('#f4e4cb', pad, start, content, data.pendingSpend ? 119 : 95, 14);
+    write(en ? 'SPENDING RECORDED FOR THIS DAY' : 'รายจ่ายที่บันทึกในวันนี้', pad + 17, start + 11, 800, 15, rust);
+    ctx.font = font(800, 39);
+    const sumLines = fit(baht(data.total), content - 34, 1);
+    sumLines.forEach(line => write(line, pad + 17, start + 36, 800, 39, ink));
+    if (data.pendingSpend) write(en ? 'Includes entries waiting to sync' : 'รวมรายการที่ยังรอซิงก์', pad + 18, start + 89, 600, 15, muted);
+    function section(x, top, caption, empty, marked) {
+      write(caption, pad, top, 800, 21, marked ? green : rust);
+      let y = top + 34;
+      if (!x.lines.length) {
+        write(empty, pad + 2, y + 3, 600, 18, muted);
+        return top + sectionHeight(x);
+      }
+      for (const lines of x.lines) {
+        const height = 9 + lines.length * 25;
+        block(cream, pad, y, content, height, 8);
+        block(marked ? '#d9ebe3' : '#f3e2cd', pad + 9, y + 5, 26, 25, 7);
+        write(marked ? '✓' : '○', pad + 15, y + 7, 700, 18, marked ? green : rust);
+        lines.forEach((line, i) => write(line, pad + 47, y + 5 + i * 25, 700, 22, ink));
+        y += height + 4;
+      }
+      if (x.hidden) write(en ? `+ ${x.hidden} more stops` : `+ อีก ${x.hidden} จุด`, pad + 3, y + 4, 700, 17, muted);
+      return top + sectionHeight(x);
+    }
+    const next = section(visits, sectionStart, en ? 'Checked in on this device' : 'เช็กอินแล้วในเครื่องนี้',
+      en ? 'No check-ins on this device' : 'ยังไม่มีการเช็กอินในเครื่องนี้', true);
+    section(plans, next, en ? 'Planned only' : 'ตามแผน (ยังไม่ได้เช็กอินในเครื่องนี้)',
+      en ? 'No other planned stops' : 'ไม่มีจุดอื่นในแผน', false);
+    ctx.strokeStyle = '#dfbda5'; ctx.setLineDash([4, 6]); ctx.beginPath();
+    ctx.moveTo(pad, H - 54); ctx.lineTo(W - pad, H - 54); ctx.stroke(); ctx.setLineDash([]);
+    write('ZPLITZ  ·  ' + (en ? 'TRIP DIARY' : 'บันทึกการเดินทาง'), pad, H - 43, 800, 13, muted);
+    return new Promise((resolve, reject) => canvas.toBlob(blob => {
+      if (blob) resolve(blob); else reject(new Error('Could not encode postcard'));
+    }, 'image/jpeg', .92));
+  }
+
+  let _postcardRun = 0, _postcardUrl = '';
+  function openDayPostcard(date) {
+    const en = getLang() === 'en', tripId = appState.activeTripId;
+    if (!document.getElementById('view-plan').classList.contains('active')) return;
+    const data = dailyPostcardData(date, en);
+    if (!data) return showToast(en ? 'No plan for that day' : 'ไม่มีแผนสำหรับวันนั้น', 'info');
+    const el = suffix => document.getElementById('planPostcard' + suffix);
+    const dialog = el('Dialog'), image = el('Image'), save = el('Save'), share = el('Share'), status = el('Status');
+    const unavailable = en ? 'Could not make a postcard. Please try again.' : 'ยังสร้างโปสการ์ดไม่ได้ ลองใหม่อีกครั้ง';
+    if (dialog.open) return;
+    if (typeof dialog.showModal !== 'function') return showToast(unavailable, 'error');
+    const run = ++_postcardRun;
+    const ready = () => _postcardRun === run && dialog.open && appState.activeTripId === tripId;
+    const release = () => {
+      if (_postcardUrl) URL.revokeObjectURL(_postcardUrl);
+      _postcardUrl = '';
+      image.removeAttribute('src');
+      image.classList.add('hidden');
+    };
+    release();
+    el('Title').textContent = en ? 'Daily postcard' : 'โปสการ์ดประจำวัน';
+    el('Hint').textContent = en ? 'The image contains place names and the day’s total only. Check-ins come from this device.'
+      : 'รูปมีชื่อจุดหมายกับยอดรวมของวันเท่านั้น สถานะเช็กอินมาจากเครื่องนี้';
+    el('Close').textContent = en ? 'Close' : 'ปิด';
+    el('Close').onclick = () => dialog.close();
+    save.textContent = en ? 'Save image' : 'บันทึกรูป';
+    share.textContent = en ? 'Share image' : 'แชร์รูป';
+    save.disabled = share.disabled = true;
+    share.classList.add('hidden');
+    status.textContent = en ? 'Preparing your postcard…' : 'กำลังสร้างโปสการ์ด…';
+    dialog.onclose = () => {
+      if (dialog.open) return;
+      ++_postcardRun;
+      release();
+      save.onclick = share.onclick = null;
+      dialog.classList.add('hidden');
+    };
+    dialog.classList.remove('hidden');
+    dialog.showModal();
+    (async () => {
+      // Generate before exposing actions so iOS can start native Share in the actual tap.
+      try {
+        if (document.fonts?.load) {
+          try {
+            await Promise.race([
+              Promise.all([document.fonts.load("800 38px 'IBM Plex Sans Thai'"), document.fonts.load("700 22px 'IBM Plex Sans Thai'")]),
+              new Promise(resolve => setTimeout(resolve, 700))
+            ]);
+          } catch { /* System font fallback */ }
+        }
+        if (!ready()) return;
+        const blob = await drawDailyPostcard(data);
+        if (!ready()) return;
+        const filename = 'Zplitz-postcard-' + date + '.jpg';
+        _postcardUrl = URL.createObjectURL(blob);
+        image.src = _postcardUrl;
+        image.alt = data.label + ' · ' + baht(data.total) + ' · ' +
+          (en ? `${data.checkedIn.length} checked in, ${data.planned.length} planned only` :
+            `เช็กอินแล้ว ${data.checkedIn.length} จุด ตามแผน ${data.planned.length} จุด`);
+        image.classList.remove('hidden');
+        status.textContent = '';
+        save.onclick = () => {
+          if (!ready() || !_postcardUrl) return;
+          const a = document.createElement('a');
+          a.href = _postcardUrl; a.download = filename;
+          document.body.appendChild(a); a.click(); a.remove();
+        };
+        save.disabled = false;
+        if (typeof File === 'function' && typeof navigator.canShare === 'function' && typeof navigator.share === 'function') {
+          const files = [new File([blob], filename, { type: 'image/jpeg' })];
+          let canShare = false;
+          try { canShare = navigator.canShare({ files }); } catch { /* Save is still available */ }
+          if (canShare) {
+            share.classList.remove('hidden');
+            share.disabled = false;
+            share.onclick = async () => {
+              if (!ready() || share.disabled) return;
+              share.disabled = true;
+              try { await navigator.share({ files, title: en ? 'Daily postcard' : 'โปสการ์ดประจำวัน' }); }
+              catch (e) {
+                if (e?.name !== 'AbortError') showToast(en ? 'Could not share. You can save the image instead.'
+                  : 'แชร์ไม่สำเร็จ คุณยังบันทึกรูปได้', 'info');
+              } finally { if (ready()) share.disabled = false; }
+            };
+          }
+        }
+      } catch (err) {
+        if (ready()) status.textContent = unavailable;
+        console.warn('postcard preview failed', err);
+      }
+    })();
   }
 
   // ---------- แชร์แผน ----------
