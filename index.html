@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.56">
+  <meta name="zplitz-build" content="v3.57">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2773,7 +2773,6 @@
 
 <!-- ===== Page: Summary ===== -->
 <main id="view-summary" class="page-view active w-full max-w-md mx-auto p-4 space-y-4">
-  <div id="myBalanceCard" class="hidden"></div>
   <div class="rounded-2xl p-6 shadow-strong" style="background: linear-gradient(135deg, var(--primary), var(--primary-hover)); color: var(--primary-text);">
     <p class="text-sm font-medium mb-1 opacity-80" data-i18n="trip_total">ยอดใช้จ่ายทริปทั้งหมด</p>
     <h2 class="text-4xl font-bold tracking-tight" id="totalSpent">฿0.00</h2>
@@ -2886,6 +2885,8 @@
     <h3 class="font-bold text-main text-lg" data-i18n="settle_page_title">ยอดต้องเคลียร์</h3>
     <p class="text-xs text-soft mt-0.5" data-i18n="settle_page_subtitle">ยอดของแต่ละคน และวิธีเคลียร์หนี้ที่สั้นที่สุด</p>
   </div>
+
+  <div id="myBalanceCard" class="hidden"></div>
 
   <!-- Per-person balance -->
   <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
@@ -7869,8 +7870,10 @@
     }
 
     const b = (appState.balances || {})[me] || { paid: 0, share: 0, net: 0 };
-    const net = b.net || 0;
-    const owe = net < -0.5, get = net > 0.5;
+    // Show the same payable/receivable amount as the transfer rows on this page.
+    const transfers = actionableTransfersByMember(appState.settlements).get(me);
+    const net = ((transfers?.in || 0) - (transfers?.out || 0)) / 100;
+    const owe = net < 0, get = net > 0;
     const color = owe ? 'var(--danger)' : get ? 'var(--success)' : 'var(--text-2)';
     const head = owe ? (en ? 'You owe' : 'คุณต้องจ่าย') : get ? (en ? 'You get back' : 'คุณรอรับ') : (en ? 'You are all settled' : 'คุณไม่มียอดค้าง');
     const rows = (appState.settlements || []).map((s, idx) => ({ s, idx })).filter(x => x.s.from === me || x.s.to === me).map(({ s, idx }) => {
