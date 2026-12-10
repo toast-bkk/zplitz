@@ -2401,7 +2401,7 @@
     <div id="noteSection">
       <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">📝 Note</label>
       <textarea id="noteInput" rows="2" class="w-full py-2 px-3 input-themed rounded-lg text-sm resize-none" data-i18n-placeholder="note_placeholder" placeholder="โน้ตเพิ่มเติม (ไม่บังคับ)"></textarea>
-      <label class="flex items-start gap-2 mt-2 cursor-pointer select-none">
+      <label id="prepaidRow" class="flex items-start gap-2 mt-2 cursor-pointer select-none">
         <input type="checkbox" id="prepaidInput" class="mt-0.5 h-4 w-4 shrink-0" style="accent-color: var(--primary);">
         <span class="text-xs text-soft leading-snug" data-i18n="prepaid_label">จ่ายล่วงหน้า เช่น ตั๋วเครื่องบิน/ที่พัก (ไม่นับในเฉลี่ยต่อวัน)</span>
       </label>
@@ -5386,6 +5386,7 @@
   // ============ FORM: Add ============
   function setExpenseType(type) {
     document.getElementById('expenseType').value = type;
+    document.getElementById('prepaidRow')?.classList.toggle('hidden', type !== 'Expense');
     const btnExp = document.getElementById('typeBtnExpense');
     const btnRep = document.getElementById('typeBtnRepayment');
     const btnTop = document.getElementById('typeBtnTopup');
@@ -5932,7 +5933,7 @@
       splitDetails: splitDetails,
       date: dateStr,
       note: (document.getElementById('noteInput') ? document.getElementById('noteInput').value : '') || '',
-      prepaid: !!(document.getElementById('prepaidInput') && document.getElementById('prepaidInput').checked)
+      prepaid: type === 'Expense' && !!document.getElementById('prepaidInput')?.checked
     };
 
     localStorage.setItem('trip_payer', data.payer);
