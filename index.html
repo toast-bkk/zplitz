@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.47">
+  <meta name="zplitz-build" content="v3.48">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -5667,6 +5667,11 @@
   function switchTrip() {
     const newTripId = document.getElementById('tripSelector').value;
     if (newTripId && newTripId !== appState.activeTripId) {
+      if (_repeatDraftTripId) {
+        _repeatDraftTripId = null;
+        for (const id of ['amount', 'item', 'noteInput', 'exchangeRate', 'expenseDate']) document.getElementById(id).value = '';
+        setSplitMode('equal');
+      }
       cancelEdit(); // reset edit state when switching trip
       loadInitialData(newTripId, { showLoading: true });
     }
@@ -5973,7 +5978,7 @@
   let _shareMultipliers = {};
 
   function getShareMultiplier(name) {
-    if (!_shareMultipliers.hasOwnProperty(name)) return 1;
+    if (!Object.hasOwn(_shareMultipliers, name)) return 1;
     return Math.max(0, parseInt(_shareMultipliers[name]) || 0);
   }
 
@@ -6013,7 +6018,7 @@
       diffIndicator.classList.add('hidden');
       // initialize default = 1x ถ้ายังไม่มีค่า
       appState.participants.forEach(p => {
-        if (!_shareMultipliers.hasOwnProperty(p)) _shareMultipliers[p] = 1;
+        if (!Object.hasOwn(_shareMultipliers, p)) _shareMultipliers[p] = 1;
       });
       list.innerHTML = appState.participants.map(f => {
         const mult = getShareMultiplier(f);
@@ -6324,6 +6329,9 @@
 
   function submitData() {
     if (_saveFormAnimating) return;
+    if (_repeatDraftTripId && _repeatDraftTripId !== appState.activeTripId) {
+      return showToast(getLang() === 'en' ? 'This draft belongs to another trip.' : 'ฉบับร่างนี้เป็นของอีกทริป');
+    }
     const type = document.getElementById('expenseType').value;
     const editingId = document.getElementById('editingId').value;
 
@@ -6448,6 +6456,7 @@
         try { hideCalcStrip(); } catch (e) {}
         const resetSavedForm = () => {
           cancelEdit(true);
+          _repeatDraftTripId = null;
           document.getElementById('amount').value = '';
           document.getElementById('item').value = '';
           const ni = document.getElementById('noteInput'); if (ni) ni.value = '';
@@ -6512,10 +6521,121 @@
 
   // เก็บหน้าเดิมก่อนเข้าโหมด edit เพื่อให้กลับไปได้
   let _editReturnTab = 'view-history';
+  let _repeatDraftTripId = null;
+
+  // Old records store the resulting shares, not how the form arrived at them.
+  // Keep those shares: recover equal / integer ratios, otherwise retain exact amounts.
+  function expenseRepeatSplit(details) {
+    const entries = Object.entries(details || {}).map(([name, amount]) => [name, Number(amount)]);
+    if (!entries.length || entries.some(([, v]) => !Number.isFinite(v) || v < 0)) return null;
+    const shares = entries.filter(([, v]) => v > 0);
+    if (!shares.length) return null;
+    const unit = Math.min(...shares.map(([, v]) => v));
+    const ratios = shares.map(([name, v]) => [name, v / unit]);
+    const integerRatios = ratios.every(([, r]) => Math.round(r) <= 99 && Math.abs(r - Math.round(r)) < 1e-8);
+    const mode = !integerRatios ? 'custom' : ratios.every(([, r]) => Math.round(r) === 1) ? 'equal' : 'share';
+    return {
+      mode,
+      amounts: new Map(shares),
+      multipliers: new Map(ratios.map(([name, r]) => [name, Math.round(r)]))
+    };
+  }
+
+  function repeatExpense(id, expectedTripId = appState.activeTripId, replaceDraft = false) {
+    if (_saveFormAnimating || document.getElementById('btnSubmit').disabled ||
+        !expectedTripId || expectedTripId !== appState.activeTripId ||
+        !document.getElementById('view-history').classList.contains('active')) return;
+    const en = getLang() === 'en';
+    const rec = appState.history.find(h => String(h.id) === String(id));
+    if (!rec || rec.type !== 'Expense') return;
+    const field = key => document.getElementById(key);
+    const people = appState.participants;
+    const isPool = rec.payer === '__POOL__';
+    const hasOption = (key, value) => Array.from(field(key).options).some(o => o.value === value && !o.disabled);
+    const split = expenseRepeatSplit(rec.details);
+    if (isPool && appState.hasPool !== true) {
+      return showToast(en ? 'Turn on the shared pool before reusing this expense.' : 'ต้องเปิดกองกลางก่อนใช้รายการนี้อีกครั้ง');
+    }
+    if (!rec.payer || !hasOption('payer', rec.payer) || (!isPool && !people.includes(rec.payer))) {
+      return showToast(en ? 'The original payer is no longer in this trip.' : 'ผู้จ่ายเดิมไม่อยู่ในทริปแล้ว');
+    }
+    if (!split) return showToast(en ? 'The original split could not be restored.' : 'ไม่พบข้อมูลการหารของรายการเดิม');
+    if ([...split.amounts.keys()].some(name => !people.includes(name)) ||
+        (isPool && people.some(name => !split.amounts.has(name)))) {
+      return showToast(en ? 'The people in this split have changed. Enter this expense as a new one.' :
+        'คนหารไม่ตรงกับรายการเดิมแล้ว กรุณากรอกเป็นรายจ่ายใหม่');
+    }
+    if (!hasOption('category', rec.category) || !appState.categories.some(c => c.name === rec.category)) {
+      return showToast(en ? 'The original category is no longer available.' : 'หมวดของรายการเดิมไม่อยู่แล้ว');
+    }
+    const cur = rec.currency || 'THB';
+    if (!hasOption('currency', cur) || !Object.hasOwn(currencySettings, cur)) {
+      return showToast(en ? 'Add the original currency before reusing this expense.' : 'เพิ่มสกุลเงินเดิมก่อนใช้รายการนี้อีกครั้ง');
+    }
+    const amount = Number(rec.amount);
+    const previousRate = Number(rec.exchangeRate);
+    if (!Number.isFinite(amount) || amount <= 0 ||
+        (cur !== 'THB' && (!Number.isFinite(previousRate) || previousRate <= 0))) {
+      return showToast(en ? 'The original amount or rate is missing.' : 'ไม่พบยอดหรืออัตราแลกเปลี่ยนเดิม');
+    }
+    if (!replaceDraft && ['amount', 'item', 'noteInput', 'topupPerPerson'].some(key => field(key)?.value.trim())) {
+      return askChoice({
+        icon: '📋',
+        title: en ? 'Replace your draft?' : 'แทนที่รายการที่กรอกค้างไว้ไหม?',
+        msg: en ? 'Only the unfinished form will be replaced. Saved expenses will not change.' :
+          'จะแทนเฉพาะข้อมูลที่ยังไม่ได้บันทึก รายการในประวัติจะไม่เปลี่ยน',
+        buttons: [
+          { label: en ? 'Use this expense' : 'ใช้รายการนี้', kind: 'primary', onClick: () => repeatExpense(id, expectedTripId, true) },
+          { label: en ? 'Keep my draft' : 'เก็บรายการที่กรอกไว้' }
+        ]
+      });
+    }
+
+    cancelEdit(true);
+    _repeatDraftTripId = expectedTripId;
+    setExpenseType('Expense');
+    field('payer').value = rec.payer;
+    field('item').value = rec.item || '';
+    field('amount').value = formatThousands(String(amount));
+    field('noteInput').value = '';
+    field('prepaidInput').checked = false;
+    field('topupPerPerson').value = '';
+    const now = new Date();
+    field('expenseDate').value = [
+      now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')
+    ].join('-');
+    field('category').value = rec.category;
+    syncCategoryEmojiDisplay();
+    field('currency').value = cur;
+    handleCurrencyChange();
+    if (cur !== 'THB') field('exchangeRate').value = String(previousRate);
+
+    const mode = isPool ? 'equal' : split.mode;
+    _shareMultipliers = mode === 'share'
+      ? Object.fromEntries(people.map(name => [name, split.multipliers.get(name) || 0]))
+      : {};
+    setSplitMode(mode);
+    if (mode === 'equal') {
+      field('involvedList').querySelectorAll('.involved-chk').forEach(box => box.checked = split.amounts.has(box.value));
+    } else if (mode === 'custom') {
+      field('involvedList').querySelectorAll('.custom-amount-input').forEach(input => {
+        const value = split.amounts.get(input.dataset.name);
+        input.value = value === undefined ? '' : formatThousands(String(value));
+      });
+    }
+    handlePayerChange();
+    calculateSplit();
+    switchTab('view-add');
+    field('typeBtnExpense').focus({ preventScroll: true });
+    showToast(cur === 'THB'
+      ? (en ? 'New draft ready. Check the amount before saving.' : 'เปิดรายการใหม่แล้ว ตรวจยอดก่อนบันทึก')
+      : (en ? 'New draft ready. Check the amount and previous exchange rate.' : 'เปิดรายการใหม่แล้ว ตรวจยอดและอัตราแลกเปลี่ยนเดิมก่อนบันทึก'), 'info');
+  }
 
   function editRecord(id) {
     const rec = appState.history.find(h => String(h.id) === String(id));
     if (!rec) return;
+    _repeatDraftTripId = null;
 
     // จำหน้าปัจจุบันไว้
     const currentActive = document.querySelector('.page-view.active');
@@ -9240,9 +9360,12 @@
             <span>${escapeHtml(involvedText)}</span>
           </div>
           ${noteHtml}
-          <div class="flex justify-between items-center pt-2 mt-2 border-t border-themed">
-            <span class="text-[10px] text-muted">${time}</span>
-            <div class="flex gap-1">
+          <div class="flex flex-wrap justify-between items-center gap-y-1 pt-2 mt-2 border-t border-themed">
+            <span class="text-[10px] text-muted mr-2">${time}</span>
+            <div class="flex flex-wrap justify-end items-center gap-1 ml-auto">
+              ${h.type === 'Expense' ? `<button type="button" onclick="repeatExpense(this.closest('[data-hid]').dataset.hid)" class="surface-2 text-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium whitespace-nowrap">
+                <i data-lucide="copy" class="h-3 w-3" aria-hidden="true"></i> ${getLang() === 'en' ? 'Use again' : 'ใช้รายการนี้อีกครั้ง'}
+              </button>` : ''}
               ${canEdit ? `<button onclick="editRecord('${String(h.id).replace(/'/g, "\\'")}')" class="accent-bg-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium">
                 <i data-lucide="edit-2" class="h-3 w-3"></i> ${t('edit')}
               </button>` : ''}
