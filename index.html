@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.58">
+  <meta name="zplitz-build" content="v3.59">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -7369,7 +7369,7 @@
     const visits = arrange(checkedIn), plans = arrange(planned);
     const sectionHeight = x => 40 + (x.lines.length ? x.lines.reduce((y, lines) => y + 13 + lines.length * 25, 0) : 32) + (x.hidden ? 32 : 0);
     const sectionStart = 185 + (titleRows - 1) * 43;
-    const receiptTop = sectionStart + sectionHeight(visits) + sectionHeight(plans) + 6;
+    const receiptTop = sectionStart + (checkedIn.length ? sectionHeight(visits) : 0) + (planned.length ? sectionHeight(plans) : 0) + 6;
     const receiptHeight = data.pendingSpend ? 107 : 80;
     const H = receiptTop + receiptHeight + 66;
     canvas.height = H * scale;
@@ -7439,10 +7439,8 @@
       if (x.hidden) write(en ? `+ ${x.hidden} more stops` : `+ อีก ${x.hidden} จุด`, pad + 3, y + 2, 700, 16, muted);
       return top + sectionHeight(x);
     }
-    const next = section(visits, sectionStart, en ? 'Checked in' : 'เช็กอินแล้ว',
-      en ? 'No stops checked in yet' : 'ยังไม่มีจุดที่เช็กอิน', true);
-    section(plans, next, en ? 'Planned' : 'ตามแผน',
-      en ? 'No other planned stops' : 'ไม่มีจุดอื่นในแผน', false);
+    const next = checkedIn.length ? section(visits, sectionStart, en ? 'Checked in' : 'เช็กอินแล้ว', '', true) : sectionStart;
+    if (planned.length) section(plans, next, en ? 'Planned' : 'ตามแผน', '', false);
 
     // A small receipt summary sits below the itinerary, not above the trip.
     block('#f2e7d3', pad, receiptTop, content, receiptHeight, 13);
@@ -7510,9 +7508,11 @@
         const filename = 'Zplitz-postcard-' + date + '.jpg';
         _postcardUrl = URL.createObjectURL(blob);
         image.src = _postcardUrl;
-        image.alt = data.label + ' · ' + baht(data.total) + ' · ' +
-          (en ? `${data.checkedIn.length} checked in, ${data.planned.length} planned only` :
-            `เช็กอินแล้ว ${data.checkedIn.length} จุด ตามแผน ${data.planned.length} จุด`);
+        const visitCounts = [
+          data.checkedIn.length ? (en ? `${data.checkedIn.length} checked in` : `เช็กอินแล้ว ${data.checkedIn.length} จุด`) : '',
+          data.planned.length ? (en ? `${data.planned.length} planned only` : `ตามแผน ${data.planned.length} จุด`) : ''
+        ].filter(Boolean);
+        image.alt = [data.label, baht(data.total), ...visitCounts].join(' · ');
         image.classList.remove('hidden');
         status.textContent = '';
         const notSupported = en ? 'This browser cannot share image files.' : 'เบราว์เซอร์นี้ยังแชร์ไฟล์รูปไม่ได้';
