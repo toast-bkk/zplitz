@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.55">
+  <meta name="zplitz-build" content="v3.56">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2269,6 +2269,17 @@
     }
 
     /* Detail row: inline pills ดูเรียงเป็นแถวเดียวเรียบเนียน */
+    .balance-card-header { flex-wrap: wrap; }
+    .balance-card-header .balance-name-wrap { min-inline-size: min(84px, 100%); }
+    .balance-actionable {
+      flex: none; display: grid; justify-items: end; gap: 4px;
+      max-inline-size: 100%; margin-inline-start: auto;
+    }
+    .balance-actionable .balance-status { align-items: center; flex-wrap: wrap; max-inline-size: 100%; }
+    .balance-actionable .balance-status-amount { white-space: normal; overflow-wrap: anywhere; }
+    .balance-breakdown { margin-top: 5px; }
+    .balance-breakdown summary { cursor: pointer; color: var(--text-2); font-size: 12px; padding: 4px 0; }
+    .balance-breakdown summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     .balance-details {
       display: flex;
       flex-wrap: wrap;
@@ -2879,7 +2890,7 @@
   <!-- Per-person balance -->
   <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
     <h3 class="font-bold text-main mb-3 flex items-center gap-2">
-      <i data-lucide="users" class="h-4 w-4 accent-text"></i> <span data-i18n="per_person_balance">ยอดของแต่ละคน</span>
+      <i data-lucide="users" class="h-4 w-4 accent-text"></i> <span data-i18n="per_person_balance">ยอดที่เหลือรายคน</span>
     </h3>
     <div id="balanceList" class="space-y-3"></div>
   </div>
@@ -3262,7 +3273,7 @@
       by_category: 'สรุปตามหมวด',
       insights_title: 'ข้อมูลน่าสนใจ',
       daily_spending: 'รายจ่ายต่อวัน',
-      per_person_balance: 'ยอดของแต่ละคน',
+      per_person_balance: 'ยอดที่เหลือรายคน',
       expense_matrix: 'ตารางค่าใช้จ่าย',
       mode_items: 'รายการ',
       mode_people: 'รายคน',
@@ -3449,7 +3460,7 @@
       by_category: 'By category',
       insights_title: 'Insights',
       daily_spending: 'Daily spending',
-      per_person_balance: 'Each person',
+      per_person_balance: 'Remaining by person',
       expense_matrix: 'Expense table',
       mode_items: 'By item',
       mode_people: 'By person',
@@ -8551,6 +8562,76 @@
   }
 
   // ============ RENDER: Summary + Dashboard ============
+  // This is a display projection of the already-suggested transfers, not a new
+  // settlement calculation. Add displayed satang so the same rows always tie out.
+  function actionableTransfersByMember(rows) {
+    const map = new Map();
+    for (const row of rows || []) {
+      const satang = Math.round(Number(row.amount) * 100);
+      if (satang <= 0 || !Number.isSafeInteger(satang)) continue;
+      for (const [name, key] of [[row.from, 'out'], [row.to, 'in']]) {
+        const totals = map.get(name) || { out: 0, in: 0 };
+        totals[key] += satang;
+        map.set(name, totals);
+      }
+    }
+    return map;
+  }
+
+  function renderActionableMemberBalances() {
+    const list = document.getElementById('balanceList');
+    const en = getLang() === 'en';
+    const trip = String(appState.activeTripId || '');
+    const open = list.dataset.trip === trip
+      ? new Set(Array.from(list.querySelectorAll('details[open]'), node => node.dataset.member))
+      : new Set();
+    list.dataset.trip = trip;
+    if (!appState.participants.length) {
+      list.innerHTML = `<div class="text-center text-sm text-muted py-2">${en ? 'No members yet' : 'ยังไม่มีข้อมูล'}</div>`;
+      return;
+    }
+    const actionable = actionableTransfersByMember(appState.settlements);
+    const status = (tone, icon, label, satang) => `<div class="balance-status balance-status-${tone}">
+      <i data-lucide="${icon}" class="h-3 w-3" aria-hidden="true"></i>
+      <span class="balance-status-label">${label}</span>
+      ${satang ? `<span class="balance-status-amount">${baht(satang / 100)}</span>` : ''}
+    </div>`;
+    const pill = (icon, label, value) => `<span class="balance-pill">
+      <i data-lucide="${icon}" aria-hidden="true"></i>${label}
+      <span class="balance-pill-value">${baht(value)}</span>
+    </span>`;
+    list.innerHTML = appState.participants.map(name => {
+      const totals = actionable.get(name) || { out: 0, in: 0 };
+      const b = appState.balances?.[name] || {};
+      const diffs = Number.isFinite(b.net) && Math.round(b.net * 100) !== totals.in - totals.out;
+      let badges = '';
+      if (totals.out) badges += status('debt', 'arrow-up-right', en ? 'To send' : 'ต้องโอน', totals.out);
+      if (totals.in) badges += status('credit', 'arrow-down-left', en ? 'To receive' : 'รอรับ', totals.in);
+      if (!badges) badges = status('zero', 'check-circle-2', en ? 'No transfers' : 'ไม่มียอดต้องโอน');
+      const tone = totals.out ? 'debt' : totals.in ? 'credit' : 'zero';
+      const fields = [
+        ['wallet', en ? 'Paid up front' : 'สำรองจ่าย', b.paid],
+        ['users', en ? 'Share of expenses' : 'ส่วนที่หาร', b.share],
+        ['arrow-down-left', en ? 'Already received' : 'ได้รับคืนแล้ว', b.repayReceived],
+        ['arrow-up-right', en ? 'Already paid back' : 'โอนคืนแล้ว', b.repayPaid]
+      ];
+      const pills = fields.filter(([, , value]) => value > 0).map(([icon, label, value]) => pill(icon, label, value));
+      return `<div class="balance-card balance-bar-${tone}">
+        <div class="balance-card-header">
+          <div class="balance-name-wrap">${avatarHTML(name, 26)}<span class="balance-name">${escapeHtml(displayName(name))}</span></div>
+          <div class="balance-actionable">${badges}</div>
+        </div>
+        ${pills.length || diffs ? `<details class="balance-breakdown" data-member="${escapeHtml(name)}" ${open.has(name) ? 'open' : ''}>
+          <summary>${en ? 'See how this adds up' : 'ดูที่มาของยอด'}</summary>
+          ${pills.length ? `<div class="balance-details">${pills.join('')}</div>` : ''}
+          ${diffs ? `<p class="text-xs text-soft mt-1">${en
+            ? 'The amount above matches the transfer list. Rounding or very small balances can make it differ from the bookkeeping total.'
+            : 'ยอดด้านบนอ้างอิงรายการโอนด้านล่าง การปัดเศษหรือข้ามยอดเล็กน้อยอาจทำให้ต่างจากยอดสุทธิในบัญชี'}</p>` : ''}
+        </details>` : ''}
+      </div>`;
+    }).join('');
+  }
+
   function updateSummaryUI() {
     const el = document.getElementById('totalSpent');
     el.innerText = baht(appState.totalSpent, 2);
@@ -8586,83 +8667,7 @@
     renderBudgetCard();
     renderMyBalance();
 
-    // Balance list — compact & clean
-    const bDiv = document.getElementById('balanceList');
-    if (!appState.balances || appState.participants.length === 0) {
-      bDiv.innerHTML = `<div class="text-center text-sm text-muted py-2">ยังไม่มีข้อมูล</div>`;
-    } else {
-      const isEn = getLang() === 'en';
-      bDiv.innerHTML = appState.participants.map(name => {
-        const b = appState.balances[name] || { paid: 0, share: 0, net: 0, repayPaid: 0, repayReceived: 0 };
-        const isCredit = b.net > 0.5;
-        const isDebt = b.net < -0.5;
-
-        // Status pill
-        let statusPill, statusBar;
-        if (isCredit) {
-          statusPill = `<div class="balance-status balance-status-credit">
-            <i data-lucide="trending-up" class="h-3 w-3"></i>
-            <span class="balance-status-label">${isEn ? 'Receive' : 'รอรับ'}</span>
-            <span class="balance-status-amount">+${baht(b.net)}</span>
-          </div>`;
-          statusBar = 'balance-bar-credit';
-        } else if (isDebt) {
-          statusPill = `<div class="balance-status balance-status-debt">
-            <i data-lucide="trending-down" class="h-3 w-3"></i>
-            <span class="balance-status-label">${isEn ? 'Pay' : 'ต้องจ่าย'}</span>
-            <span class="balance-status-amount">${baht(Math.abs(b.net))}</span>
-          </div>`;
-          statusBar = 'balance-bar-debt';
-        } else {
-          statusPill = `<div class="balance-status balance-status-zero">
-            <i data-lucide="check-circle-2" class="h-3 w-3"></i>
-            <span class="balance-status-label">${isEn ? 'Settled' : 'หมดเกลี้ยง'}</span>
-          </div>`;
-          statusBar = 'balance-bar-zero';
-        }
-
-        // Detail pills — เฉพาะที่มีค่า (เฉพาะ expense ปกติ + repayment)
-        // หมายเหตุ: pool info แสดงในกอง summary แยก ไม่ใช่ในนี้
-        const pills = [];
-        if (b.paid > 0) {
-          pills.push(`<span class="balance-pill">
-            <i data-lucide="wallet"></i>${isEn ? 'Paid' : 'จ่ายไป'}
-            <span class="balance-pill-value">${baht(b.paid)}</span>
-          </span>`);
-        }
-        if (b.share > 0) {
-          pills.push(`<span class="balance-pill">
-            <i data-lucide="users"></i>${isEn ? 'Share' : 'ส่วนตัว'}
-            <span class="balance-pill-value">${baht(b.share)}</span>
-          </span>`);
-        }
-        if (b.repayReceived > 0) {
-          pills.push(`<span class="balance-pill balance-pill-success">
-            <i data-lucide="arrow-down-left"></i>${isEn ? 'Got back' : 'ได้คืน'}
-            <span class="balance-pill-value">+${baht(b.repayReceived)}</span>
-          </span>`);
-        }
-        if (b.repayPaid > 0) {
-          pills.push(`<span class="balance-pill">
-            <i data-lucide="arrow-up-right"></i>${isEn ? 'Paid back' : 'จ่ายคืน'}
-            <span class="balance-pill-value">${baht(b.repayPaid)}</span>
-          </span>`);
-        }
-
-        return `
-          <div class="balance-card ${statusBar}">
-            <div class="balance-card-header">
-              <div class="balance-name-wrap">
-                ${avatarHTML(name, 26)}
-                <span class="balance-name">${escapeHtml(displayName(name))}</span>
-              </div>
-              ${statusPill}
-            </div>
-            ${pills.length > 0 ? `<div class="balance-details">${pills.join('')}</div>` : ''}
-          </div>
-        `;
-      }).join('');
-    }
+    renderActionableMemberBalances();
 
     // Settlements
     const div = document.getElementById('resultsList');
