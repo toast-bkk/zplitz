@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.48">
+  <meta name="zplitz-build" content="v3.49">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1159,6 +1159,26 @@
     .plan-place { display: flex; align-items: flex-start; gap: 6px; font-weight: 700; color: var(--text); text-decoration: none; word-break: break-word; line-height: 1.35; }
     .plan-place .pin { flex: none; }
     .plan-place .go { flex: none; color: var(--primary); margin-top: 2px; }
+    .plan-item.checked-in .plan-card { opacity: 1; }
+    .plan-item.checked-in .plan-dot { border-color: var(--success); background: var(--success); }
+    .plan-stop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+    .plan-stop-action {
+      display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 4px 8px;
+      border: 1px solid transparent; border-radius: 9px; font-size: 11px; font-weight: 700;
+    }
+    .plan-stop-action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    .plan-stamp { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .plan-stamp[aria-pressed="true"] {
+      color: var(--text); background: var(--success-soft); border-color: var(--success); border-style: dashed;
+    }
+    .plan-stamp[aria-pressed="true"] svg { color: var(--success); }
+    .plan-stamp-new { animation: planStampIn .31s cubic-bezier(.2,.8,.23,1) both; }
+    @keyframes planStampIn {
+      0% { transform: scale(1.22) rotate(-8deg); opacity: .5; }
+      64% { transform: scale(.97) rotate(1deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0); }
+    }
+    @media (prefers-reduced-motion: reduce) { .plan-stamp-new { animation: none; } }
 
     .header-icon-btn.active { background: var(--primary-soft); color: var(--primary); }
 
@@ -5667,8 +5687,8 @@
   function switchTrip() {
     const newTripId = document.getElementById('tripSelector').value;
     if (newTripId && newTripId !== appState.activeTripId) {
-      if (_repeatDraftTripId) {
-        _repeatDraftTripId = null;
+      if (_prefilledDraftTripId) {
+        _prefilledDraftTripId = null;
         for (const id of ['amount', 'item', 'noteInput', 'exchangeRate', 'expenseDate']) document.getElementById(id).value = '';
         setSplitMode('equal');
       }
@@ -6329,7 +6349,7 @@
 
   function submitData() {
     if (_saveFormAnimating) return;
-    if (_repeatDraftTripId && _repeatDraftTripId !== appState.activeTripId) {
+    if (_prefilledDraftTripId && _prefilledDraftTripId !== appState.activeTripId) {
       return showToast(getLang() === 'en' ? 'This draft belongs to another trip.' : 'ฉบับร่างนี้เป็นของอีกทริป');
     }
     const type = document.getElementById('expenseType').value;
@@ -6456,7 +6476,7 @@
         try { hideCalcStrip(); } catch (e) {}
         const resetSavedForm = () => {
           cancelEdit(true);
-          _repeatDraftTripId = null;
+          _prefilledDraftTripId = null;
           document.getElementById('amount').value = '';
           document.getElementById('item').value = '';
           const ni = document.getElementById('noteInput'); if (ni) ni.value = '';
@@ -6521,7 +6541,7 @@
 
   // เก็บหน้าเดิมก่อนเข้าโหมด edit เพื่อให้กลับไปได้
   let _editReturnTab = 'view-history';
-  let _repeatDraftTripId = null;
+  let _prefilledDraftTripId = null;
 
   // Old records store the resulting shares, not how the form arrived at them.
   // Keep those shares: recover equal / integer ratios, otherwise retain exact amounts.
@@ -6539,6 +6559,24 @@
       amounts: new Map(shares),
       multipliers: new Map(ratios.map(([name, r]) => [name, Math.round(r)]))
     };
+  }
+
+  function hasRecordDraft() {
+    return ['amount', 'item', 'noteInput', 'topupPerPerson'].some(id => document.getElementById(id)?.value.trim());
+  }
+
+  function confirmReplaceRecordDraft(label, onClick) {
+    const en = getLang() === 'en';
+    askChoice({
+      icon: '📋',
+      title: en ? 'Replace your draft?' : 'แทนที่รายการที่กรอกค้างไว้ไหม?',
+      msg: en ? 'Only the unfinished form will be replaced. Saved expenses will not change.' :
+        'จะแทนเฉพาะข้อมูลที่ยังไม่ได้บันทึก รายการในประวัติจะไม่เปลี่ยน',
+      buttons: [
+        { label, kind: 'primary', onClick },
+        { label: en ? 'Keep my draft' : 'เก็บรายการที่กรอกไว้' }
+      ]
+    });
   }
 
   function repeatExpense(id, expectedTripId = appState.activeTripId, replaceDraft = false) {
@@ -6578,21 +6616,12 @@
         (cur !== 'THB' && (!Number.isFinite(previousRate) || previousRate <= 0))) {
       return showToast(en ? 'The original amount or rate is missing.' : 'ไม่พบยอดหรืออัตราแลกเปลี่ยนเดิม');
     }
-    if (!replaceDraft && ['amount', 'item', 'noteInput', 'topupPerPerson'].some(key => field(key)?.value.trim())) {
-      return askChoice({
-        icon: '📋',
-        title: en ? 'Replace your draft?' : 'แทนที่รายการที่กรอกค้างไว้ไหม?',
-        msg: en ? 'Only the unfinished form will be replaced. Saved expenses will not change.' :
-          'จะแทนเฉพาะข้อมูลที่ยังไม่ได้บันทึก รายการในประวัติจะไม่เปลี่ยน',
-        buttons: [
-          { label: en ? 'Use this expense' : 'ใช้รายการนี้', kind: 'primary', onClick: () => repeatExpense(id, expectedTripId, true) },
-          { label: en ? 'Keep my draft' : 'เก็บรายการที่กรอกไว้' }
-        ]
-      });
+    if (!replaceDraft && hasRecordDraft()) {
+      return confirmReplaceRecordDraft(en ? 'Use this expense' : 'ใช้รายการนี้', () => repeatExpense(id, expectedTripId, true));
     }
 
     cancelEdit(true);
-    _repeatDraftTripId = expectedTripId;
+    _prefilledDraftTripId = expectedTripId;
     setExpenseType('Expense');
     field('payer').value = rec.payer;
     field('item').value = rec.item || '';
@@ -6635,7 +6664,7 @@
   function editRecord(id) {
     const rec = appState.history.find(h => String(h.id) === String(id));
     if (!rec) return;
-    _repeatDraftTripId = null;
+    _prefilledDraftTripId = null;
 
     // จำหน้าปัจจุบันไว้
     const currentActive = document.querySelector('.page-view.active');
@@ -6988,6 +7017,74 @@
     });
   }
 
+  // Personal check-ins stay in this browser. They are not shared plan edits or GPS readings.
+  const planCheckInKey = tripId => 'zplitz_plan_checkins:' + tripId;
+  const planCheckInId = id => /^[A-Za-z0-9_-]{1,40}$/.test(String(id || ''));
+  function readPlanCheckIns(tripId) {
+    if (!tripId) return new Set();
+    try {
+      const stored = JSON.parse(localStorage.getItem(planCheckInKey(tripId)) || '[]');
+      return new Set(Array.isArray(stored) ? stored.filter(id => typeof id === 'string' && planCheckInId(id)) : []);
+    } catch { return new Set(); }
+  }
+
+  function currentPlanStop(tripId, id) {
+    if (!tripId || appState.activeTripId !== tripId || !appState.hasPlan ||
+        !document.getElementById('view-plan').classList.contains('active') || !planCheckInId(id)) return null;
+    return (appState.plan || []).find(stop => String(stop.id) === id) || null;
+  }
+
+  function togglePlanCheckIn(button) {
+    const tripId = appState.activeTripId;
+    const id = button.closest('[data-plan-stop]')?.dataset.planStop;
+    if (!currentPlanStop(tripId, id)) return;
+    const en = getLang() === 'en';
+    const checked = readPlanCheckIns(tripId);
+    const entering = !checked.has(id);
+    if (entering) checked.add(id);
+    else checked.delete(id);
+    try { localStorage.setItem(planCheckInKey(tripId), JSON.stringify([...checked])); }
+    catch { return showToast(en ? 'Could not save the check-in on this device.' : 'บันทึกเช็กอินในเครื่องนี้ไม่สำเร็จ'); }
+    renderPlan();
+    const next = document.querySelector(`#planTimeline [data-plan-stop="${id}"] .plan-stamp`);
+    if (entering) next?.classList.add('plan-stamp-new');
+    next?.focus({ preventScroll: true });
+    showToast(entering
+      ? (en ? 'Checked in on this device' : 'เช็กอินแล้ว (เฉพาะเครื่องนี้)')
+      : (en ? 'Check-in undone' : 'ยกเลิกเช็กอินแล้ว'), entering ? 'success' : 'info');
+  }
+
+  function recordExpenseFromPlan(id, tripId = appState.activeTripId, replaceDraft = false) {
+    const stop = currentPlanStop(tripId, id);
+    if (!stop || !readPlanCheckIns(tripId).has(id) || _saveFormAnimating || document.getElementById('btnSubmit').disabled) return;
+    const en = getLang() === 'en';
+    if (!replaceDraft && hasRecordDraft()) {
+      return confirmReplaceRecordDraft(en ? 'Use this stop' : 'ใช้ชื่อจุดนี้', () => recordExpenseFromPlan(id, tripId, true));
+    }
+
+    cancelEdit(true);
+    _prefilledDraftTripId = tripId;
+    setExpenseType('Expense');
+    for (const key of ['amount', 'noteInput', 'topupPerPerson', 'payer', 'repaymentTarget']) document.getElementById(key).value = '';
+    document.getElementById('prepaidInput').checked = false;
+    document.getElementById('item').value = stop.place || planNameFromUrl(stop.mapUrl) || '';
+    document.getElementById('expenseDate').value = planYMD(new Date());
+    const category = document.getElementById('category');
+    category.selectedIndex = 0;
+    syncCategoryEmojiDisplay();
+    const currency = document.getElementById('currency');
+    const preferredCurrency = localStorage.getItem('trip_currency');
+    currency.value = Array.from(currency.options).some(o => o.value === preferredCurrency && o.value !== '__ADD_CURRENCY__') &&
+      Object.hasOwn(currencySettings, preferredCurrency) ? preferredCurrency : 'THB';
+    handleCurrencyChange();
+    _shareMultipliers = {};
+    setSplitMode('equal');
+    handlePayerChange();
+    switchTab('view-add');
+    document.getElementById('typeBtnExpense').focus({ preventScroll: true });
+    showToast(en ? 'New expense ready. Enter an amount and choose who paid.' : 'เปิดรายจ่ายใหม่แล้ว กรอกยอดและเลือกผู้จ่ายก่อนบันทึก', 'info');
+  }
+
   function renderPlan() {
     const box = document.getElementById('planTimeline');
     if (!box) return;
@@ -7002,7 +7099,9 @@
       return;
     }
     const now = new Date(), today = planYMD(now), nowHM = planPad(now.getHours()) + ':' + planPad(now.getMinutes());
-    const nextItem = items.find(it => it.date > today || (it.date === today && (!it.time || it.time >= nowHM)));
+    const checked = readPlanCheckIns(appState.activeTripId);
+    const nextItem = items.find(it => !checked.has(String(it.id)) &&
+      (it.date > today || (it.date === today && (!it.time || it.time >= nowHM))));
     const nextId = nextItem && nextItem.date === today ? nextItem.id : null;     // ไฮไลต์ "ถัดไป" เฉพาะเมื่ออยู่ในวันของแผน
     const first = planDate(items[0].date);
     const days = []; const byDate = {};
@@ -7015,7 +7114,8 @@
         const past = it.date < today || (it.date === today && it.time && it.time < nowHM);
         const isNext = it.id === nextId;
         const sid = planIdSafe(it.id), href = planMapsLink(it);
-        return `<div class="plan-item${past ? ' past' : ''}${isNext ? ' next' : ''}${ri === 0 ? ' plan-first' : ''}${ri === arr.length - 1 ? ' plan-last' : ''}" ${isNext ? 'id="plan-next"' : ''}>
+        const arrived = checked.has(String(it.id)), checkable = !!appState.activeTripId && planCheckInId(it.id);
+        return `<div class="plan-item${past ? ' past' : ''}${arrived ? ' checked-in' : ''}${isNext ? ' next' : ''}${ri === 0 ? ' plan-first' : ''}${ri === arr.length - 1 ? ' plan-last' : ''}" ${isNext ? 'id="plan-next"' : ''} ${checkable ? `data-plan-stop="${sid}"` : ''}>
           <div class="plan-time">${it.time ? escapeHtml(it.time) : '<span style="font-weight:500;opacity:.7">' + (en ? 'All day' : 'ทั้งวัน') + '</span>'}</div>
           <div class="plan-rail"><span class="plan-dot"></span></div>
           <div class="plan-card">
@@ -7024,9 +7124,18 @@
             </a>
             ${it.note ? `<div class="text-xs text-soft mt-1" style="white-space:pre-line;word-break:break-word">${escapeHtml(it.note)}</div>` : ''}
             ${isNext ? `<div class="text-[10px] font-bold mt-1.5" style="color:var(--primary)">${en ? 'NEXT UP' : 'ถัดไป'}</div>` : ''}
-            ${sid ? `<div class="flex justify-end gap-1 mt-1">
-              <button onclick="openPlanModal('${sid}')" aria-label="${en ? 'Edit' : 'แก้ไข'}" class="p-1.5 rounded-lg text-muted"><i data-lucide="pencil" class="h-3.5 w-3.5"></i></button>
-              <button onclick="deletePlanItemPrompt('${sid}')" aria-label="${en ? 'Delete' : 'ลบ'}" class="p-1.5 rounded-lg text-muted"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button></div>` : ''}
+            ${sid ? `<div class="plan-stop-actions">
+              ${checkable ? `<button type="button" class="plan-stop-action plan-stamp" onclick="togglePlanCheckIn(this)" aria-pressed="${arrived}" title="${arrived ? (en ? 'Undo check-in' : 'ยกเลิกเช็กอิน') : (en ? 'Check in on this device' : 'เช็กอินเฉพาะเครื่องนี้')}">
+                <i data-lucide="${arrived ? 'badge-check' : 'map-pin-check'}" class="h-3.5 w-3.5" aria-hidden="true"></i> ${en ? 'Arrived' : 'ถึงแล้ว'}
+              </button>
+              ${arrived ? `<button type="button" class="plan-stop-action accent-bg-soft" onclick="recordExpenseFromPlan(this.closest('[data-plan-stop]').dataset.planStop)">
+                <i data-lucide="receipt-text" class="h-3.5 w-3.5" aria-hidden="true"></i> ${en ? 'Add expense' : 'บันทึกรายจ่าย'}
+              </button>` : ''}` : ''}
+              <div class="flex gap-1 ml-auto">
+                <button onclick="openPlanModal('${sid}')" aria-label="${en ? 'Edit' : 'แก้ไข'}" class="p-1.5 rounded-lg text-muted"><i data-lucide="pencil" class="h-3.5 w-3.5"></i></button>
+                <button onclick="deletePlanItemPrompt('${sid}')" aria-label="${en ? 'Delete' : 'ลบ'}" class="p-1.5 rounded-lg text-muted"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button>
+              </div>
+            </div>` : ''}
           </div></div>`;
       }).join('');
       return `<div class="plan-day${isToday ? ' today' : ''}" data-date="${date}">
