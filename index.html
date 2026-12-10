@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.61">
+  <meta name="zplitz-build" content="v3.62">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2199,6 +2199,21 @@
     }
     @media (prefers-reduced-motion: reduce) { .trip-end-stamp-new { animation: none; } }
 
+    .settlement-lock-toggle {
+      display: inline-flex; align-items: center; gap: 7px; color: var(--text); font-size: 12px;
+      font-weight: 700; border-radius: 8px; min-height: 40px;
+    }
+    .settlement-lock-toggle::before {
+      content: ''; width: 32px; height: 19px; flex: none; border-radius: 100px;
+      border: 1px solid var(--border); background: radial-gradient(circle 6px at 9px center,var(--surface) 97%,transparent),var(--text-3);
+    }
+    .settlement-lock-toggle[aria-checked="true"]::before {
+      background: radial-gradient(circle 6px at 22px center,var(--primary-text) 97%,transparent),var(--primary);
+    }
+    .settlement-lock-toggle:disabled { opacity: .55; }
+    .settlement-lock-toggle:focus-visible { outline: 2px solid var(--primary); }
+    .settlement-bucket { font-size: 12px; font-weight: 800; color: var(--text-2); padding-top: 4px; }
+
     /* ===== Balance Card (settle page) — redesigned ===== */
     .balance-card {
       background: var(--surface);
@@ -2921,6 +2936,11 @@
       <button onclick="copySettlements()" class="accent-bg-soft px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1">
         <i data-lucide="copy" class="h-3 w-3"></i> <span data-i18n="copy">คัดลอก</span>
       </button>
+    </div>
+    <div class="settlement-lock-row mb-2">
+      <button type="button" id="settlementLockToggle" class="settlement-lock-toggle" role="switch"
+        aria-checked="false" aria-describedby="settlementLockHint" onclick="flipSettlementLock()" disabled>ล็อกยอด</button>
+      <p id="settlementLockHint" class="text-xs text-soft mt-1" hidden></p>
     </div>
     <div id="resultsList" class="space-y-3"></div>
   </div>
@@ -4529,11 +4549,85 @@
     appId: '1:45861855841:web:1cf8b5ee8fdb1cccd30020'
   };
 
+/*!
+ * Zplitz lock proposal: projection only. A locked snapshot freezes the
+ * already-visible transfers. The ledger remains the source of truth.
+ */
+function settlementLockCents(amount) {
+  const n = Math.round(Number(amount) * 100);
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+function buildSettlementLock(snapshot, id, activatedAt) {
+  const rows = (snapshot.settlements || []).flatMap((r, i) => {
+    const cents = settlementLockCents(r.amount);
+    return cents && typeof r.from === 'string' && typeof r.to === 'string' && r.from !== r.to
+      ? [{ key: String(i), from: r.from, to: r.to, cents }] : [];
+  });
+  const baseline = Object.entries(snapshot.balances || {}).flatMap(([name, b]) => Number.isFinite(b?.net) ? [{ name, net: b.net }] : []);
+  const existingRepayments = (snapshot.history || []).filter(h => h.type === 'Repayment').map(h => String(h.id));
+  return { version: 1, id, activatedAt, rows, baseline, existingRepayments };
+}
+function projectSettlementLock({ lock, balances, history, computeSettlements }) {
+  const valid = lock?.version === 1 && typeof lock.id === 'string';
+  if (!valid) return null;
+  const arr = value => Array.isArray(value) ? value.filter(Boolean) : [];
+  const locked = arr(lock.rows).filter(r => Number.isSafeInteger(r.cents) && r.cents > 0 &&
+    typeof r.key === 'string' && typeof r.from === 'string' && typeof r.to === 'string');
+  const remaining = new Map(locked.map(r => [r.key, r.cents]));
+  const baseline = new Map(arr(lock.baseline).map(b => [b.name, b.net]));
+  const held = new Set(arr(lock.existingRepayments).map(String));
+  const names = new Set([...Object.keys(balances || {}), ...baseline.keys(), ...locked.flatMap(r => [r.from, r.to])]);
+  const delta = Object.create(null);
+  for (const name of names) delta[name] = { net: Number(balances?.[name]?.net || 0) - Number(baseline.get(name) || 0) };
+  // Explicit repayment buttons keep their group. Manual repayments to the
+  // same person clear the locked amount first; any excess stays in the new group.
+  const credited = new Set();
+  for (const h of arr(history).slice().sort((a,b)=>(a.ts || 0)-(b.ts || 0) || String(a.id).localeCompare(String(b.id)))) {
+    if (h.type !== 'Repayment' || held.has(String(h.id)) || credited.has(String(h.id))) continue;
+    if (h.settlementLockId && h.settlementLockId !== lock.id) continue;
+    if (h.settlementLockId === lock.id && h.settlementLockBucket === 'current') continue;
+    const recipients = Object.keys(h.details || {});
+    if (recipients.length !== 1) continue;
+    const explicit = h.settlementLockId === lock.id;
+    const matches = locked.filter(r => h.payer === r.from && recipients[0] === r.to &&
+      (!explicit || String(h.settlementLockRow) === r.key));
+    let left = settlementLockCents(h.baseAmount);
+    for (const r of matches) {
+      const used = Math.min(left, remaining.get(r.key));
+      if (used <= 0) continue;
+      credited.add(String(h.id));
+      remaining.set(r.key, remaining.get(r.key) - used);
+      delta[r.from].net -= used / 100;
+      delta[r.to].net += used / 100;
+      left -= used;
+    }
+  }
+  return {
+    locked: locked.filter(r=>remaining.get(r.key)>0).map(r=>({
+      from:r.from, to:r.to, amount:remaining.get(r.key)/100, key:r.key
+    })),
+    current: computeSettlements(delta),
+    adjustments: delta
+  };
+}
+
+function settlementRowsForScreen(state, settle) {
+  const p=projectSettlementLock({...state,lock:state.settlementLock,computeSettlements:settle});
+  if (!p) return state.settlements || [];
+  return [
+    ...p.locked.map(r=>({...r,bucket:'locked'})),
+    ...p.current.map(r=>({...r,bucket:'current'}))
+  ];
+}
+function settlementRowsSignature(rows) {
+  return JSON.stringify((rows || []).map(s=>[s.bucket || '',s.key || '',s.from,s.to,settlementLockCents(s.amount)]));
+}
+
   const FB = (function () {
     const POOL_PAYER = '__POOL__';
     const IO_TIMEOUT = 10000;
     const TRASH_DAYS = 7, DAY_MS = 86400000;   // ทริปที่ลบเก็บไว้กู้คืนได้ 7 วัน
-    let db = null, connected = false, authReady = Promise.resolve();
+    let db = null, connected = false, authReady = Promise.resolve(), lockServerOffset = null;
 
     // ---------- connection ----------
     function init() {
@@ -4546,6 +4640,7 @@
         if (!next && connected) invalidateTripEndState();
         connected = next;
       });
+      db.ref('.info/serverTimeOffset').on('value', s => { lockServerOffset = s.val(); });
       // ล็อกอินแบบ Anonymous เงียบๆ (ไม่ต้องกรอกอะไร) — ใช้คู่กับ rules ที่ต้อง auth != null
       // ถ้ายังไม่ได้เปิด Anonymous ใน Console จะข้ามไป แอปยังทำงานได้ตราบที่ rules ยังเปิดอยู่
       if (typeof firebase.auth === 'function') {
@@ -4662,7 +4757,9 @@
           payer: e.payer == null ? '' : String(e.payer),
           amount: e.amount, currency: e.currency, exchangeRate: e.exchangeRate,
           baseAmount: e.baseAmount, splitDetails: safeParse(e.splitDetails),
-          note: e.note || '', type: e.type || 'Expense', prepaid: e.prepaid === true, tz: e.tz || null
+          note: e.note || '', type: e.type || 'Expense', prepaid: e.prepaid === true, tz: e.tz || null,
+          settlementLockId: e.settlementLockId || null, settlementLockRow: e.settlementLockRow ?? null,
+          settlementLockBucket: e.settlementLockBucket || null
         };
       });
     }
@@ -4838,7 +4935,8 @@
           ts: instantOf(r.date), prepaid: r.prepaid, tz: r.tz,
           item: r.item, category: r.category, payer: r.payer,
           amount: r.amount, currency: r.currency, exchangeRate: r.exchangeRate, baseAmount: r.baseAmount,
-          details: r.splitDetails, note: r.note, type: r.type
+          details: r.splitDetails, note: r.note, type: r.type,
+          settlementLockId: r.settlementLockId, settlementLockRow: r.settlementLockRow, settlementLockBucket: r.settlementLockBucket
         })).sort((a, b) => b.ts - a.ts);
 
         const totalSpent = rows.reduce((sum, r) => {
@@ -4850,7 +4948,10 @@
         const pool = computePoolSummary(rows, participants);
         const settlements = computeSettlements(balances);
         try { watchTrip(activeTripId); } catch (e) { console.warn('watch failed', e); }
-        return { trips, activeTripId, hasPool, budget, hasPlan, plan, participants, participantProfiles, categories, history, totalSpent, settlements, balances, pool, trash };
+        const savedLock = tripsObj[activeTripId]?.settlementLock;
+        const settlementLock = savedLock?.version === 1 && typeof savedLock.id === 'string' &&
+          String(savedLock.tripId) === activeTripId ? savedLock : null;
+        return { trips, activeTripId, hasPool, budget, hasPlan, plan, participants, participantProfiles, categories, history, totalSpent, settlements, balances, pool, trash, settlementLock };
       } catch (err) {
         return { error: 'เกิดข้อผิดพลาด: ' + (err && err.message || err) };
       }
@@ -5186,10 +5287,112 @@
       return getAppData(tripId);
     }
 
+    // Serialize lock operations and scoped "paid" actions across updated clients.
+    // This lease is temporary metadata, not a bill or a money movement.
+    async function withSettlementLockOperation(tripId, run) {
+      await online();
+      tripId = String(tripId);
+      if (!tripId || /[.#$\[\]\/]/.test(tripId)) throw Error('ไม่พบทริป');
+      const ref = db.ref('trips/' + tripId);
+      const token = 'op_' + uniqueTs() + '_' + Math.random().toString(36).slice(2,8);
+      const offset = lockServerOffset;
+      if (!Number.isFinite(offset)) throw Error('กำลังซิงก์เวลา กรุณาลองอีกครั้ง');
+      const now = () => Date.now() + offset;
+      const started = await withTimeout(ref.transaction(t => {
+        if (!t || (t.settlementLockOperation?.expiresAt > now())) return;
+        return { ...t, settlementLockOperation: { token, expiresAt: now() + 55000 } };
+      },undefined,false),IO_TIMEOUT);
+      if (!started.committed) throw Error('มีอีกเครื่องกำลังอัปเดตยอดอยู่ กรุณาลองอีกครั้ง');
+      const checkLease = async () => {
+        const operation = await read('trips/' + tripId + '/settlementLockOperation');
+        if (operation?.token !== token || Number(operation.expiresAt) - now() < IO_TIMEOUT + 2000) {
+          throw Error('หมดเวลายืนยันยอด กรุณาเปิดหน้าเคลียร์ใหม่');
+        }
+      };
+      try { return await run({ tripId, ref, token, now, checkLease }); }
+      finally {
+        try {
+          await withTimeout(ref.transaction(t => {
+            if (t?.settlementLockOperation?.token !== token) return;
+            const next={...t}; delete next.settlementLockOperation; return next;
+          },undefined,false),IO_TIMEOUT);
+        } catch(e) { console.warn('settlement lock lease expires automatically'); }
+      }
+    }
+
+    async function setSettlementLock(tripId, wantLocked, expectedId, shownRows) {
+      return withSettlementLockOperation(tripId, async ({tripId,ref,token,now,checkLease}) => {
+        const state=await getAppData(tripId);
+        const stale=()=>Error('ยอดเปลี่ยนแล้ว เปิดหน้าเคลียร์อีกครั้งก่อนล็อกหรือปลดล็อก');
+        if (state.error || state.activeTripId!==tripId || (state.settlementLock?.id || '')!==expectedId ||
+            !!state.settlementLock === !!wantLocked) throw stale();
+        if (wantLocked && (state.settlements.length===0 || settlementRowsSignature(state.settlements)!==shownRows)) throw stale();
+        const record=wantLocked ? {...buildSettlementLock(state,'batch_'+token,now()),tripId} : null;
+        await checkLease();
+        const saved=await withTimeout(ref.transaction(t=>{
+          if (t?.settlementLockOperation?.token!==token ||
+              (t.settlementLock?.id || '')!==expectedId) return;
+          const next={...t}; if (record) next.settlementLock=record; else delete next.settlementLock;
+          return next;
+        },undefined,false),IO_TIMEOUT);
+        if (!saved.committed) throw stale();
+        return getAppData(tripId);
+      });
+    }
+
+    async function markLockedSettlementPaid(tripId, lockId, selection, shownRows) {
+      return withSettlementLockOperation(tripId, async ({tripId,checkLease}) => {
+        const state=await getAppData(tripId);
+        if (state.error || state.activeTripId!==tripId || state.settlementLock?.id!==lockId) {
+          throw Error('ชุดยอดเปลี่ยนแล้ว กรุณาเปิดหน้าเคลียร์อีกครั้ง');
+        }
+        const rows=settlementRowsForScreen(state,computeSettlements);
+        const row=rows.find(s=>settlementRowsSignature([s])===selection);
+        if (!row || settlementRowsSignature(rows)!==shownRows) throw Error('ยอดโอนเปลี่ยนแล้ว กรุณาตรวจอีกครั้ง');
+        if (!state.participants.includes(row.from) || !state.participants.includes(row.to)) {
+          throw Error('มีคนในชุดยอดนี้ไม่อยู่ในทริปแล้ว กรุณาปิดล็อกและตรวจยอดอีกครั้ง');
+        }
+        const recipients=Object.fromEntries([[row.to,row.amount]]);
+        const record=expenseFields({
+          payer:row.from, item:'จ่ายคืน', amount:row.amount, currency:'THB', exchangeRate:'1',
+          splitDetails:recipients, note:'บันทึกจากยอด'+(row.bucket==='locked'?'ที่ล็อก':'ใหม่'),type:'Repayment'
+        },'Repayment');
+        // This metadata only affects projection while this exact lock is active.
+        record.settlementLockId=lockId; record.settlementLockBucket=row.bucket;
+        if (row.bucket==='locked') record.settlementLockRow=row.key;
+        record.date=nowStamp();record.tz=tzName();
+        await checkLease();
+        const updates={['expenses/'+tripId+'/pay_'+uniqueTs()+'_'+Math.random().toString(36).slice(2,7)]:record};
+        if (row.bucket==='locked' && rows.filter(x=>x.bucket==='locked').length===1) {
+          // The final locked payment and turning the switch off are a single write.
+          updates['trips/'+tripId+'/settlementLock']=null;
+        }
+        await write(updates);
+        return getAppData(tripId);
+      });
+    }
+
+    async function closeCompletedSettlementLock(tripId, lockId) {
+      return withSettlementLockOperation(tripId, async ({tripId,ref,token,checkLease}) => {
+        const state=await getAppData(tripId);
+        if (state.error) return state;
+        if (state.activeTripId!==tripId || state.settlementLock?.id!==lockId ||
+          settlementRowsForScreen(state,computeSettlements).some(row=>row.bucket==='locked')) return state;
+        await checkLease();
+        const done=await withTimeout(ref.transaction(t=>{
+          if (t?.settlementLockOperation?.token!==token || t.settlementLock?.id!==lockId) return;
+          const next={...t};delete next.settlementLock;return next;
+        },undefined,false),IO_TIMEOUT);
+        if (!done.committed) throw Error('ล็อกยอดเปลี่ยนจากอีกเครื่อง กรุณาตรวจยอดล่าสุด');
+        return getAppData(tripId);
+      });
+    }
+
     // ---------- dispatcher (whitelist เหมือน ALLOWED_FUNCTIONS เดิม) ----------
     const API = { getAppData, addExpense, editExpense, deleteExpense, addTopupAll, refundPool,
                   addTrip, renameTrip, deleteTrip, setTripPool, addParticipant, editParticipant, deleteParticipant,
-                  addCategory, editCategory, deleteCategory, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan };
+                  addCategory, editCategory, deleteCategory, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan,
+                  setSettlementLock, markLockedSettlementPaid, closeCompletedSettlementLock };
     // ตำแหน่ง arg ที่ใช้เก็บ idempotency key — stamp ลง array เดิม (ตัวเดียวกับที่แอป queue) เพื่อให้ retry ใช้ id เดิม
     const IDEM_POS = { addTopupAll: 5, refundPool: 1, addTrip: 1 };
     async function call(fn, args) {
@@ -5207,7 +5410,7 @@
         return res;
       } finally { busy--; scheduleCheck(); }
     }
-    return { call, onRemoteChange, isConnected: () => connected };
+    return { call, onRemoteChange, computeSettlements, isConnected: () => connected };
   })();
 
   // เรียก backend — ใช้ชื่อ/รูปแบบเดิม (ส่วนอื่นของแอปไม่ต้องแก้)
@@ -5216,6 +5419,7 @@
   function invalidateTripEndState() {
     if (appState) verifiedTripEnd.delete(appState);
     renderTripEndCard();
+    renderSettlementLockControl();
   }
   async function fetchAPI(fnName, args) {
     const res = await FB.call(fnName, args || []);
@@ -5341,7 +5545,7 @@
       // ทำให้คนที่เพิ่มเพื่อน/บันทึกรายการต่อไปลงผิดทริป
       appState.activeTripId = tempTripId;
       appState.hasPool = false; appState.budget = 0;
-      appState.participants = []; appState.participantProfiles = []; appState.history = []; appState.settlements = []; appState.balances = {};
+      appState.participants = []; appState.participantProfiles = []; appState.history = []; appState.settlements = []; appState.balances = {}; appState.settlementLock = null;
       appState.totalSpent = 0; appState.pool = { contributed: 0, used: 0, refunded: 0, remaining: 0, contributors: {} };
       try { localStorage.setItem('trip_last_id', tempTripId); } catch (e) {}
 
@@ -5910,7 +6114,7 @@
     { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
     if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
-    if (tabId === 'view-settle') renderTripEndCard();
+    if (tabId === 'view-settle') { renderTripEndCard(); renderSettlementLockControl(); }
     if (tabId === 'view-plan') { renderPlan(); setTimeout(scrollPlanToToday, 150); }   // เปิดแผน → เลื่อนไปวันนี้/จุดถัดไป
 
     // เข้าหน้า Add ใหม่ (ไม่ใช่ edit) → set วันที่เป็นวันนี้
@@ -7927,18 +8131,20 @@
 
     const b = (appState.balances || {})[me] || { paid: 0, share: 0, net: 0 };
     // Show the same payable/receivable amount as the transfer rows on this page.
-    const transfers = actionableTransfersByMember(appState.settlements).get(me);
+    const transfers = actionableTransfersByMember(visibleSettlementRows()).get(me);
+    const owe = (transfers?.out || 0) > 0, get = (transfers?.in || 0) > 0;
     const net = ((transfers?.in || 0) - (transfers?.out || 0)) / 100;
-    const owe = net < 0, get = net > 0;
+    const both = owe && get;
     const color = owe ? 'var(--danger)' : get ? 'var(--success)' : 'var(--text-2)';
-    const head = owe ? (en ? 'You owe' : 'คุณต้องจ่าย') : get ? (en ? 'You get back' : 'คุณรอรับ') : (en ? 'You are all settled' : 'คุณไม่มียอดค้าง');
-    const rows = (appState.settlements || []).map((s, idx) => ({ s, idx })).filter(x => x.s.from === me || x.s.to === me).map(({ s, idx }) => {
+    const head = both ? (en ? 'Separated by group' : 'ยอดแยกตามชุด') : owe ? (en ? 'You owe' : 'คุณต้องจ่าย') : get ? (en ? 'You get back' : 'คุณรอรับ') : (en ? 'You are all settled' : 'คุณไม่มียอดค้าง');
+    const rows = visibleSettlementRows().map((s, idx) => ({ s, idx })).filter(x => x.s.from === me || x.s.to === me).map(({ s, idx }) => {
       const pay = s.from === me;
       return `<div class="flex items-center gap-2 py-2 border-t border-themed">
         <span class="text-lg shrink-0">${pay ? '➡️' : '⬅️'}</span>
         <div class="flex-1 min-w-0">
           <div class="text-sm text-main truncate">${pay ? (en ? 'Pay ' : 'โอนให้ ') + escapeHtml(participantText(s.to)) : escapeHtml(participantText(s.from)) + (en ? ' pays you' : ' โอนให้คุณ')}</div>
           <div class="text-sm font-bold" style="color:${pay ? 'var(--danger)' : 'var(--success)'}">${baht(s.amount)}</div>
+          ${s.bucket ? `<div class="text-[10px] text-soft">${settlementBucketName(s.bucket,en)}</div>` : ''}
         </div>
         <button onclick="markAsPaid(${idx})" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${pay ? (en ? 'Paid' : 'จ่ายแล้ว') : (en ? 'Received' : 'ได้รับแล้ว')}</button>
       </div>`;
@@ -7949,7 +8155,8 @@
         <button onclick="openMePicker()" class="text-xs text-muted">${en ? 'Change' : 'เปลี่ยน'}</button>
       </div>
       <div class="text-sm text-soft">${head}</div>
-      <div class="text-3xl font-bold tracking-tight" style="color:${color}">${owe || get ? baht(Math.abs(net)) : '✓'}</div>
+      ${both ? `<p class="text-sm font-bold">${en ? 'To send' : 'ต้องโอน'} ${baht(transfers.out/100)} · ${en ? 'To receive' : 'รอรับ'} ${baht(transfers.in/100)}</p>`
+        : `<div class="text-3xl font-bold tracking-tight" style="color:${color}">${owe || get ? baht(Math.abs(net)) : '✓'}</div>`}
       <div class="text-xs text-muted mt-1">${en ? 'Paid' : 'จ่ายไป'} ${baht(b.paid, 0)} · ${en ? 'My share' : 'ส่วนของฉัน'} ${baht(b.share, 0)}</div>
       ${rows ? `<div class="mt-3">${rows}</div>` : ''}
     </div>`;
@@ -8643,9 +8850,10 @@
     if (!tripId || !appState.participants?.length || !history.some(h => (!h.type || h.type === 'Expense') && Number(h.baseAmount) > 0)) return null;
     const en = getLang() === 'en';
     const total = Number(appState.totalSpent);
-    const transfers = Array.isArray(appState.settlements) ? appState.settlements : null;
+    const transfers = Array.isArray(appState.settlements) ? visibleSettlementRows() : null;
     const pending = !verifiedTripEnd.has(appState) || !isOnline() || !FB.isConnected() || !transfers ||
       !Number.isFinite(total) || history.some(h => h._pending) ||
+      (!!appState.settlementLock && !transfers?.length) ||
       getOfflineQueue().some(entry => tripEndQueueApplies(entry, tripId)) ||
       getDeadLetter().some(entry => tripEndQueueApplies(entry, tripId));
     const remaining = appState.hasPool ? Number(appState.pool?.remaining) : 0;
@@ -8789,6 +8997,80 @@
     })();
   }
 
+  let settlementLockBusy = false;
+  const settlementAutoCloseAttempt = new Set();
+  function settlementLockActionReady() {
+    if (!appState.activeTripId || !isOnline() || !FB.isConnected() || !verifiedTripEnd.has(appState) || _syncing) return false;
+    const tripId=appState.activeTripId;
+    return !(appState.history || []).some(r=>r._pending) &&
+      !getOfflineQueue().some(q=>tripEndQueueApplies(q,tripId)) &&
+      !getDeadLetter().some(q=>tripEndQueueApplies(q,tripId));
+  }
+
+  function settlementLockNotice(text) { showToast(text, 'info'); }
+  async function flipSettlementLock() {
+    const en=getLang()==='en';
+    const current=appState.settlementLock, tripId=appState.activeTripId;
+    if (settlementLockBusy || !settlementLockActionReady()) {
+      return settlementLockNotice(en?'Sync this trip before changing the lock.':'ซิงก์ยอดทริปให้เรียบร้อยก่อนเปลี่ยนการล็อก');
+    }
+    if (!current && !(appState.settlements || []).length) return;
+    const wantLocked=!current;
+    const shown=settlementRowsSignature(appState.settlements);
+    await runSettlementLockAction('setSettlementLock',[tripId,wantLocked,current?.id || '',shown],tripId,
+      wantLocked?(en?'Transfers locked':'ล็อกยอดแล้ว'):(en?'Balances combined':'รวมยอดแล้ว'));
+  }
+
+  async function runSettlementLockAction(method, args, tripId, success) {
+    if (settlementLockBusy) return;
+    settlementLockBusy=true;
+    renderSettlementLockControl();
+    showProgress();
+    try {
+      const res=await fetchAPI(method,args);
+      if (appState.activeTripId===tripId && res.activeTripId===tripId) {
+        appState=res; persistActiveCache(); updateAllUI();
+      }
+      if (success) showToast(success,'success');
+    } catch(e) {
+      showToast(e?.message || (getLang()==='en'?'Could not confirm the change.':'ยังยืนยันการเปลี่ยนยอดไม่ได้'));
+      if (appState.activeTripId===tripId) loadInitialData(tripId,{skipSkeletons:true,silent:true});
+    } finally { settlementLockBusy=false;renderSettlementLockControl();hideProgress(); }
+  }
+
+  function renderSettlementLockControl() {
+    const button=document.getElementById('settlementLockToggle'), hint=document.getElementById('settlementLockHint');
+    if (!button || !hint) return;
+    const en=getLang()==='en', locked=!!appState.settlementLock;
+    button.textContent=en?'Lock transfers':'ล็อกยอด';
+    button.setAttribute('aria-checked',String(locked));
+    button.disabled=settlementLockBusy || !settlementLockActionReady() || (!locked && !(appState.settlements || []).length);
+    if (locked) hint.textContent=en
+      ? 'Shared with the trip. The lock turns off once the locked transfers are paid.'
+      : 'ล็อกนี้ใช้ร่วมกันในทริป จ่ายชุดเดิมครบแล้วจะปลดล็อกเอง';
+    else hint.textContent='';
+    // Covers a manual repayment or deletion synced by another device.
+    const lockId=appState.settlementLock?.id;
+    const hasLockedRows=locked && visibleSettlementRows().some(row=>row.bucket==='locked');
+    if (hasLockedRows && settlementLockActionReady()) settlementAutoCloseAttempt.delete(lockId);
+    if (locked && !hasLockedRows && !button.disabled && !settlementAutoCloseAttempt.has(lockId) &&
+        document.getElementById('view-settle')?.classList.contains('active')) {
+      const state=appState;settlementAutoCloseAttempt.add(lockId);
+      setTimeout(() => {
+        if (appState===state && !settlementLockBusy && settlementLockActionReady()) {
+          runSettlementLockAction('closeCompletedSettlementLock',[state.activeTripId,state.settlementLock.id],state.activeTripId,null);
+        }
+      },0);
+    }
+    hint.hidden=!hint.textContent;
+  }
+
+  function visibleSettlementRows() { return settlementRowsForScreen(appState,FB.computeSettlements); }
+  function settlementBucketName(bucket,en=getLang()==='en') {
+    if (bucket==='locked') return en?'Locked transfers':'ยอดที่ล็อกไว้';
+    return en?'New balance':'ยอดใหม่';
+  }
+
   function actionableTransfersByMember(rows) {
     const map = new Map();
     for (const row of rows || []) {
@@ -8815,7 +9097,7 @@
       list.innerHTML = `<div class="text-center text-sm text-muted py-2">${en ? 'No members yet' : 'ยังไม่มีข้อมูล'}</div>`;
       return;
     }
-    const actionable = actionableTransfersByMember(appState.settlements);
+    const actionable = actionableTransfersByMember(visibleSettlementRows());
     const status = (tone, icon, label, satang) => `<div class="balance-status balance-status-${tone}">
       <i data-lucide="${icon}" class="h-3 w-3" aria-hidden="true"></i>
       <span class="balance-status-label">${label}</span>
@@ -8897,13 +9179,16 @@
 
     // Settlements
     const div = document.getElementById('resultsList');
-    if (!appState.settlements || appState.settlements.length === 0) {
+    const shownTransfers = visibleSettlementRows();
+    renderSettlementLockControl();
+    if (shownTransfers.length === 0) {
       div.innerHTML = `<div class="text-center p-4 success-bg-soft rounded-xl text-sm border border-themed">
         <i data-lucide="check-circle-2" class="h-8 w-8 mx-auto mb-2"></i>
         ${t('all_settled')}
       </div>`;
     } else {
-      div.innerHTML = appState.settlements.map((s, idx) => `
+      div.innerHTML = shownTransfers.map((s, idx) => `
+        ${s.bucket && (idx === 0 || shownTransfers[idx-1].bucket !== s.bucket) ? `<h4 class="settlement-bucket">${settlementBucketName(s.bucket)}</h4>` : ''}
         <div class="surface border border-themed shadow-soft rounded-xl overflow-hidden">
           <div class="flex items-center justify-between p-3.5 relative">
             <div class="absolute left-0 top-0 bottom-0 w-1.5" style="background: var(--danger);"></div>
@@ -8933,12 +9218,26 @@
   // เมื่อกด "จ่ายแล้ว" จะสร้างรายการ Repayment อัตโนมัติ (from → to ด้วยจำนวนเงินนั้น)
   // ทำให้ยอดในระบบ balanced โดยไม่ต้องเปิดหน้าบันทึก
   function markAsPaid(settlementIdx) {
-    const s = appState.settlements[settlementIdx];
-    if (!s) return;
+    const rows=visibleSettlementRows();
+    const s = rows[settlementIdx];
+    if (!s || settlementLockBusy) return;
+    const tripId=appState.activeTripId, lockId=appState.settlementLock?.id || '';
+    const shown=settlementRowsSignature(rows);
+    if (lockId && !settlementLockActionReady()) {
+      return settlementLockNotice(getLang()==='en'?'Sync before marking a locked transfer paid.':'ซิงก์ยอดก่อนกดจ่ายแล้วในชุดที่ล็อก');
+    }
     confirmAction(
       t('mark_paid_confirm'),
-      t('mark_paid_msg', { from: participantText(s.from), to: participantText(s.to), amount: baht(s.amount) }),
+      (s.bucket ? settlementBucketName(s.bucket)+' · ' : '') + t('mark_paid_msg', { from: participantText(s.from), to: participantText(s.to), amount: baht(s.amount) }),
       () => {
+        if (appState.activeTripId!==tripId || (appState.settlementLock?.id || '')!==lockId ||
+            settlementRowsSignature(visibleSettlementRows())!==shown) {
+          return showToast(getLang()==='en'?'The transfer changed. Please check the latest amount.':'ยอดโอนเปลี่ยนแล้ว กรุณาตรวจยอดใหม่');
+        }
+        if (lockId) {
+          if (!settlementLockActionReady()) return settlementLockNotice(getLang()==='en'?'Sync this trip first.':'กรุณาซิงก์ทริปก่อน');
+          return runSettlementLockAction('markLockedSettlementPaid',[tripId,lockId,settlementRowsSignature([s]),shown],tripId,t('paid_recorded'));
+        }
         const repaymentData = {
           tripId: appState.activeTripId,
           type: 'Repayment',
@@ -9455,7 +9754,7 @@
       .slice().sort((a, b) => new Date(a.date) - new Date(b.date));
     const participants = appState.participants || [];
     const nP = participants.length;
-    const settlements = appState.settlements || [];
+    const settlements = visibleSettlementRows();
     const balances = appState.balances || {};
     const total = appState.totalSpent || 0;
     const avgPerPerson = total / (nP || 1);
@@ -9564,7 +9863,7 @@
         card(PAD, y, CW, 34, 10);
         ctx.textBaseline = 'middle';
         ctx.fillStyle = C.text; ctx.font = F('600', 14);
-        ctx.fillText(clip(ctx, participantText(s.from), 230), PAD + 14, y + 17);
+        ctx.fillText(clip(ctx, (s.bucket ? '['+settlementBucketName(s.bucket,isEn)+'] ' : '')+participantText(s.from), 230), PAD + 14, y + 17);
         ctx.fillStyle = C.soft; ctx.font = F('700', 15); ctx.fillText('→', PAD + 262, y + 17);
         ctx.fillStyle = C.text; ctx.font = F('600', 14);
         ctx.fillText(clip(ctx, participantText(s.to), 230), PAD + 292, y + 17);
@@ -9825,7 +10124,9 @@
   }
 
   function copySettlements() {
-    if (!appState.settlements || appState.settlements.length === 0) {
+    const rows=visibleSettlementRows();
+    if (appState.settlementLock && !settlementLockActionReady()) return settlementLockNotice(getLang()==='en'?'Sync this trip before copying.':'กรุณาซิงก์ยอดก่อนคัดลอก');
+    if (rows.length === 0) {
       return showToast('ยังไม่มียอดค้างชำระ');
     }
     const trip = appState.trips.find(t => t.id === appState.activeTripId);
@@ -9836,7 +10137,8 @@
     const timeStr = now.toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' });
     let text = `💰 ${isEn ? 'Settlement Summary' : 'สรุปเคลียร์หนี้'} — ${trip ? trip.name : (isEn ? 'Trip' : 'ทริป')}\n`;
     text += `📅 ${dateStr} · ${timeStr}${isEn ? '' : ' น.'}\n\n`;
-    appState.settlements.forEach(s => {
+    rows.forEach((s,idx) => {
+      if (s.bucket && (idx===0 || rows[idx-1].bucket!==s.bucket)) text += settlementBucketName(s.bucket,isEn)+'\n';
       text += `${participantText(s.from)} → ${participantText(s.to)}\n   = ${fmt(s.amount)} ${isEn ? 'THB' : 'บาท'}\n`;
     });
     text += `\n${isEn ? "Don't forget to transfer!" : 'อย่าลืมโอนกันนะ!'} ✈️`;
@@ -10812,6 +11114,7 @@
     } finally {
       hideSyncBanner();
       _syncing = false;
+      renderSettlementLockControl();
       if (_syncAgain) { _syncAgain = false; setTimeout(() => syncOfflineQueue({ silent: true }), 50); }
     }
   }
@@ -10822,7 +11125,7 @@
     const queue = getOfflineQueue();
     const offline = !isOnline();
     if (offline) invalidateTripEndState();
-    else renderTripEndCard();
+    else { renderTripEndCard(); renderSettlementLockControl(); }
     // toggle class ที่ body เพื่อให้ header รู้ว่าควรเว้น safe-area บนหรือไม่
     // (fallback สำหรับเบราว์เซอร์ที่ไม่รองรับ CSS :has())
     document.body.classList.toggle('is-offline', offline);
