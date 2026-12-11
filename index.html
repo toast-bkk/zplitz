@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.68">
+  <meta name="zplitz-build" content="v3.69">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2795,8 +2795,33 @@
       <div class="text-xs leading-relaxed flex-1">
         <div class="font-semibold accent-text">ใช้เงินจากกองกลาง</div>
         <div class="text-soft mt-0.5">หารเท่ากันทุกคนอัตโนมัติ ไม่ต้องเลือก</div>
+        <button type="button" id="mixedPoolOffer" onclick="chooseMixedPayment()" class="hidden mt-2 min-h-9 px-2 rounded-lg surface font-semibold accent-text" data-i18n="mix_offer">กองไม่พอ? ให้เพื่อนออกเพิ่ม</button>
       </div>
     </div>
+  </section>
+
+  <section id="mixedPoolPayment" class="hidden surface rounded-xl p-3 shadow-soft border border-themed space-y-2.5">
+    <div class="flex items-center gap-2">
+      <span class="w-8 h-8 flex shrink-0 items-center justify-center rounded-lg accent-bg-soft accent-text"><i data-lucide="landmark" class="w-4 h-4"></i></span>
+      <div class="min-w-0">
+        <h3 class="text-sm font-bold text-main" data-i18n="mix_title">กองกลาง + คนออกเพิ่ม</h3>
+        <div id="mixedPoolAvailable" class="text-xs text-soft"></div>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <div class="min-w-0">
+        <label for="mixedPoolAmount" class="block mb-1 text-xs font-semibold text-soft" data-i18n="mix_amount">จ่ายจากกองกลาง</label>
+        <input id="mixedPoolAmount" type="number" min="0" step="0.01" inputmode="decimal" data-zp-number-pad
+          oninput="delete this.dataset.suggest; calculateSplit()" class="w-full min-w-0 rounded-lg input-themed py-2 px-2 text-base" placeholder="0">
+      </div>
+      <div class="min-w-0">
+        <label for="mixedAdvancePayer" class="block mb-1 text-xs font-semibold text-soft" data-i18n="mix_person">ใครออกเพิ่ม</label>
+        <select id="mixedAdvancePayer" class="w-full min-w-0 rounded-lg input-themed py-2 px-2 text-sm row-input"></select>
+      </div>
+    </div>
+    <div id="mixedPoolRemainder" class="font-semibold text-sm accent-text" aria-live="polite"></div>
+    <p class="text-xs text-soft" data-i18n="mix_details">ยอดในบิลใช้สกุลเดียวกัน ส่วนกองหารทุกคนเหมือนเดิม ด้านล่างเลือกคนหารเฉพาะยอดที่ออกเพิ่ม</p>
+    <p id="mixedPoolWarning" class="text-xs font-semibold text-soft" role="status"></p>
   </section>
 
   <section id="splitSection" class="surface rounded-xl p-4 shadow-soft border border-themed">
@@ -3259,6 +3284,7 @@
       mode: 'โหมด',
       // Nav
       nav_record: 'บันทึก',
+      mix_title:'กองกลาง + คนออกเพิ่ม', mix_amount:'จ่ายจากกองกลาง', mix_person:'ใครออกเพิ่ม', mix_details:'ยอดในบิลใช้สกุลเดียวกัน ส่วนกองหารทุกคนเหมือนเดิม ด้านล่างเลือกคนหารเฉพาะยอดที่ออกเพิ่ม', mix_offer:'กองไม่พอ? ให้เพื่อนออกเพิ่ม',
       wheel_title: 'เลือกสิ่งที่จะบันทึก', wheel_expense: 'รายจ่ายกลุ่ม', wheel_repayment: 'คืนเงินส่วนตัว', wheel_topup: 'เติมกองกลาง', wheel_pool_off: 'ทริปนี้ยังไม่ได้เปิดกองกลาง เปิดได้ในตั้งค่า',
       nav_summary: 'สรุป',
       nav_history: 'ประวัติ',
@@ -3450,6 +3476,7 @@
       new_trip: 'New Trip',
       mode: 'Theme',
       nav_record: 'Add',
+      mix_title:'Pool + personal payment', mix_amount:'Paid from pool', mix_person:'Who paid the rest?', mix_details:'Use the bill currency. The pool portion is shared by everyone; choose who splits the rest below.', mix_offer:'Pool not enough? Split the payment',
       wheel_title: 'Choose what to record', wheel_expense: 'Group expense', wheel_repayment: 'Personal repayment', wheel_topup: 'Top up pool', wheel_pool_off: 'The pool is off for this trip. Turn it on in Settings.',
       nav_summary: 'Summary',
       nav_history: 'History',
@@ -4669,6 +4696,75 @@ function settlementRowsSignature(rows) {
   return JSON.stringify((rows || []).map(s=>[s.bucket || '',s.key || '',s.from,s.to,settlementLockCents(s.amount)]));
 }
 
+  // Keep each payment leg a regular Expense, so existing pool/settlement math
+  // (including older clients and locked balances) can still read the ledger.
+  const MIXED_POOL_PAYER = '__MIXED_POOL__';
+  const MIXED_POOL_LEG = id => String(id) + '_pool';
+  const mixedText = (th, en) => getLang() === 'en' ? en : th;
+  const satang = amount => Math.round(Number(amount) * 100);
+  function mixedBillAmounts(total, pool, currency, rate, rateType) {
+    if (!Number.isFinite(Number(total)) || !Number.isFinite(Number(pool)) ||
+        !Number.isFinite(Number(rate)) || !(Number(rate) > 0) ||
+        !['multiply', 'divide'].includes(rateType) ||
+        !Number.isSafeInteger(satang(total)) || !Number.isSafeInteger(satang(pool))) return null;
+    const toBase = value => currency === 'THB' ? value : rateType === 'divide' ? value / rate : value * rate;
+    const gross = satang(total), fromPool = satang(pool);
+    if (Math.abs(Number(total) * 100 - gross) > 1e-5 || Math.abs(Number(pool) * 100 - fromPool) > 1e-5 ||
+        fromPool <= 0 || fromPool >= gross) return null;
+    const totalCents = satang(toBase(gross / 100)), poolCents = satang(toBase(fromPool / 100));
+    if (!Number.isSafeInteger(totalCents) || !Number.isSafeInteger(poolCents) || poolCents <= 0 || poolCents >= totalCents) return null;
+    return { gross: gross / 100, pool: fromPool / 100, personal: (gross - fromPool) / 100,
+      totalBase: totalCents / 100, poolBase: poolCents / 100, personalBase: (totalCents - poolCents) / 100 };
+  }
+
+  function mixedPair(personal, pool, id) {
+    return !!(personal && pool && personal.mixedBillId === id && pool.mixedBillId === id &&
+      personal.mixedPart === 'personal' && pool.mixedPart === 'pool' &&
+      personal.mixedRev && personal.mixedRev === pool.mixedRev &&
+      personal.type === 'Expense' && pool.type === 'Expense' && pool.payer === '__POOL__' &&
+      personal.payer && personal.payer !== '__POOL__' &&
+      ['item','category','currency','exchangeRate','date','note','prepaid','mixedTotal','mixedRateType']
+        .every(key => personal[key] === pool[key]) &&
+      Number(personal.amount) > 0 && Number(pool.amount) > 0 &&
+      satang(personal.mixedTotal) === satang(personal.amount) + satang(pool.amount));
+  }
+
+  function historyBills(rows) {
+    const byId = new Map((rows || []).map(row => [String(row.id), row]));
+    return (rows || []).flatMap(row => {
+      const id = row.mixedBillId;
+      if (!id) return [row];
+      const main = byId.get(id), pool = byId.get(MIXED_POOL_LEG(id));
+      if (!mixedPair(main, pool, id)) return [{...row, brokenMixed: true}];
+      if (row !== main) return [];
+      return [{...main, amount: main.mixedTotal,
+        baseAmount: (satang(main.baseAmount) + satang(pool.baseAmount)) / 100,
+        mixedPoolAmount: pool.amount, mixedPoolBase: pool.baseAmount, mixedPersonalAmount: main.amount}];
+    });
+  }
+  function findHistoryBill(id) {
+    const row = (appState.history || []).find(h => String(h.id) === String(id));
+    return row?.mixedBillId ? historyBills(appState.history).find(h => String(h.id) === row.mixedBillId)
+      || {...row, brokenMixed: true} : row;
+  }
+
+  function mixedSharesAtCents(details, baseAmount) {
+    const sum = Object.values(details).reduce((a,b) => a + Number(b), 0);
+    if (!Number.isFinite(sum) || Math.abs(sum - baseAmount) > .00500001) return null;
+    const cents = satang(baseAmount);
+    const rows = Object.entries(details).map(([name, value], index) => {
+      const portion = Number(value) / sum * cents;
+      const floor = Math.floor(portion + 1e-9);
+      return {name, floor, rest: portion - floor, index};
+    });
+    if (!rows.length || rows.some(row => !Number.isFinite(row.floor) || row.floor < 0)) return null;
+    const leftover = cents - rows.reduce((n, row) => n + row.floor, 0);
+    if (leftover < 0 || leftover > rows.length) return null;
+    rows.sort((a,b) => b.rest - a.rest || a.index - b.index);
+    for (let i=0; i<leftover; i++) rows[i].floor++;
+    return Object.fromEntries(rows.filter(row => row.floor > 0).map(row => [row.name, row.floor / 100]));
+  }
+
   const FB = (function () {
     const POOL_PAYER = '__POOL__';
     const IO_TIMEOUT = 10000;
@@ -4804,6 +4900,8 @@ function settlementRowsSignature(rows) {
           amount: e.amount, currency: e.currency, exchangeRate: e.exchangeRate,
           baseAmount: e.baseAmount, splitDetails: safeParse(e.splitDetails),
           note: e.note || '', type: e.type || 'Expense', prepaid: e.prepaid === true, tz: e.tz || null,
+          ...(e.mixedBillId ? { mixedBillId:e.mixedBillId, mixedPart:e.mixedPart, mixedRev:e.mixedRev,
+            mixedTotal:e.mixedTotal, mixedRateType:e.mixedRateType } : {}),
           settlementLockId: e.settlementLockId || null, settlementLockRow: e.settlementLockRow ?? null,
           settlementLockBucket: e.settlementLockBucket || null
         };
@@ -4982,6 +5080,8 @@ function settlementRowsSignature(rows) {
           item: r.item, category: r.category, payer: r.payer,
           amount: r.amount, currency: r.currency, exchangeRate: r.exchangeRate, baseAmount: r.baseAmount,
           details: r.splitDetails, note: r.note, type: r.type,
+          ...(r.mixedBillId ? { mixedBillId:r.mixedBillId, mixedPart:r.mixedPart, mixedRev:r.mixedRev,
+            mixedTotal:r.mixedTotal, mixedRateType:r.mixedRateType } : {}),
           settlementLockId: r.settlementLockId, settlementLockRow: r.settlementLockRow, settlementLockBucket: r.settlementLockBucket
         })).sort((a, b) => b.ts - a.ts);
 
@@ -5004,6 +5104,86 @@ function settlementRowsSignature(rows) {
     }
 
     // ---------- WRITE: Expense ----------
+    const poolTooLow = () => Error(mixedText(
+      'ยอดกองกลางไม่พอ หรือมีคนใช้ไปแล้ว กรุณาตรวจยอดกองแล้วปรับจำนวนที่ใช้',
+      'The pool balance is too low or has changed. Check it and adjust the pool payment.'));
+    const mixedStale = () => Error(mixedText(
+      'บิลนี้เปลี่ยนไปแล้ว กรุณาเปิดประวัติใหม่ก่อนแก้ไข',
+      'This bill changed. Reopen History before making another change.'));
+
+    async function poolLedgerTransaction(tripId, mutate, fallback) {
+      const path = 'expenses/' + tripId;
+      // Prime the client's cache: a transaction can be called with null before
+      // its first server response. Firebase reruns the callback on conflicts.
+      await read(path);
+      let error = null;
+      const result = await withTimeout(db.ref(path).transaction(raw => {
+        error = null;
+        try { return mutate(raw || {}); }
+        catch (err) { error = err; return; }
+      }, undefined, false), IO_TIMEOUT);
+      if (!result.committed) throw error || fallback();
+      return result;
+    }
+
+    function poolLeftWithout(rows, ignore) {
+      return computePoolSummary(toRows(rows).filter(row => !ignore.includes(String(row.id))), []).remaining;
+    }
+
+    async function saveMixedPoolExpense(data) {
+      await online();
+      const tripId = String(data.tripId || ''), id = String(data.id || ''), rev = String(data.mixedRev || '');
+      const valid = s => /^[a-zA-Z0-9_-]{1,100}$/.test(s);
+      if (!valid(tripId) || !valid(id) || !id.startsWith('mix_') || !valid(rev)) throw mixedStale();
+      const [trip, friends] = await Promise.all([read('trips/' + tripId), participantsOf(tripId)]);
+      if (!trip || !(trip.hasPool === true || trip.hasPool === 'true')) throw Error(mixedText('กรุณาเปิดกองกลางก่อน','Turn on the shared pool first.'));
+      const am = mixedBillAmounts(data.amount, data.mixedPoolAmount, data.currency, data.exchangeRate, data.mixedRateType);
+      const details = data.splitDetails || {};
+      const shares = am && mixedSharesAtCents(details, am.personalBase);
+      if (!am || !friends.includes(data.payer) || !shares || !Object.keys(shares).length ||
+           Object.entries(details).some(([name, value]) => !friends.includes(name) || !(Number(value) > 0))) {
+        throw Error(mixedText('ตรวจยอดกอง คนออกเพิ่ม และยอดหารอีกครั้ง','Check the pool amount, payer and split.'));
+      }
+      const poolId = MIXED_POOL_LEG(id);
+      const poolShares = mixedSharesAtCents(Object.fromEntries(friends.map(n => [n, am.poolBase / friends.length])), am.poolBase);
+      const meta = { mixedBillId: id, mixedRev: rev, mixedTotal: am.gross, mixedRateType: data.mixedRateType };
+      const personal = {...expenseFields({...data, type:'Expense', amount:am.personal, splitDetails:shares}, data.category),
+        ...meta, mixedPart:'personal', baseAmount:am.personalBase};
+      const pool = {...expenseFields({...data, type:'Expense', payer:POOL_PAYER, amount:am.pool, splitDetails:poolShares}, data.category),
+        ...meta, mixedPart:'pool', baseAmount:am.poolBase};
+      const now = nowStamp(), currentTz = tzName();
+      await poolLedgerTransaction(tripId, rows => {
+        const old = rows[id], oldPool = rows[poolId];
+        if (mixedPair(old, oldPool, id) && old.mixedRev === rev) return rows; // safe retry
+        if (data.mixedExpectedRev
+            ? !mixedPair(old, oldPool, id) || old.mixedRev !== data.mixedExpectedRev
+            : !!(old || oldPool)) throw mixedStale();
+        if (poolLeftWithout(rows, [id, poolId]) + 1e-6 < am.poolBase) throw poolTooLow();
+        const date = validDay(data.date) ? stampFor(data.date, old?.date) : (old?.date || now);
+        const tz = old ? old.tz || null : currentTz;
+        return {...rows, [id]:{...personal,date,tz}, [poolId]:{...pool,date,tz}};
+      }, mixedStale);
+      const res = await getAppData(tripId);
+      res._newId = id;
+      return res;
+    }
+
+    async function deleteMixedPoolExpense(id, tripId, expectedRev) {
+      await online();
+      id = String(id || ''); tripId = String(tripId || '');
+      if (!/^mix_[a-zA-Z0-9_-]{1,96}$/.test(id) || !/^[a-zA-Z0-9_-]{1,100}$/.test(tripId)) throw mixedStale();
+      const poolId = MIXED_POOL_LEG(id);
+      await poolLedgerTransaction(tripId, rows => {
+        if (!rows[id] && !rows[poolId]) return rows;
+        if (!mixedPair(rows[id], rows[poolId], id) || rows[id].mixedRev !== expectedRev) throw mixedStale();
+        const next = {...rows};
+        delete next[id]; delete next[poolId];
+        return next;
+      }, mixedStale);
+      return getAppData(tripId);
+    }
+
+
     async function addExpense(data) {
       await online();
       const clientTemp = data._tempId;
@@ -5014,7 +5194,16 @@ function settlementRowsSignature(rows) {
       const rec = expenseFields(data, category);
       rec.date = validDay(data.date) ? stampFor(data.date, null) : nowStamp();
       rec.tz = tzName();
-      await write({ ['expenses/' + data.tripId + '/' + id]: rec });
+      if (rec.payer === POOL_PAYER && rec.type === 'Expense') {
+        await poolLedgerTransaction(data.tripId, rows => {
+          if (rows[id]?.mixedBillId) throw mixedStale();
+          if (rows[id]) return rows; // same queued operation retried
+          if (poolLeftWithout(rows, []) + 1e-6 < rec.baseAmount) throw poolTooLow();
+          return {...rows,[id]:rec};
+        }, poolTooLow);
+      } else {
+        await write({ ['expenses/' + data.tripId + '/' + id]: rec });
+      }
       const res = await getAppData(data.tripId);
       res._newId = String(id);
       if (clientTemp) res._tempId = String(clientTemp);
@@ -5024,19 +5213,36 @@ function settlementRowsSignature(rows) {
       await online();
       const path = 'expenses/' + data.tripId + '/' + data.id;
       const old = await read(path);
+      if (old?.mixedBillId) throw mixedStale();
       if (old) {
         const category = data.type === 'Repayment' ? 'Repayment' : data.category;
         const f = expenseFields(data, category);
         const updates = {};
         Object.keys(f).forEach(k => updates[path + '/' + k] = f[k]);
         if (validDay(data.date)) updates[path + '/date'] = stampFor(data.date, old.date);
-        await write(updates);
+        if (old.payer === POOL_PAYER || f.payer === POOL_PAYER) {
+          const id = String(data.id);
+          await poolLedgerTransaction(data.tripId, rows => {
+            if (!rows[id] || rows[id].mixedBillId ||
+                Number(rows[id].baseAmount) !== Number(old.baseAmount) ||
+                rows[id].payer !== old.payer || rows[id].type !== old.type) throw mixedStale();
+            if (f.payer === POOL_PAYER && f.type === 'Expense' &&
+                poolLeftWithout(rows,[id]) + 1e-6 < f.baseAmount) throw poolTooLow();
+            const next = {...rows[id], ...f};
+            if (validDay(data.date)) next.date = stampFor(data.date, rows[id].date);
+            return {...rows,[id]:next};
+          }, poolTooLow);
+        } else {
+          await write(updates);
+        }
       }
       return getAppData(data.tripId);
     }
     async function deleteExpense(id, tripId) {
       await online();
-      await write({ ['expenses/' + tripId + '/' + id]: null });
+      const path = 'expenses/' + tripId + '/' + id;
+      if ((await read(path))?.mixedBillId) throw mixedStale();
+      await write({ [path]: null });
       return getAppData(tripId);
     }
     async function addTopupAll(tripId, perPerson, currency, exchangeRate, note, idem) {
@@ -5062,23 +5268,27 @@ function settlementRowsSignature(rows) {
       await online();
       const participants = await participantsOf(tripId);
       if (participants.length === 0) return getAppData(tripId);
-      const rows = toRows(await read('expenses/' + tripId));
-      const remaining = computePoolSummary(rows, participants).remaining;
-      if (remaining <= 0.5) {
-        return Object.assign({}, await getAppData(tripId), { refundMessage: 'ไม่มีเงินเหลือในกองให้คืน' });
-      }
-      const perPerson = remaining / participants.length;
       const baseTime = idem ? Number(idem) : uniqueTs(participants.length);
       const date = nowStamp();
-      const updates = {};
-      participants.forEach((name, idx) => {
-        updates['expenses/' + tripId + '/' + (baseTime + idx)] = {
-          date, item: 'คืนเงินกองคงเหลือ', category: 'Refund', payer: name, amount: perPerson,
-          currency: 'THB', exchangeRate: 1, baseAmount: perPerson,
-          splitDetails: '{}', note: '', type: 'Refund'
-        };
-      });
-      await write(updates);
+      let nothing = false;
+      await poolLedgerTransaction(tripId, rows => {
+        nothing = false;
+        if (participants.every((_, i) => rows[String(baseTime+i)]?.type === 'Refund')) return rows;
+        const remaining = poolLeftWithout(rows, []);
+        if (remaining <= .5) { nothing = true; return rows; }
+        const perPerson = remaining / participants.length;
+        const updates = {...rows};
+        participants.forEach((name, idx) => {
+          const key = String(baseTime+idx);
+          if (rows[key]) throw mixedStale();
+          updates[key] = {
+            date, item:'คืนเงินกองคงเหลือ', category:'Refund', payer:name, amount:perPerson,
+            currency:'THB', exchangeRate:1, baseAmount:perPerson, splitDetails:'{}', note:'', type:'Refund'
+          };
+        });
+        return updates;
+      }, mixedStale);
+      if (nothing) return {...await getAppData(tripId), refundMessage:'ไม่มีเงินเหลือในกองให้คืน'};
       return getAppData(tripId);
     }
 
@@ -5437,6 +5647,7 @@ function settlementRowsSignature(rows) {
 
     // ---------- dispatcher (whitelist เหมือน ALLOWED_FUNCTIONS เดิม) ----------
     const API = { getAppData, addExpense, editExpense, deleteExpense, addTopupAll, refundPool,
+                  addConfirmedPoolExpense:addExpense, editConfirmedPoolExpense:editExpense, saveMixedPoolExpense, deleteMixedPoolExpense,
                   addTrip, renameTrip, deleteTrip, setTripPool, addParticipant, editParticipant, deleteParticipant,
                   addCategory, editCategory, deleteCategory, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan,
                   setSettlementLock, markLockedSettlementPaid, closeCompletedSettlementLock };
@@ -6018,8 +6229,14 @@ function settlementRowsSignature(rows) {
       `<option value="${escapeHtml(f)}">${escapeHtml(participantText(f))}</option>`
     ).join('');
     // payer มี placeholder ว่างเป็น default เพื่อกันลงผิด
+    const oldMixedPayer = document.getElementById('mixedAdvancePayer')?.value;
+    document.getElementById('mixedAdvancePayer').innerHTML =
+      `<option value="">${mixedText('เลือกคนออกเพิ่ม', 'Select payer')}</option>` + pOptions;
+    if (appState.participants.includes(oldMixedPayer)) document.getElementById('mixedAdvancePayer').value = oldMixedPayer;
+    const expenseType = document.getElementById('expenseType').value;
+    const mixedOption = hasPool ? `<option value="${MIXED_POOL_PAYER}" ${expenseType === 'Expense' ? '' : 'disabled hidden'}>${mixedText('กองกลาง + คนออกเพิ่ม', 'Pool + personal payment')}</option>` : '';
     document.getElementById('payer').innerHTML = appState.participants.length > 0
-      ? (placeholderOption + poolOption + pOptions)
+      ? (placeholderOption + poolOption + mixedOption + pOptions)
       : '<option value="">— ไม่มีเพื่อน —</option>';
     // repaymentTarget — placeholder ด้วย
     document.getElementById('repaymentTarget').innerHTML = appState.participants.length > 0
@@ -6143,6 +6360,7 @@ function settlementRowsSignature(rows) {
       const editingIdEl = document.getElementById('editingId');
       if (editingIdEl) editingIdEl.value = '';
       document.body.classList.remove('edit-mode');
+      clearMixedDraft();
       const banner = document.getElementById('editModeBanner');
       if (banner) banner.classList.add('hidden');
       const txt = document.getElementById('btnSubmitText');
@@ -6179,7 +6397,17 @@ function settlementRowsSignature(rows) {
 
   // ============ FORM: Add ============
   function setExpenseType(type) {
+    if (mixedEdit && type !== 'Expense') {
+      return showToast(mixedText('บิลนี้เป็นรายจ่ายกลุ่มแบบจ่ายร่วม','This bill is a mixed-payment group expense.'));
+    }
     document.getElementById('expenseType').value = type;
+    const payerField = document.getElementById('payer');
+    const mixedOption = Array.from(payerField.options).find(o => o.value === MIXED_POOL_PAYER);
+    if (mixedOption) { mixedOption.disabled = type !== 'Expense'; mixedOption.hidden = type !== 'Expense'; }
+    if (type !== 'Expense') {
+      if (payerField.value === MIXED_POOL_PAYER) payerField.value = '';
+      document.getElementById('mixedPoolPayment').classList.add('hidden');
+    }
     const prepaidRow = document.getElementById('prepaidRow');
     const itemRow = document.getElementById('itemRow');
     if (prepaidRow) prepaidRow.hidden = type !== 'Expense';
@@ -6220,7 +6448,7 @@ function settlementRowsSignature(rows) {
       // ถ้า payer ค้างที่ POOL → reset เป็นคนแรก
       const sel = document.getElementById('payer');
       if (sel && sel.value === '__POOL__') {
-        const firstReal = Array.from(sel.options).find(o => o.value !== '__POOL__');
+        const firstReal = Array.from(sel.options).find(o => o.value !== '__POOL__' && o.value !== MIXED_POOL_PAYER);
         if (firstReal) sel.value = firstReal.value;
       }
     } else if (type === 'Topup') {
@@ -6243,10 +6471,101 @@ function settlementRowsSignature(rows) {
 
   // เมื่อ payer เปลี่ยน: ถ้าเลือก "🏦 กองกลาง" ให้ซ่อน split section
   // (เพราะกองหารเท่าทุกคนเสมอ ไม่ต้องเลือก)
+  let mixedDraftId = '', mixedRetry = null, mixedEdit = null;
+
+  function mixedSelection() {
+    return document.getElementById('expenseType')?.value === 'Expense' &&
+      document.getElementById('payer')?.value === MIXED_POOL_PAYER;
+  }
+  function mixedNumeric(id) {
+    const s = String(document.getElementById(id)?.value || '').trim().replace(/,/g,'');
+    if (isCalcExpr(s)) return Number(safeEvalExpr(s)) || 0;
+    return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s) ? Number(s) : 0;
+  }
+  function mixedBillInput() {
+    const currency = document.getElementById('currency')?.value || 'THB';
+    const rate = Number(document.getElementById('exchangeRate')?.value || 1);
+    const rateType = currencySettings[currency]?.type === 'divide' ? 'divide' : 'multiply';
+    const factor = currency === 'THB' ? 1 : rateType === 'divide' ? 1 / rate : rate;
+    const gross = mixedNumeric('amount');
+    const remaining = Math.max(0,(Number(appState?.pool?.remaining) || 0) + (mixedEdit?.poolBase || 0));
+    const suggested = factor > 0 && Number.isFinite(factor)
+      ? Math.max(0,Math.min(satang(gross)-1,Math.floor(remaining / factor * 100 + 1e-7))) / 100 : 0;
+    return { currency, rate, rateType, factor, gross, remaining, suggested };
+  }
+  function clearMixedDraft() {
+    mixedDraftId = ''; mixedRetry = null; mixedEdit = null;
+    const field = document.getElementById('mixedPoolAmount');
+    if (field) { field.value = ''; delete field.dataset.suggest; }
+    const payer = document.getElementById('mixedAdvancePayer');
+    if (payer) payer.value = '';
+    document.getElementById('mixedPoolPayment')?.classList.add('hidden');
+  }
+  function prepareMixedFields(payer, amount, auto) {
+    const field = document.getElementById('mixedPoolAmount');
+    const sel = document.getElementById('mixedAdvancePayer');
+    field.value = amount || '';
+    if (auto) field.dataset.suggest = 'true'; else delete field.dataset.suggest;
+    sel.value = payer || '';
+  }
+  function chooseMixedPayment() {
+    const payer = document.getElementById('payer');
+    payer.value = MIXED_POOL_PAYER;
+    if (payer.value !== MIXED_POOL_PAYER) return;
+    prepareMixedFields('', 0, true);
+    handlePayerChange();
+    document.getElementById('mixedAdvancePayer')?.focus({preventScroll:true});
+  }
+
+  function updateMixedPoolUI() {
+    const selected = mixedSelection();
+    const payer = document.getElementById('payer')?.value;
+    const exp = document.getElementById('expenseType')?.value === 'Expense';
+    document.getElementById('mixedPoolPayment')?.classList.toggle('hidden', !selected);
+    const offer = document.getElementById('mixedPoolOffer');
+    if (!exp || (!selected && payer !== '__POOL__')) {
+      offer?.classList.add('hidden'); return null;
+    }
+    const ctx = mixedBillInput();
+    offer?.classList.toggle('hidden', selected || ctx.suggested <= 0 ||
+      !(ctx.gross * ctx.factor > ctx.remaining + 1e-6) || !!document.getElementById('editingId')?.value);
+    if (!selected) return null;
+
+    const input = document.getElementById('mixedPoolAmount');
+    if (input.dataset.suggest === 'true' && document.activeElement !== input) input.value = ctx.suggested || '';
+    const pool = mixedNumeric('mixedPoolAmount');
+    const am = mixedBillAmounts(ctx.gross,pool,ctx.currency,ctx.rate,ctx.rateType);
+    const money = n => ctx.currency === 'THB' ? baht(n,2) : fmt(n) + ' ' + ctx.currency;
+    const notice = document.getElementById('mixedPoolAvailable');
+    notice.textContent = mixedText('ใช้ได้จากกองกลาง ', 'Available in pool: ') + baht(ctx.remaining,2);
+    document.getElementById('mixedPoolRemainder').textContent =
+      mixedText('ส่วนที่ต้องออกเพิ่ม ', 'Paid out of pocket: ') + money(Math.max(0,satang(ctx.gross-pool))/100);
+    const overflow = am && am.poolBase > ctx.remaining + 1e-6;
+    document.getElementById('mixedPoolWarning').textContent = overflow
+      ? mixedText('ยอดที่ใส่เกินเงินกองกลางที่เหลือ','This amount is more than the pool has.')
+      : (!am && pool > 0 ? mixedText('ยอดที่ใช้จากกองต้องน้อยกว่ายอดบิล','Enter a pool amount smaller than the bill.') : '');
+    return { ...ctx, pool, am };
+  }
+
+  function mixedOperationFor(data, expected) {
+    const signature = JSON.stringify(data);
+    if (mixedRetry?.signature !== signature) mixedRetry = {signature, rev:newTempId()};
+    mixedDraftId ||= 'mix_' + newTempId();
+    return { ...data, id: mixedEdit?.id || mixedDraftId, mixedRev:mixedRetry.rev, mixedExpectedRev:expected || '' };
+  }
+
   function handlePayerChange() {
     const type = document.getElementById('expenseType')?.value;
     if (type !== 'Expense') return;
-    const payer = document.getElementById('payer').value;
+    const payerInput = document.getElementById('payer');
+    if (mixedEdit && payerInput.value !== MIXED_POOL_PAYER) {
+      payerInput.value = MIXED_POOL_PAYER;
+      showToast(mixedText('แก้ยอดกองกับคนออกเพิ่มได้ด้านล่าง','Adjust the two payment amounts below.'));
+    } else if (!mixedEdit && document.getElementById('editingId').value && payerInput.value === MIXED_POOL_PAYER) {
+      payerInput.value = '__POOL__';
+      showToast(mixedText('ใช้การจ่ายร่วมได้เมื่อสร้างบิลใหม่','Use mixed payment on a new bill.'));
+    }
+    const payer = payerInput.value;
     const splitSection = document.getElementById('splitSection');
     const poolNote = document.getElementById('poolPayerNote');
     if (payer === '__POOL__') {
@@ -6255,8 +6574,12 @@ function settlementRowsSignature(rows) {
     } else {
       splitSection?.classList.remove('hidden');
       if (poolNote) poolNote.classList.add('hidden');
-      try { calculateSplit(); } catch (e) {}
+      if (payer === MIXED_POOL_PAYER) {
+        const amount = document.getElementById('mixedPoolAmount');
+        if (!amount.value && !mixedEdit) amount.dataset.suggest = 'true';
+      }
     }
+    try { calculateSplit(); } catch (e) {}
   }
 
   function updateTopupAllPreview() {
@@ -6477,7 +6800,9 @@ function settlementRowsSignature(rows) {
 
   function calculateSplit() {
     const mode = document.getElementById('currentSplitMode').value;
-    const baseAmount = getBaseAmount();
+    const fullBase = getBaseAmount();
+    const mixed = updateMixedPoolUI();
+    const baseAmount = mixed ? (mixed.am?.personalBase || 0) : fullBase;
 
     if (mode === 'equal') {
       const chks = document.querySelectorAll('.involved-chk:checked');
@@ -6525,7 +6850,7 @@ function settlementRowsSignature(rows) {
       if (baseAmount <= 0) {
         ind.innerHTML = 'กรอกจำนวนเงินก่อน';
         ind.className = `${baseCls} surface-2 text-soft`;
-      } else if (Math.abs(diff) < 0.5) {
+      } else if (Math.abs(diff) < (mixed ? .00500001 : .5)) {
         ind.innerHTML = `✓ ครบแล้ว: ${baht(sum, 2)}`;
         ind.className = `${baseCls} success-bg-soft`;
       } else if (diff > 0) {
@@ -6750,7 +7075,7 @@ function settlementRowsSignature(rows) {
   }
 
   function submitData() {
-    if (_saveFormAnimating) return;
+    if (_saveFormAnimating || document.getElementById('btnSubmit').disabled) return;
     if (_prefilledDraftTripId && _prefilledDraftTripId !== appState.activeTripId) {
       return showToast(getLang() === 'en' ? 'This draft belongs to another trip.' : 'ฉบับร่างนี้เป็นของอีกทริป');
     }
@@ -6774,13 +7099,27 @@ function settlementRowsSignature(rows) {
       if (r !== null) amountEl.value = (Math.round(r * 100) / 100).toString();
     }
     const amount = parseFloat(String(amountEl.value).replace(/,/g, ''));
-    const payer = document.getElementById('payer').value;
+    const choice = document.getElementById('payer').value;
+    if (choice === MIXED_POOL_PAYER && type !== 'Expense') {
+      return showToast(mixedText('จ่ายร่วมได้เฉพาะรายจ่ายกลุ่ม','Mixed payments are for group expenses only.'));
+    }
+    const isMixed = choice === MIXED_POOL_PAYER && type === 'Expense';
+    const payer = isMixed ? document.getElementById('mixedAdvancePayer').value : choice;
 
+    if (!payer && isMixed) return showToast(mixedText('เลือกคนที่ออกเพิ่มก่อนบันทึก','Select who covered the rest.'));
     if (!payer) return showToast(getLang() === 'en' ? 'Please select who paid first' : 'กรุณาเลือกผู้จ่ายก่อน');
     if (!amount || amount <= 0) return showToast('กรุณากรอกจำนวนเงิน');
 
-    const splitDetails = {};
-    const baseAmount = getBaseAmount();
+    const splitDetails = Object.create(null);
+    const fullBase = getBaseAmount();
+    const mix = isMixed ? updateMixedPoolUI() : null;
+    if (isMixed && (!mix?.am || mix.am.poolBase > mix.remaining + 1e-6)) {
+      return showToast(mixedText('ตรวจยอดจ่ายจากกองกลางก่อนบันทึก','Check how much the pool can pay.'));
+    }
+    if (isMixed && (!isOnline() || getOfflineQueue().length)) {
+      return showToast(mixedText('ต่ออินเทอร์เน็ตและรอซิงก์ยอดกองกลางก่อนบันทึก','Connect and let previous changes sync before saving.'));
+    }
+    const baseAmount = isMixed ? mix.am.personalBase : fullBase;
 
     if (type === 'Repayment') {
       const target = document.getElementById('repaymentTarget').value;
@@ -6824,7 +7163,7 @@ function settlementRowsSignature(rows) {
           }
           if (v > 0) { splitDetails[i.dataset.name] = v; sum += v; }
         });
-        if (Math.abs(baseAmount - sum) > 0.5) {
+        if (Math.abs(baseAmount - sum) > (isMixed ? .00500001 : .5)) {
           return showToast(`ยอดหาร ${baht(sum, 2)} ไม่ตรงกับยอดจ่าย ${baht(baseAmount, 2)}`);
         }
       }
@@ -6855,6 +7194,11 @@ function settlementRowsSignature(rows) {
       prepaid: type === 'Expense' && !!document.getElementById('prepaidInput')?.checked
     };
 
+    if (isMixed) {
+      delete document.getElementById('mixedPoolAmount').dataset.suggest;
+      data.mixedPoolAmount = mix.am.pool;
+      data.mixedRateType = mix.rateType;
+    }
     localStorage.setItem('trip_payer', data.payer);
     localStorage.setItem('trip_currency', data.currency);
 
@@ -6866,8 +7210,17 @@ function settlementRowsSignature(rows) {
 
     const isEditing = !!editingId;
     if (isEditing) data.id = editingId;
-
-    callBackend(isEditing ? 'editExpense' : 'addExpense', [data], res => {
+    let action = isEditing ? 'editExpense' : 'addExpense';
+    let submitted = data;
+    if (isMixed) {
+      action = 'saveMixedPoolExpense';
+      submitted = mixedOperationFor(data, mixedEdit?.rev);
+      data._tempId = submitted.id;
+    } else if (type === 'Expense' && payer === '__POOL__' && isOnline() && !getOfflineQueue().length) {
+      action = isEditing ? 'editConfirmedPoolExpense' : 'addConfirmedPoolExpense';
+      if (!isEditing) data._tempId = newTempId();
+    }
+    const onSaved = res => {
       // Restore button FIRST so that id="btnSubmitText" exists again before cancelEdit() runs
       btn.disabled = false;
       btn.innerHTML = oldHTML;
@@ -6898,10 +7251,33 @@ function settlementRowsSignature(rows) {
         console.error('UI update error:', e);
         showToast('บันทึกแล้ว แต่ UI โหลดผิดพลาด: ' + e.message);
       }
-    });
+    };
+    if (isMixed) {
+      showProgress();
+      fetchAPI(action, [submitted]).then(res => {
+        hideProgress();
+        if (String(appState.activeTripId) !== String(data.tripId)) { resetSubmitButton(); return; }
+        onSaved(res);
+      }).catch(async err => {
+        hideProgress();
+        resetSubmitButton();
+        showToast(err?.message || mixedText('ยังยืนยันการบันทึกไม่ได้','Could not confirm this save.'), 'error');
+        // Refresh only the available cash. Never clear the user's draft on conflict.
+        try {
+          const next = await fetchAPI('getAppData', [data.tripId]);
+          if (String(appState.activeTripId) === String(data.tripId) && next.activeTripId === appState.activeTripId) {
+            appState.pool = next.pool;
+            calculateSplit();
+          }
+        } catch (e) {}
+      });
+    } else {
+      callBackend(action, [submitted], onSaved);
+    }
   }
 
   function cancelEdit(silent) {
+    clearMixedDraft();
     const editingIdEl = document.getElementById('editingId');
     const wasEditing = editingIdEl && editingIdEl.value;
     if (editingIdEl) editingIdEl.value = '';
@@ -6925,7 +7301,7 @@ function settlementRowsSignature(rows) {
       // reset payer (ไม่ให้ค้างที่ POOL หรือคนเดิม)
       const payerSel = document.getElementById('payer');
       if (payerSel && payerSel.options.length > 0) {
-        const firstReal = Array.from(payerSel.options).find(o => o.value !== '__POOL__');
+        const firstReal = Array.from(payerSel.options).find(o => o.value !== '__POOL__' && o.value !== MIXED_POOL_PAYER);
         if (firstReal) payerSel.value = firstReal.value;
       }
       // reset type เป็น Expense
@@ -6986,8 +7362,11 @@ function settlementRowsSignature(rows) {
         !expectedTripId || expectedTripId !== appState.activeTripId ||
         !document.getElementById('view-history').classList.contains('active')) return;
     const en = getLang() === 'en';
-    const rec = appState.history.find(h => String(h.id) === String(id));
-    if (!rec || rec.type !== 'Expense') return;
+    const rec = findHistoryBill(id);
+    if (!rec || rec.brokenMixed || rec.type !== 'Expense') return;
+    if (rec.mixedBillId && !appState.hasPool) {
+      return showToast(mixedText('ต้องเปิดกองกลางก่อนใช้บิลนี้อีกครั้ง','Turn on the shared pool before reusing this bill.'));
+    }
     const field = key => document.getElementById(key);
     const people = appState.participants;
     const isPool = rec.payer === '__POOL__';
@@ -7025,7 +7404,8 @@ function settlementRowsSignature(rows) {
     cancelEdit(true);
     _prefilledDraftTripId = expectedTripId;
     setExpenseType('Expense');
-    field('payer').value = rec.payer;
+    field('payer').value = rec.mixedBillId ? MIXED_POOL_PAYER : rec.payer;
+    if (rec.mixedBillId) prepareMixedFields(rec.payer, rec.mixedPoolAmount, false);
     field('item').value = rec.item || '';
     field('amount').value = formatThousands(String(amount));
     field('noteInput').value = '';
@@ -7064,8 +7444,12 @@ function settlementRowsSignature(rows) {
   }
 
   function editRecord(id) {
-    const rec = appState.history.find(h => String(h.id) === String(id));
-    if (!rec) return;
+    const rec = findHistoryBill(id);
+    if (!rec || rec.brokenMixed) return;
+    if (rec.mixedBillId && !appState.hasPool) return showToast(mixedText('เปิดกองกลางก่อนแก้บิลนี้','Turn the shared pool on before editing this bill.'));
+    if (rec.mixedBillId && !isOnline()) return showToast(mixedText('ต้องออนไลน์เพื่อแก้บิลที่จ่ายร่วม','Connect to edit a mixed-payment bill.'));
+    clearMixedDraft();
+    if (rec.mixedBillId) mixedEdit = { id: String(rec.id), rev: rec.mixedRev, poolBase: rec.mixedPoolBase };
     _prefilledDraftTripId = null;
 
     // จำหน้าปัจจุบันไว้
@@ -7078,7 +7462,8 @@ function settlementRowsSignature(rows) {
 
     setExpenseType(rec.type);
     document.getElementById('editingId').value = id;
-    document.getElementById('payer').value = rec.payer;
+    document.getElementById('payer').value = rec.mixedBillId ? MIXED_POOL_PAYER : rec.payer;
+    if (rec.mixedBillId) prepareMixedFields(rec.payer,rec.mixedPoolAmount,false);
     document.getElementById('item').value = rec.item;
     document.getElementById('amount').value = formatThousands(String(rec.amount));
     document.getElementById('currency').value = rec.currency;
@@ -7125,7 +7510,8 @@ function settlementRowsSignature(rows) {
           isShare = values.every(v => v === 0 || Math.abs((v / minVal) - Math.round(v / minVal)) < 0.01);
         }
       }
-      const detectedMode = isEqual ? 'equal' : (isShare ? 'share' : 'custom');
+      const detectedMode = rec.mixedBillId ? (expenseRepeatSplit(rec.details)?.mode || 'custom')
+        : isEqual ? 'equal' : (isShare ? 'share' : 'custom');
 
       // ถ้าเป็น share mode — recover multipliers
       if (detectedMode === 'share') {
@@ -7143,7 +7529,7 @@ function settlementRowsSignature(rows) {
       setTimeout(() => {
         if (detectedMode === 'equal') {
           document.querySelectorAll('.involved-chk').forEach(c => {
-            c.checked = rec.details.hasOwnProperty(c.value);
+            c.checked = Object.hasOwn(rec.details, c.value);
           });
         } else if (detectedMode === 'custom') {
           document.querySelectorAll('.custom-amount-input').forEach(i => {
@@ -8452,12 +8838,20 @@ function settlementRowsSignature(rows) {
   }
 
   function deleteRecord(id) {
-    const rec = appState.history.find(h => String(h.id) === String(id));
+    const rec = findHistoryBill(id);
+    if (rec?.brokenMixed) return;
+    if (rec?.mixedBillId && (!isOnline() || getOfflineQueue().length)) {
+      return showToast(mixedText('ต่ออินเทอร์เน็ตและรอซิงก์ก่อนลบบิลที่จ่ายร่วม','Connect and wait for syncing before deleting this bill.'));
+    }
+    const tripId = appState.activeTripId;
     confirmAction(
       'ลบรายการนี้?',
       rec ? `"${rec.item}" จะถูกลบและคำนวณยอดใหม่` : 'รายการนี้จะถูกลบ',
       () => {
-        callBackend('deleteExpense', [id, appState.activeTripId], res => {
+        if (appState.activeTripId !== tripId) return;
+        const args = rec?.mixedBillId ? [rec.id, tripId, rec.mixedRev] : [id, tripId];
+        callBackend(rec?.mixedBillId ? 'deleteMixedPoolExpense' : 'deleteExpense', args, res => {
+          if (appState.activeTripId !== tripId) return;
           appState = res;
           updateAllUI();
           // เสนอ "เลิกทำ" — เพิ่มรายการกลับด้วยข้อมูลเดิมที่เก็บไว้
@@ -8466,7 +8860,7 @@ function settlementRowsSignature(rows) {
             showToastWithAction(
               en ? 'Deleted' : 'ลบแล้ว',
               en ? 'Undo' : 'เลิกทำ',
-              () => restoreDeletedRecord(rec),
+              () => { if (appState.activeTripId === tripId) restoreDeletedRecord(rec); },
               'info'
             );
           } else {
@@ -8504,7 +8898,16 @@ function settlementRowsSignature(rows) {
       note: rec.note || '',
       date: localDate
     };
-    callBackend('addExpense', [data], res => {
+    if (rec.mixedBillId) {
+      if (!isOnline() || getOfflineQueue().length) return showToast(mixedText('ต่ออินเทอร์เน็ตและรอซิงก์ก่อนกู้บิล','Connect and sync before restoring.'));
+      data.id = rec.id;
+      data.prepaid = !!rec.prepaid;
+      data.mixedPoolAmount = rec.mixedPoolAmount;
+      data.mixedRateType = rec.mixedRateType;
+      data.mixedRev = newTempId();
+    }
+    callBackend(rec.mixedBillId ? 'saveMixedPoolExpense' : 'addExpense', [data], res => {
+      if (appState.activeTripId !== data.tripId) return;
       appState = res;
       updateAllUI();
       showToast(getLang() === 'en' ? 'Restored' : 'กู้คืนแล้ว', 'success');
@@ -9546,7 +9949,7 @@ function settlementRowsSignature(rows) {
 
     // Stats grid
     const expRows = appState.history.filter(h => h.type !== 'Repayment' && h.type !== 'Topup' && h.type !== 'Refund');
-    const expenseCount = expRows.length;
+    const expenseCount = historyBills(expRows).length;
     // เฉลี่ย/วัน: เฉพาะค่าใช้จ่ายระหว่างทริป — ไม่รวมที่ติ๊ก "จ่ายล่วงหน้า" (ตั๋วเครื่องบิน/ที่พัก) แต่ยอดรวมทั้งทริปยังรวมอยู่
     const inTrip = expRows.filter(h => !h.prepaid);
     const prepaidRows = expRows.filter(h => h.prepaid);
@@ -9558,7 +9961,8 @@ function settlementRowsSignature(rows) {
     const subS = document.getElementById('statCountSub');
     if (subS) {
       subS.style.whiteSpace = 'pre-line';
-      let sub = inTrip.length ? (enS ? `${spendDays} ${spendDays > 1 ? 'days' : 'day'} · ${inTrip.length} items` : `${spendDays} วัน · ${inTrip.length} รายการ`) : '';
+      const billCount = historyBills(inTrip).length;
+      let sub = billCount ? (enS ? `${spendDays} ${spendDays > 1 ? 'days' : 'day'} · ${billCount} items` : `${spendDays} วัน · ${billCount} รายการ`) : '';
       if (prepaidRows.length) sub += (sub ? '\n' : '') + (enS ? `excl. prepaid ${baht(prepaidTotal, 0)}` : `ไม่รวมจ่ายล่วงหน้า ${baht(prepaidTotal, 0)}`);
       subS.innerText = sub;
     }
@@ -10594,9 +10998,8 @@ function settlementRowsSignature(rows) {
 
   function updateHistoryUI() {
     // Filter by category
-    let filtered = historyFilter === 'all'
-      ? appState.history
-      : appState.history.filter(h => h.category === historyFilter);
+    const bills = historyBills(appState.history);
+    let filtered = historyFilter === 'all' ? bills : bills.filter(h => h.category === historyFilter);
 
     // Filter by search query
     const searchInput = document.getElementById('historySearch');
@@ -10604,7 +11007,8 @@ function settlementRowsSignature(rows) {
     if (query) {
       filtered = filtered.filter(h => {
         const item = (h.item || '').toLowerCase();
-        const payer = (displayPayerName(h.payer) + ' ' + (h.payer || '')).toLowerCase();
+        const payer = (displayPayerName(h.payer) + ' ' + (h.payer || '') +
+          (h.mixedPoolAmount ? ' กองกลาง Pool' : '')).toLowerCase();
         const cat = (String(catLabel(h.category) || '') + ' ' + (h.category || '')).toLowerCase();
         const note = (h.note || '').toLowerCase();
         const amount = String(h.amount || '').toLowerCase();
@@ -10713,7 +11117,12 @@ function settlementRowsSignature(rows) {
     const iconBgClass = isRepay || isTopup || isRefund ? 'success-bg-soft' : isPoolPay ? 'accent-bg-soft' : 'surface-2';
 
     // Refund and Topup ห้ามแก้ไข (เป็น batch operation)
-    const canEdit = !isTopup && !isRefund;
+    const canEdit = !isTopup && !isRefund && !h.brokenMixed;
+    const legValue = amount => h.currency === 'THB' ? baht(amount, 2) : fmt(amount) + ' ' + h.currency;
+    const sources = h.mixedPoolAmount ? `<div class="flex gap-1.5 flex-wrap mt-2 text-xs">
+      <span class="accent-bg-soft text-main py-1 px-2 rounded-lg">🏦 ${mixedText('กองกลาง','Pool')} ${escapeHtml(legValue(h.mixedPoolAmount))}</span>
+      <span class="surface-2 text-main py-1 px-2 rounded-lg">${escapeHtml(participantText(h.payer))} ${mixedText('ออกเพิ่ม','paid')} ${escapeHtml(legValue(h.mixedPersonalAmount))}</span>
+      </div>` : h.brokenMixed ? `<p class="text-xs mt-1 text-soft">${mixedText('ข้อมูลบิลจ่ายร่วมไม่ครบ กรุณาตรวจสอบจากเครื่องที่อัปเดตแล้ว','Mixed bill details are incomplete. Check from an updated device.')}</p>` : '';
 
     // รายการที่เพิ่งบันทึก → เด้งไฮไลต์ (ใช้ delay ติดลบ ถ้าถูกวาดใหม่ระหว่างเล่น แอนิเมชันจะไม่เริ่มใหม่)
     let flashCls = '', flashStyle = '';
@@ -10734,23 +11143,24 @@ function settlementRowsSignature(rows) {
           </div>
           <div class="text-xs text-soft flex items-center gap-1 flex-wrap">
             <i data-lucide="user" class="h-3 w-3"></i>
-            <span class="font-medium">${escapeHtml(displayPayerName(h.payer))}</span>
+            <span class="font-medium">${escapeHtml(h.mixedPoolAmount ? mixedText('จ่ายร่วม','Mixed payment') : displayPayerName(h.payer))}</span>
             <span class="text-muted">•</span>
             <span>${escapeHtml(involvedText)}</span>
           </div>
+          ${sources}
           ${noteHtml}
           <div class="flex flex-wrap justify-between items-center gap-y-1 pt-2 mt-2 border-t border-themed">
             <span class="text-[10px] text-muted mr-2">${time}</span>
             <div class="flex flex-wrap justify-end items-center gap-1 ml-auto">
-              ${h.type === 'Expense' ? `<button type="button" onclick="repeatExpense(this.closest('[data-hid]').dataset.hid)" class="surface-2 text-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium whitespace-nowrap">
+              ${h.type === 'Expense' && !h.brokenMixed ? `<button type="button" onclick="repeatExpense(this.closest('[data-hid]').dataset.hid)" class="surface-2 text-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium whitespace-nowrap">
                 <i data-lucide="copy" class="h-3 w-3" aria-hidden="true"></i> ${getLang() === 'en' ? 'Use again' : 'ใช้รายการนี้อีกครั้ง'}
               </button>` : ''}
               ${canEdit ? `<button onclick="editRecord('${String(h.id).replace(/'/g, "\\'")}')" class="accent-bg-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium">
                 <i data-lucide="edit-2" class="h-3 w-3"></i> ${t('edit')}
               </button>` : ''}
-              <button onclick="deleteRecord('${String(h.id).replace(/'/g, "\\'")}')" class="danger-bg-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium">
+              ${!h.brokenMixed ? `<button onclick="deleteRecord('${String(h.id).replace(/'/g, "\\'")}')" class="danger-bg-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium">
                 <i data-lucide="trash-2" class="h-3 w-3"></i> ${t('delete')}
-              </button>
+              </button>` : ''}
             </div>
           </div>
         </div>
