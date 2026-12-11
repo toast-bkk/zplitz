@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.70">
+  <meta name="zplitz-build" content="v3.71">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1304,6 +1304,17 @@
       .history-review-stamp.is-stamped .history-review-art { animation: none; }
     }
 
+    /* The per-bill override stays folded into the category row. */
+    .prepaid-options-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      min-height: 25px; min-width: 32px; padding: 0 6px;
+      border-radius: 7px; color: var(--text-2); font-size: 10px; font-weight: 700;
+      white-space: nowrap; touch-action: manipulation;
+    }
+    .prepaid-options-btn.is-prepaid, .prepaid-options-btn[aria-expanded="true"] { background: var(--warning-soft); color: var(--text); }
+    .prepaid-options-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+    .prepaid-options-btn svg { width: 15px; height: 15px; flex: none; }
+    .category-prepaid-mark { color: var(--warning); font-size: 10px; line-height: 1; }
     .header-icon-btn.active { background: var(--primary-soft); color: var(--primary); }
 
     /* ตัวเลือกภาษา 2 ปุ่ม */
@@ -2745,7 +2756,16 @@
 
     <!-- แถวที่ 1: ชื่อรายการ + หมวดหมู่ (แสดงแต่ emoji กด → dropdown) -->
     <div id="itemRow">
-      <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider" id="itemLabel" data-i18n="detail">ชื่อรายการ</label>
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <label for="item" class="text-[11px] font-semibold text-soft uppercase tracking-wider" id="itemLabel" data-i18n="detail">ชื่อรายการ</label>
+        <button type="button" id="prepaidOptions" class="prepaid-options-btn" onclick="toggleExpensePrepaidPanel()"
+                aria-controls="prepaidRow" aria-expanded="false" aria-label="ตัวเลือกจ่ายล่วงหน้าของรายการนี้">
+          <span id="prepaidStatus" data-i18n="prepaid_badge" hidden>จ่ายล่วงหน้า</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor">
+            <circle cx="5" cy="12" r="1.65"/><circle cx="12" cy="12" r="1.65"/><circle cx="19" cy="12" r="1.65"/>
+          </svg>
+        </button>
+      </div>
       <div class="flex gap-2 items-stretch">
         <div class="flex-1">
           <input type="text" id="item" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="เช่น เครื่องดื่ม">
@@ -2761,6 +2781,10 @@
                   aria-label="เลือกหมวดหมู่"></select>
         </div>
       </div>
+      <label id="prepaidRow" hidden class="flex items-start gap-2 mt-2 px-2 py-2 rounded-lg surface-2 cursor-pointer select-none">
+        <input type="checkbox" id="prepaidInput" onchange="changeExpensePrepaid()" class="mt-0.5 h-4 w-4 shrink-0" style="accent-color: var(--primary);">
+        <span class="text-xs text-soft leading-snug" data-i18n="prepaid_label">จ่ายล่วงหน้า (ไม่นับในค่าเฉลี่ยต่อวัน)</span>
+      </label>
     </div>
 
     <!-- แถวที่ 2: สกุลเงิน + จำนวนเงิน -->
@@ -2828,10 +2852,6 @@
     <div id="noteSection">
       <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">📝 Note</label>
       <textarea id="noteInput" rows="2" class="w-full py-2 px-3 input-themed rounded-lg text-sm resize-none" data-i18n-placeholder="note_placeholder" placeholder="โน้ตเพิ่มเติม (ไม่บังคับ)"></textarea>
-      <label id="prepaidRow" class="flex items-start gap-2 mt-2 cursor-pointer select-none">
-        <input type="checkbox" id="prepaidInput" class="mt-0.5 h-4 w-4 shrink-0" style="accent-color: var(--primary);">
-        <span class="text-xs text-soft leading-snug" data-i18n="prepaid_label">จ่ายล่วงหน้า เช่น ตั๋วเครื่องบิน/ที่พัก (ไม่นับในเฉลี่ยต่อวัน)</span>
-      </label>
     </div>
   </section>
 
@@ -3507,7 +3527,7 @@
       delete_trip: 'ลบทริปนี้',
       trash_trips: 'ทริปที่ลบแล้ว (กู้คืนได้ 7 วัน)',
       nav_plan: 'แผน', plan_title: 'แผนการเดินทาง', plan_hint: 'ตารางวัน เวลา สถานที่ พร้อมลิงก์ Google Maps', plan_add: 'เพิ่มจุด',
-      prepaid_label: 'จ่ายล่วงหน้า เช่น ตั๋วเครื่องบิน/ที่พัก (ไม่นับในเฉลี่ยต่อวัน)',
+      prepaid_label: 'จ่ายล่วงหน้า (ไม่นับในค่าเฉลี่ยต่อวัน)', prepaid_badge: 'จ่ายล่วงหน้า', prepaid_options: 'ตัวเลือกจ่ายล่วงหน้าของรายการนี้',
       delete_trip_msg: 'ทริปจะถูกเก็บไว้ 7 วัน กู้คืนได้ก่อนถูกลบถาวร',
       // Offline
       offline_banner: 'ออฟไลน์ — บันทึกจะ sync เมื่อกลับมาออนไลน์',
@@ -3690,7 +3710,7 @@
       delete_trip: 'Delete this trip',
       trash_trips: 'Deleted trips (restore within 7 days)',
       nav_plan: 'Plan', plan_title: 'Trip plan', plan_hint: 'Schedule of places with times and Google Maps links', plan_add: 'Add stop',
-      prepaid_label: 'Prepaid, e.g. flights/hotel (excluded from daily average)',
+      prepaid_label: 'Prepaid (excluded from daily average)', prepaid_badge: 'Prepaid', prepaid_options: 'Prepaid options for this expense',
       delete_trip_msg: 'The trip is kept for 7 days and can be restored before it is deleted for good.',
       offline_banner: 'Offline — saves will sync when back online',
       syncing: 'Syncing...',
@@ -5098,7 +5118,7 @@ function settlementRowsSignature(rows) {
           try { watchTrip(null); } catch (e) { console.warn('watch failed', e); }
           const emptyCats = Object.keys(catsObj || {}).sort().map(k => catsObj[k] || {})
             .filter(c => c.name !== '' && c.name != null)
-            .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim() }));
+            .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim(), prepaidDefault: c.prepaidDefault === true }));
           return { trips: [], activeTripId: null, hasPool: false, participants: [], participantProfiles: [], categories: emptyCats,
                    history: [], totalSpent: 0, settlements: [], balances: {}, pool: computePoolSummary([], []), trash, budget: 0, hasPlan: false, plan: [] };
         }
@@ -5118,7 +5138,7 @@ function settlementRowsSignature(rows) {
         const plan = toPlan(plansObj);
         const categories = Object.keys(catsObj || {}).sort().map(k => catsObj[k] || {})
           .filter(c => c.name !== '' && c.name != null)
-          .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim() }));
+          .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim(), prepaidDefault: c.prepaidDefault === true }));
 
         const rows = toRows(expObj);
         const history = rows.map(r => ({
@@ -5520,7 +5540,7 @@ function settlementRowsSignature(rows) {
     }
 
     // ---------- WRITE: Category ----------
-    async function addCategory(name, icon, tripId) {
+    async function addCategory(name, icon, tripId, prepaidDefault) {
       await online();
       const nm = String(name == null ? '' : name).trim();
       if (!nm) return getAppData(tripId);
@@ -5532,11 +5552,11 @@ function settlementRowsSignature(rows) {
         }
         let key = 'c' + Date.now();
         while (obj[key] !== undefined) key += 'x';
-        await write({ ['categories/' + key]: { name: nm, icon: icon || '📦' } });
+        await write({ ['categories/' + key]: { name: nm, icon: icon || '📦', ...(prepaidDefault === true ? {prepaidDefault:true} : {}) } });
       }
       return getAppData(tripId);
     }
-    async function editCategory(name, previous, displayName, icon) {
+    async function editCategory(name, previous, displayName, icon, prepaidDefault) {
       await online();
       const label = String(displayName ?? '').trim().normalize('NFC');
       icon = String(icon ?? '').trim();
@@ -5560,8 +5580,12 @@ function settlementRowsSignature(rows) {
           reason = en ? 'Enter one emoji.' : 'โปรดใส่อีโมจิ 1 ตัว';
           return;
         }
-        if (categoryDisplay(current) === label && (current.icon || '📦') === icon) return obj;
-        if (categoryDisplay(current) !== previous.name || (current.icon || '📦') !== previous.icon) {
+        const oldDefault = current.prepaidDefault === true;
+        const changeDefault = typeof prepaidDefault === 'boolean';
+        const desiredDefault = changeDefault ? prepaidDefault : oldDefault;
+        if (categoryDisplay(current) === label && (current.icon || '📦') === icon && desiredDefault === oldDefault) return obj;
+        if (!previous || categoryDisplay(current) !== previous.name || (current.icon || '📦') !== previous.icon ||
+            (changeDefault && oldDefault !== (previous.prepaidDefault === true))) {
           reason = en ? 'Category changed. Reopen the editor and retry.' : 'หมวดนี้ถูกแก้ไปแล้ว กรุณาเปิดหน้าแก้ไขอีกครั้ง';
           return;
         }
@@ -5573,6 +5597,10 @@ function settlementRowsSignature(rows) {
         const next = { ...current, icon };
         if (label === name) delete next.displayName;
         else next.displayName = label;
+        if (changeDefault) {
+          if (desiredDefault) next.prepaidDefault = true;
+          else delete next.prepaidDefault;
+        }
         return { ...obj, [id]: next };
       }, undefined, false), IO_TIMEOUT);
       if (!result.committed) throw new Error(reason || (en ? 'Could not edit the category.' : 'แก้ไขหมวดหมู่ไม่สำเร็จ'));
@@ -5581,7 +5609,7 @@ function settlementRowsSignature(rows) {
       const updated = snapshot || {};
       return { categories: Object.keys(updated).sort().map(k => updated[k] || {})
         .filter(c => c.name != null && String(c.name).trim())
-        .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim() })) };
+        .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim(), prepaidDefault: c.prepaidDefault === true })) };
     }
     async function deleteCategory(name, tripId) {
       await online();
@@ -5837,10 +5865,10 @@ function settlementRowsSignature(rows) {
       }
 
     } else if (fnName === 'addCategory') {
-      const name = args[0], icon = args[1];
+      const name = args[0], icon = args[1], prepaidDefault = args[3] === true;
       appState.categories = appState.categories || [];
       if (!appState.categories.some(c => c.name === name)) {
-        appState.categories.push({ name, icon: icon || '📦' });
+        appState.categories.push({ name, icon: icon || '📦', prepaidDefault });
       }
 
     } else if (fnName === 'addTrip') {
@@ -6419,7 +6447,7 @@ function settlementRowsSignature(rows) {
       // ล้าง form
       document.getElementById('amount').value = '';
       document.getElementById('item').value = '';
-      const ni = document.getElementById('noteInput'); if (ni) ni.value = ''; const ppx = document.getElementById('prepaidInput'); if (ppx) ppx.checked = false;
+      const ni = document.getElementById('noteInput'); if (ni) ni.value = ''; setExpensePrepaidDraft(null);
     }
     document.querySelectorAll('.page-view').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
@@ -6445,6 +6473,52 @@ function settlementRowsSignature(rows) {
   }
 
   // ============ FORM: Add ============
+  // null follows the category default. A true/false choice belongs only
+  // to this form (or the saved status of the bill being edited).
+  let prepaidDraftChoice = null;
+  function expensePrepaidDefault() {
+    const code = document.getElementById('category')?.value;
+    return appState.categories.find(category => category.name === code)?.prepaidDefault === true;
+  }
+  function setPrepaidPanel(open) {
+    const row = document.getElementById('prepaidRow');
+    const btn = document.getElementById('prepaidOptions');
+    if (!row || !btn) return;
+    const visible = open && document.getElementById('expenseType').value === 'Expense';
+    row.hidden = !visible;
+    btn.setAttribute('aria-expanded', String(visible));
+  }
+  function refreshExpensePrepaid() {
+    const box = document.getElementById('prepaidInput');
+    if (!box) return;
+    const isExpense = document.getElementById('expenseType').value === 'Expense';
+    const checked = isExpense && (prepaidDraftChoice ?? expensePrepaidDefault());
+    box.checked = checked;
+    const btn = document.getElementById('prepaidOptions');
+    btn.classList.toggle('is-prepaid', checked);
+    btn.setAttribute('aria-label', t('prepaid_options'));
+    btn.title = t('prepaid_options');
+    document.getElementById('prepaidStatus').hidden = !checked;
+    if (!isExpense) setPrepaidPanel(false);
+  }
+  function toggleExpensePrepaidPanel() {
+    setPrepaidPanel(document.getElementById('prepaidRow').hidden);
+  }
+  function changeExpensePrepaid() {
+    prepaidDraftChoice = document.getElementById('prepaidInput').checked;
+    refreshExpensePrepaid();
+  }
+  function setExpensePrepaidDraft(choice) {
+    prepaidDraftChoice = choice;
+    setPrepaidPanel(false);
+    refreshExpensePrepaid();
+  }
+  function prepaidForSave(type) {
+    if (type !== 'Expense') return false;
+    refreshExpensePrepaid();
+    return document.getElementById('prepaidInput').checked;
+  }
+
   function setExpenseType(type) {
     if (mixedEdit && type !== 'Expense') {
       return showToast(mixedText('บิลนี้เป็นรายจ่ายกลุ่มแบบจ่ายร่วม','This bill is a mixed-payment group expense.'));
@@ -6454,9 +6528,9 @@ function settlementRowsSignature(rows) {
       mixedEnabled = false;
       document.getElementById('mixedPoolPayment').classList.add('hidden');
     }
-    const prepaidRow = document.getElementById('prepaidRow');
     const itemRow = document.getElementById('itemRow');
-    if (prepaidRow) prepaidRow.hidden = type !== 'Expense';
+    setPrepaidPanel(false);
+    refreshExpensePrepaid();
     if (itemRow) itemRow.hidden = type !== 'Expense';
     const btnExp = document.getElementById('typeBtnExpense');
     const btnRep = document.getElementById('typeBtnRepayment');
@@ -6655,6 +6729,7 @@ function settlementRowsSignature(rows) {
     const name = sel.value;
     const cat = appState.categories.find(c => c.name === name);
     disp.innerText = cat ? cat.icon : '🏷️';
+    refreshExpensePrepaid();
   }
 
   function setSplitMode(mode) {
@@ -6923,7 +6998,7 @@ function settlementRowsSignature(rows) {
       try {
         appState = res;
         document.getElementById('topupPerPerson').value = '';
-        const ni = document.getElementById('noteInput'); if (ni) ni.value = ''; const ppx = document.getElementById('prepaidInput'); if (ppx) ppx.checked = false;
+        const ni = document.getElementById('noteInput'); if (ni) ni.value = ''; setExpensePrepaidDraft(null);
         updateAllUI();
         showToast(`เติมกองครบทุกคน (${appState.participants.length} คน)`, 'success');
         switchTab('view-summary');
@@ -7230,7 +7305,7 @@ function settlementRowsSignature(rows) {
       splitDetails: splitDetails,
       date: dateStr,
       note: (document.getElementById('noteInput') ? document.getElementById('noteInput').value : '') || '',
-      prepaid: type === 'Expense' && !!document.getElementById('prepaidInput')?.checked
+      prepaid: prepaidForSave(type)
     };
 
     if (isMixed) {
@@ -7274,7 +7349,7 @@ function settlementRowsSignature(rows) {
           document.getElementById('amount').value = '';
           document.getElementById('item').value = '';
           const ni = document.getElementById('noteInput'); if (ni) ni.value = '';
-          const pp = document.getElementById('prepaidInput'); if (pp) pp.checked = false;
+          setExpensePrepaidDraft(null);
           const tp = document.getElementById('tipPercent'); if (tp) tp.value = '';
           updateAllUI();
           calculateSplit();
@@ -7317,6 +7392,7 @@ function settlementRowsSignature(rows) {
 
   function cancelEdit(silent) {
     clearMixedDraft();
+    setExpensePrepaidDraft(null);
     const editingIdEl = document.getElementById('editingId');
     const wasEditing = editingIdEl && editingIdEl.value;
     if (editingIdEl) editingIdEl.value = '';
@@ -7334,7 +7410,7 @@ function settlementRowsSignature(rows) {
     if (wasEditing) {
       document.getElementById('amount').value = '';
       document.getElementById('item').value = '';
-      const ni = document.getElementById('noteInput'); if (ni) ni.value = ''; const ppx = document.getElementById('prepaidInput'); if (ppx) ppx.checked = false;
+      const ni = document.getElementById('noteInput'); if (ni) ni.value = ''; setExpensePrepaidDraft(null);
       const tp = document.getElementById('tipPercent'); if (tp) tp.value = '';
       const tpp = document.getElementById('topupPerPerson'); if (tpp) tpp.value = '';
       // reset payer (ไม่ให้ค้างที่ POOL หรือคนเดิม)
@@ -7451,7 +7527,7 @@ function settlementRowsSignature(rows) {
     field('item').value = rec.item || '';
     field('amount').value = formatThousands(String(amount));
     field('noteInput').value = '';
-    field('prepaidInput').checked = false;
+    setExpensePrepaidDraft(null);
     field('topupPerPerson').value = '';
     const now = new Date();
     field('expenseDate').value = [
@@ -7514,7 +7590,7 @@ function settlementRowsSignature(rows) {
     document.getElementById('currency').value = rec.currency;
     document.getElementById('exchangeRate').value = rec.exchangeRate || 1;
     document.getElementById('noteInput').value = rec.note || '';
-    { const ppx = document.getElementById('prepaidInput'); if (ppx) ppx.checked = !!rec.prepaid; }
+    setExpensePrepaidDraft(rec.prepaid === true);
     // วันที่ — แปลง ISO → YYYY-MM-DD สำหรับ <input type="date">
     const dateInput = document.getElementById('expenseDate');
     if (dateInput) {
@@ -7899,7 +7975,7 @@ function settlementRowsSignature(rows) {
     _prefilledDraftTripId = tripId;
     setExpenseType('Expense');
     for (const key of ['amount', 'noteInput', 'topupPerPerson', 'payer', 'repaymentTarget']) document.getElementById(key).value = '';
-    document.getElementById('prepaidInput').checked = false;
+    setExpensePrepaidDraft(null);
     document.getElementById('item').value = stop.place || planNameFromUrl(stop.mapUrl) || '';
     document.getElementById('expenseDate').value = planYMD(new Date());
     const category = document.getElementById('category');
@@ -8678,9 +8754,20 @@ function settlementRowsSignature(rows) {
     </div>`;
   }
 
+  function categoryPrepaidDefaultField() {
+    const en = getLang() === 'en';
+    return `<label class="flex gap-2 items-start rounded-lg surface-2 px-3 py-2.5 cursor-pointer">
+      <input type="checkbox" id="categoryPrepaidDefault" class="mt-0.5 h-4 w-4 shrink-0" style="accent-color: var(--primary);">
+      <span class="min-w-0">
+        <span class="block text-sm font-semibold text-main">${en ? 'Prepaid by default' : 'จ่ายล่วงหน้าเป็นค่าเริ่มต้น'}</span>
+        <span class="block mt-0.5 text-xs text-soft">${en ? 'For new group expenses in this category across trips. They are excluded from the daily average; past records do not change.' : 'ใช้กับรายจ่ายกลุ่มใหม่ในหมวดนี้ทุกทริป และไม่นับในค่าเฉลี่ยต่อวัน รายการเก่าไม่เปลี่ยน'}</span>
+      </span>
+    </label>`;
+  }
+
   function openEditCategoryModal(category) {
     const en = getLang() === 'en';
-    const previous = { name: categoryDisplay(category), icon: category.icon || '📦' };
+    const previous = { name: categoryDisplay(category), icon: category.icon || '📦', prepaidDefault: category.prepaidDefault === true };
     const modal = document.getElementById('inputModal');
     const submit = document.getElementById('inputModalSubmit');
     document.getElementById('inputModalTitle').innerText = en ? 'Edit category' : 'แก้ไขหมวดหมู่';
@@ -8692,13 +8779,15 @@ function settlementRowsSignature(rows) {
         <input type="text" id="modalInput2" class="w-full py-2 px-3 input-themed rounded-lg" maxlength="32" autocomplete="off">
       </label>
       <p class="text-xs text-soft">${en ? 'The name and emoji update in all trips using this category. Expenses and balances stay unchanged.' : 'ชื่อและอีโมจิจะเปลี่ยนในทุกทริปที่ใช้หมวดนี้ รายการเก่าและยอดเงินไม่เปลี่ยน'}</p>
+      ${categoryPrepaidDefaultField()}
       <button type="button" id="deleteCategoryFromEditor" class="block px-2 py-2 rounded-lg text-sm font-semibold" style="color: var(--danger)">
         ${en ? 'Delete category…' : 'ลบหมวด…'}
       </button>`;
     const name = document.getElementById('modalInput1'), emoji = document.getElementById('modalInput2');
     const remove = document.getElementById('deleteCategoryFromEditor');
     const confirming = () => !document.getElementById('confirmModal').classList.contains('hidden');
-    name.value = previous.name; emoji.value = previous.icon;
+    const prepaid = document.getElementById('categoryPrepaidDefault');
+    name.value = previous.name; emoji.value = previous.icon; prepaid.checked = previous.prepaidDefault;
     remove.addEventListener('click', () => {
       if (submit.disabled || confirming()) return;
       if (modal.contains(document.activeElement)) document.activeElement.blur();
@@ -8716,7 +8805,7 @@ function settlementRowsSignature(rows) {
       if (icon !== previous.icon && !isCategoryEmoji(icon)) return showToast(en ? 'Enter one emoji.' : 'โปรดใส่อีโมจิ 1 ตัว', 'error');
       submit.disabled = true; remove.disabled = true; showProgress();
       try {
-        const res = await fetchAPI('editCategory', [category.name, previous, label, icon]);
+        const res = await fetchAPI('editCategory', [category.name, previous, label, icon, prepaid.checked]);
         appState.categories = res.categories;
         persistActiveCache();
         updateAllUI();
@@ -8734,6 +8823,7 @@ function settlementRowsSignature(rows) {
     document.getElementById('inputModalBody').innerHTML = `
       <input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="ชื่อหมวดหมู่ เช่น ของฝาก" autocomplete="off" autocorrect="off" spellcheck="false" name="category-name">
       <input type="text" id="modalInput2" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="ใส่อิโมจิ 1 ตัว เช่น 🎁" maxlength="4">
+      ${categoryPrepaidDefaultField()}
     `;
     toggleModal('inputModal', true);
     setTimeout(() => document.getElementById('modalInput1').focus({ preventScroll: true }), 250);
@@ -8746,8 +8836,9 @@ function settlementRowsSignature(rows) {
           categoryNameMatches(c, key))) {
         return showToast(getLang() === 'en' ? 'Choose an unused category name.' : 'โปรดเลือกชื่อหมวดที่ยังไม่ได้ใช้', 'error');
       }
+      const prepaid = document.getElementById('categoryPrepaidDefault').checked;
       closeModal('inputModal');
-      callBackend('addCategory', [name, icon, appState.activeTripId], res => {
+      callBackend('addCategory', [name, icon, appState.activeTripId, prepaid], res => {
         appState = res;
         updateAllUI();
         showToast('เพิ่มหมวดหมู่สำเร็จ', 'success');
@@ -11354,11 +11445,20 @@ function settlementRowsSignature(rows) {
       chip.className = 'chip category-edit-chip surface-2 text-main border border-themed';
       const label = String(catLabel(c.name));
       chip.textContent = c.icon + ' ' + label;
+      if (c.prepaidDefault) {
+        const mark = document.createElement('span');
+        mark.className = 'category-prepaid-mark';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.textContent = '●';
+        chip.append(mark);
+      }
       const chevron = document.createElement('span');
       chevron.setAttribute('aria-hidden', 'true');
       chevron.textContent = '›';
       chip.append(chevron);
-      chip.setAttribute('aria-label', (en ? 'Edit ' : 'แก้ไข ') + label);
+
+      chip.setAttribute('aria-label', (en ? 'Edit ' : 'แก้ไข ') + label +
+        (c.prepaidDefault ? (en ? ', prepaid by default' : ', จ่ายล่วงหน้าเป็นค่าเริ่มต้น') : ''));
       chip.setAttribute('aria-haspopup', 'dialog');
       chip.addEventListener('click', () => openEditCategoryModal(c));
       return chip;
