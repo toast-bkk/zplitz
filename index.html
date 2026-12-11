@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.71">
+  <meta name="zplitz-build" content="v3.72">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -622,6 +622,13 @@
     }
 
     /* ===== Nav ===== */
+    /* These are controls, not document text. Keep native selection and
+       callouts available everywhere outside the bottom tab bar. */
+    .glass-nav, .glass-nav * {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
     .glass-nav {
       background: color-mix(in srgb, var(--surface) 92%, transparent);
       backdrop-filter: blur(14px) saturate(140%);
