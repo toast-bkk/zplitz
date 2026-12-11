@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.80">
+  <meta name="zplitz-build" content="v3.81">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1283,14 +1283,16 @@
       position: sticky; inset-block-start: 0; z-index: 6;
       display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px;
       padding-block: 5px 7px;
-      background: var(--bg);
+      background: transparent;
+      pointer-events: none;
     }
     .history-review-count {
       display: inline-flex; align-items: center; gap: 5px;
       border-radius: 999px; padding: 4px 8px; min-height: 28px;
       background: var(--surface-2); color: var(--text-2);
       font-size: 11px; font-weight: 700; line-height: 1.4; white-space: nowrap;
-      cursor: pointer; touch-action: manipulation;
+      box-shadow: var(--shadow);
+      cursor: pointer; touch-action: manipulation; pointer-events: auto;
       --history-count-dot: var(--text-3);
     }
     .history-review-count:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
@@ -12665,6 +12667,30 @@ function settlementRowsSignature(rows) {
     else requestAnimationFrame(refocus);
   }
 
+  // Small on-device click, not a recording or a network asset.
+  const AMOUNT_PAD_CLICK = 'data:audio/wav;base64,UklGRtQEAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YbAEAAAAAO7/VwHbBPIFEwmrBewDtwXRARr5Zvv1+cfybfRY9SL4xfyM/iwHggVUDV0GOv1xBmj+vPu79jj1U/yz9nj9cfv0BTIIvgnmEvkLKg7IA3YEBQMi9wLzrPYD8BPwc/OR9Tf9Ov/JBoMIAgrLCkUHmQowBzkGhf6X/ZT7Tfrt+JH5mv18////FgExAjoE2gXWArL+/v4u/b36g/oC+Oj83PuL/kb/6AMsBiII9QiIBmYJ0gNeAtH/UfxO+7P3LPik+E343fuY/Nn/mAEiA34EmgYfBGIFCgITArH/Hv+B/S/+nf36/XL+vwBmAfMBowLHAs8AdQHf/179Fv4k/E77sPvL/GD9qv5ZAeQBSAPiBPEESAUzBHMDRQGHADL+9vxg/OD7DvxE/HL9pv6b/6sAewHvAW4CxAECAt8A+//j/0n/o/4u/x7/3P9VADYBLgG7AecBggEAAVQAsf+K/qH9g/0L/Wj9zP09/k7/eAAaAUgCogK0At4ClgK9AQYBOgBs/5D+Xf7r/TL+JP73/iH/8/8yALEAxwC4AL8AcwATAKn/e/9e/2v/mf/P/zwAnwAXATEBWwFGAQYBtQAyAJb/F/+r/k/+Nv5A/pX++f6J/wYArgADAVgBlAGEAUgB8gCoAB8A0v+G/zP/O/8z/1r/i/+5//7/LQBAAEcAJQAgAN//wP+P/4f/jP+X/8L/BgBEAI0AvQDiAPMA6AC0AHMAKQDP/3v/Nv8N//n+Bf8k/1n/qv/0/zgAfwCmALwAtACoAHgAUwAbAPr/zv++/7n/vP/U/+n//v8VACAAIAAWAP//4v/G/7D/nP+b/53/t//W/wUAMgBaAH4AlQCeAJUAdwBUACEA8/+//5v/f/9v/3X/h/+h/8f/7f8PADAARABRAE0ARwA0ACMADwD9//T/7f/y//n/AwAQABgAHwAbABUACAD1/+H/zv+8/7P/sv+5/8r/4P/9/xkANABLAFkAXgBbAEsAOAAdAAIA5//R/8L/uv+6/8H/z//e//D/AQAOABcAGwAaABYADwAIAAIA/f/9////BAALABMAGQAdAB4AGgASAAYA+f/q/93/0v/L/8r/z//Z/+f/+P8JABoAJwAwADUAMwAtACIAFQAHAPn/7v/m/+L/4f/k/+n/8P/3//3/AgAEAAUABAABAP7//P/7//v//v8CAAcADQATABcAGQAYABUADwAHAP3/9P/r/+T/4P/e/+H/5v/u//f/AQAKABIAGAAbABsAGAATAA4ABwABAPv/+P/1//X/9v/4//r//P/+/////v/+//z/+v/5//j/+P/6//3/AQAFAAoADgARABIAEgAQAAwABwABAPv/9f/x/+7/7f/t//D/9P/5//7/AwAHAAoADAAMAAwACgAHAAUAAgAAAP///v/+//7//////wAAAAD///7//P/7//n/+P/4//n/+v/9////AgAFAAcACQAKAAoACQAHAAQAAgD///3/+//6//n/+f/6//v//f/+/wAAAQACAAIAAgACAAIAAgABAAEAAQAAAAAAAAABAAEAAQAAAAAAAAAAAP//////////////////AAAAAAAAAAAAAAAAAAA=';
+  let amountPadClickAudio;
+  function playAmountPadClick() {
+    if (document.hidden) return;
+    try {
+      if (!amountPadClickAudio) {
+        // A short, mixable UI sound rather than media playback. Leave any
+        // explicit session owned by another feature alone.
+        try {
+          const session = navigator.audioSession;
+          if (session?.type === 'auto') session.type = 'transient';
+        } catch {}
+        amountPadClickAudio = new Audio(AMOUNT_PAD_CLICK);
+        amountPadClickAudio.preload = 'auto';
+        amountPadClickAudio.volume = .72;
+      }
+      try { amountPadClickAudio.currentTime = 0; } catch {}
+      // Keep playback inside the trusted key gesture. A blocked sound must
+      // never keep the keypad from entering or committing the amount.
+      amountPadClickAudio.play()?.catch(() => {});
+    } catch {}
+  }
+
   function initAmountWebPad() {
     const pad = document.getElementById('amountWebPad');
     const useWeb = document.getElementById('amountUseWebPad');
@@ -12706,6 +12732,7 @@ function settlementRowsSignature(rows) {
         switchAmountKeypad(true);
         return;
       }
+      if (e.isTrusted) playAmountPadClick();
       if (key === 'done') {
         _suppressBlurUntil = 0;
         input.blur();
@@ -13052,6 +13079,7 @@ function settlementRowsSignature(rows) {
         e.preventDefault();
         e.stopPropagation();
         const op = btn.getAttribute('data-op');
+        if (e.isTrusted && isAmountPadVisible()) playAmountPadClick();
         // ใส่ visual feedback
         btn.style.transform = 'scale(0.92)';
         btn.style.background = 'var(--surface-3)';
