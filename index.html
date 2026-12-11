@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.79">
+  <meta name="zplitz-build" content="v3.80">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1280,15 +1280,21 @@
 
     /* Only outstanding review statuses appear under the History heading. */
     .history-review-summary:not([hidden]) {
+      position: sticky; inset-block-start: 0; z-index: 6;
       display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px;
+      padding-block: 5px 7px;
+      background: var(--bg);
     }
     .history-review-count {
       display: inline-flex; align-items: center; gap: 5px;
-      border-radius: 999px; padding: 3px 7px;
+      border-radius: 999px; padding: 4px 8px; min-height: 28px;
       background: var(--surface-2); color: var(--text-2);
       font-size: 11px; font-weight: 700; line-height: 1.4; white-space: nowrap;
+      cursor: pointer; touch-action: manipulation;
       --history-count-dot: var(--text-3);
     }
+    .history-review-count:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+    .history-review-card.history-review-target { outline: 2px solid var(--primary); outline-offset: 2px; }
     .history-review-count::before {
       content: ''; width: 5px; height: 5px; flex: none; border-radius: 50%;
       background: var(--history-count-dot);
@@ -11267,16 +11273,63 @@ function settlementRowsSignature(rows) {
       ? {changed: 'Edited', flagged: 'Needs checking', new: 'Not seen'}
       : {changed: 'มีการแก้ไข', flagged: 'รอตรวจสอบ', new: 'ยังไม่ได้ดู'};
     const markup = Object.keys(counts).filter(state => counts[state] > 0).map(state =>
-      `<span class="history-review-count history-review-count--${state}">${labels[state]} ${counts[state]}${en ? '' : ' รายการ'}</span>`
+      `<button type="button" data-review-jump="${state}" class="history-review-count history-review-count--${state}"
+        onclick="jumpToHistoryReview(this.dataset.reviewJump)">${labels[state]} ${counts[state]}${en ? '' : ' รายการ'}</button>`
     ).join('');
     if (summary.innerHTML !== markup) summary.innerHTML = markup;
     summary.hidden = !markup;
   }
+  let historyReviewJumpTarget, historyReviewJumpTimer;
+  function jumpToHistoryReview(state) {
+    if (!['new','changed','flagged'].includes(state)) return;
+    const list = document.getElementById('historyList');
+    const scroller = document.getElementById('appContent');
+    if (!list || !scroller || !document.getElementById('view-history')?.classList.contains('active')) return;
+    const findRow = () => list.querySelector(`.history-review-card[data-review-outline="${state}"]`);
+    let row = findRow();
+    if (!row) {
+      const marks = readHistoryReviewMarks(appState.activeTripId);
+      const candidates = historyBills(appState.history)
+        .filter(bill => !bill.brokenMixed && historyReviewStatus(bill, marks) === state);
+      if (!candidates.length) return;
+      // Keep current filters if possible; remove only what's hiding all matching bills.
+      if (historyFilter !== 'all' && !candidates.some(bill => bill.category === historyFilter)) {
+        historyFilter = 'all';
+        renderHistoryFilters();
+        updateHistoryUI();
+      }
+      if (!findRow()) {
+        const search = document.getElementById('historySearch');
+        if (search?.value) {
+          search.value = '';
+          updateHistoryUI();
+        }
+      }
+      row = findRow();
+    }
+    if (!row) return;
+    if (historyReviewJumpTarget) historyReviewJumpTarget.classList.remove('history-review-target');
+    clearTimeout(historyReviewJumpTimer);
+    historyReviewJumpTarget = row;
+    row.classList.add('history-review-target');
+    historyReviewJumpTimer = setTimeout(() => {
+      row.classList.remove('history-review-target');
+      historyReviewJumpTarget = null;
+    }, 1800);
+    row.setAttribute('tabindex', '-1');
+    row.focus({ preventScroll: true });
+    const item = row.getBoundingClientRect(), viewport = scroller.getBoundingClientRect();
+    const pinned = document.getElementById('historyReviewSummary')?.offsetHeight || 0;
+    const gap = Math.max(pinned + 8, (scroller.clientHeight - item.height + pinned) / 2);
+    const top = scroller.scrollTop + item.top - viewport.top - gap;
+    scroller.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+
   function historyReviewTitle(state, pending) {
     const en = getLang() === 'en';
     if (pending) return en ? 'Wait for this item to sync before marking it' : 'รอซิงก์รายการก่อนทำเครื่องหมาย';
     if (state === 'seen') return en ? 'Seen. Tap to flag for checking.' : 'ดูแล้ว แตะเพื่อติดตราตรวจสอบ';
-    if (state === 'flagged') return en ? 'Needs checking. Tap to clear the mark.' : 'ตรวจสอบ แตะเพื่อล้างตรา';
+    if (state === 'flagged') return en ? 'Needs checking. Tap to mark as seen.' : 'รอตรวจสอบ แตะเพื่อกลับเป็นดูแล้ว';
     if (state === 'changed') return en ? 'Edited since review. Tap to review again.' : 'มีการแก้ไข แตะเพื่อตรวจอีกครั้ง';
     return en ? 'Not reviewed. Tap to mark as reviewed.' : 'ยังไม่ได้ตรวจ แตะเพื่อทำเครื่องหมาย';
   }
@@ -11315,8 +11368,8 @@ function settlementRowsSignature(rows) {
     const marks = readHistoryReviewMarks(appState.activeTripId);
     const key = String(row.id);
     const state = historyReviewStatus(row, marks);
-    if (state === 'flagged') marks.delete(key);
-    else marks.set(key, (state === 'seen' ? HISTORY_REVIEW_FLAG : '') + historyReviewFingerprint(row));
+    // Clearing a check flag preserves the fact that this revision was seen.
+    marks.set(key, (state === 'seen' ? HISTORY_REVIEW_FLAG : '') + historyReviewFingerprint(row));
     try {
       localStorage.setItem(historyReviewKey(appState.activeTripId), JSON.stringify(Object.fromEntries(marks)));
     } catch (e) {
