@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.82">
+  <meta name="zplitz-build" content="v3.83">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1428,15 +1428,15 @@
     }
     .save-emoji-rain span {
       position: absolute;
-      top: -38px;
+      top: -45px;
       line-height: 1;
       opacity: 0;
-      animation: saveEmojiFall var(--fall-duration) var(--fall-delay) ease-in forwards;
+      animation: saveEmojiFall var(--fall-duration) var(--fall-delay) linear forwards;
     }
     @keyframes saveEmojiFall {
       0% { opacity: 0; transform: translateY(0) rotate(var(--fall-tilt)); }
-      18% { opacity: .95; }
-      68% { opacity: .72; }
+      16% { opacity: .92; }
+      76% { opacity: .79; }
       100% { opacity: 0; transform: translate(var(--fall-drift), var(--fall-distance)) rotate(12deg); }
     }
     .hist-new { animation: histNew 1.4s ease-out both; }
@@ -7134,25 +7134,33 @@ function settlementRowsSignature(rows) {
   const FLASH_MS = 1400;
 
   function rainSavedCategory(icon, top) {
+    // A quick second save replaces the previous celebration rather than stacking it.
+    document.querySelector('.save-emoji-rain')?.remove();
     const layer = document.createElement('div');
     layer.className = 'save-emoji-rain';
     layer.setAttribute('aria-hidden', 'true');
     layer.style.setProperty('--save-rain-top', Math.max(0, top) + 'px');
     const fall = Math.max(160, Math.min(430, (window.innerHeight - top) * .68));
+    const sizes = [17, 29, 21, 37, 24, 33];
+    let lastFall = 0;
     [12, 25, 39, 53, 67, 81].forEach((lane, i) => {
+      const size = sizes[i];
+      const delay = i * 82;
+      const duration = 1500 + (size - 17) * 34;
+      lastFall = Math.max(lastFall, duration + delay);
       const emoji = document.createElement('span');
       emoji.textContent = icon;
       emoji.style.left = lane + '%';
-      emoji.style.fontSize = (20 + (i % 3) * 4) + 'px';
+      emoji.style.fontSize = size + 'px';
       emoji.style.setProperty('--fall-distance', (fall - (i % 3) * 24) + 'px');
       emoji.style.setProperty('--fall-drift', (i % 2 ? 18 : -15) + 'px');
       emoji.style.setProperty('--fall-tilt', (i % 2 ? -16 : 10) + 'deg');
-      emoji.style.setProperty('--fall-duration', (620 + (i % 3) * 68) + 'ms');
-      emoji.style.setProperty('--fall-delay', i * 45 + 'ms');
+      emoji.style.setProperty('--fall-duration', duration + 'ms');
+      emoji.style.setProperty('--fall-delay', delay + 'ms');
       layer.appendChild(emoji);
     });
     document.body.appendChild(layer);
-    setTimeout(() => layer.remove(), 1100);
+    setTimeout(() => layer.remove(), lastFall + 90);
   }
 
   function flyToHistory(data, resetSavedForm) {
