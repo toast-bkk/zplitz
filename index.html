@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.86">
+  <meta name="zplitz-build" content="v3.87">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2421,7 +2421,7 @@
       border: 1px solid var(--border); min-width: 0;
     }
     .settlement-group--locked { background: var(--primary-soft); }
-    /* Give new transfers their own slate-blue frame; green belongs to the paid button. */
+    /* Give new transfers their own slate-blue frame. */
     .settlement-group--new {
       background: #eaf0f6;
       border-color: #9bafc2;
@@ -2435,12 +2435,26 @@
       font-size: 12px; font-weight: 800; color: var(--text);
     }
     .settlement-bucket > svg { width: 15px; height: 15px; flex: none; }
-    .settlement-row-actions { display: flex; justify-content: flex-end; padding: 0 10px 4px; }
+    .settlement-transfer-row {
+      position: relative; display: flex; align-items: center; gap: 8px;
+      padding: 9px 11px 9px 14px;
+    }
+    .settlement-transfer-row::before {
+      content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--danger);
+    }
+    .settlement-transfer-value {
+      display: grid; justify-items: end; gap: 2px; min-width: 0; max-width: 56%;
+      text-align: end;
+    }
+    .settlement-transfer-amount {
+      line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+    }
     .settlement-paid-secondary {
       min-height: 38px; min-width: 44px; padding: 4px 8px; border-radius: 8px;
       display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      border: 1px solid var(--border); background: transparent;
       color: var(--text-2); font-size: 12px; font-weight: 600;
-      touch-action: manipulation;
+      white-space: nowrap; touch-action: manipulation;
     }
     @media (hover: hover) {
       .settlement-paid-secondary:hover { background: var(--surface-2); color: var(--text); }
@@ -10288,22 +10302,21 @@ function settlementRowsSignature(rows) {
 
     const rowHtml = (s, idx) => `
         <div class="surface border border-themed shadow-soft rounded-xl overflow-hidden">
-          <div class="flex items-center justify-between p-3.5 relative">
-            <div class="absolute left-0 top-0 bottom-0 w-1.5" style="background: var(--danger);"></div>
-            <div class="pl-2 min-w-0 flex-1">
-              <div class="flex items-center gap-1.5 text-sm font-bold text-main truncate">
-                ${escapeHtml(participantText(s.from))} <i data-lucide="arrow-right" class="h-3.5 w-3.5 text-muted shrink-0"></i> ${escapeHtml(participantText(s.to))}
+          <div class="settlement-transfer-row">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 text-sm font-bold text-main">
+                <span class="min-w-0 truncate">${escapeHtml(participantText(s.from))}</span>
+                <i data-lucide="arrow-right" class="h-3.5 w-3.5 text-muted shrink-0" aria-hidden="true"></i>
+                <span class="min-w-0 truncate">${escapeHtml(participantText(s.to))}</span>
               </div>
               <span class="text-[10px] text-muted">${t('transfer_to')}</span>
             </div>
-            <div class="text-right shrink-0">
-              <span class="block text-lg font-black danger-text">${baht(s.amount)}</span>
+            <div class="settlement-transfer-value">
+              <span class="settlement-transfer-amount block text-lg font-black danger-text">${baht(s.amount)}</span>
+              <button type="button" onclick="markAsPaid(${idx})" class="settlement-paid-secondary">
+                <i data-lucide="check" class="h-3.5 w-3.5" aria-hidden="true"></i> ${t('mark_paid')}
+              </button>
             </div>
-          </div>
-          <div class="settlement-row-actions">
-            <button type="button" onclick="markAsPaid(${idx})" class="settlement-paid-secondary">
-              <i data-lucide="check" class="h-3.5 w-3.5" aria-hidden="true"></i> ${t('mark_paid')}
-            </button>
           </div>
         </div>
     `;
