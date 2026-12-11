@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.77">
+  <meta name="zplitz-build" content="v3.78">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1277,6 +1277,30 @@
       100% { transform: rotate(-9deg); opacity: 1; }
     }
     @media (prefers-reduced-motion: reduce) { .plan-stamp-new .plan-stamp-art { animation: none; } }
+
+    /* Only outstanding review statuses appear under the History heading. */
+    .history-review-summary:not([hidden]) {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px;
+    }
+    .history-review-count {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: 999px; padding: 3px 7px;
+      background: var(--surface-2); color: var(--text-2);
+      font-size: 11px; font-weight: 700; line-height: 1.4; white-space: nowrap;
+      --history-count-dot: var(--text-3);
+    }
+    .history-review-count::before {
+      content: ''; width: 5px; height: 5px; flex: none; border-radius: 50%;
+      background: var(--history-count-dot);
+    }
+    .history-review-count--changed {
+      background: var(--warning-soft); --history-count-dot: var(--warning);
+      color: color-mix(in srgb, var(--warning) 46%, var(--text));
+    }
+    .history-review-count--flagged {
+      background: var(--danger-soft); --history-count-dot: var(--danger);
+      color: color-mix(in srgb, var(--danger) 52%, var(--text));
+    }
 
     /* Review status changes only the History card outline, not its size. */
     .history-review-card[data-review-outline="new"] { border-color: #fff; }
@@ -3158,6 +3182,8 @@
     <h3 class="font-bold text-main text-lg" data-i18n="history_title">ประวัติรายการ</h3>
     <span class="text-xs text-soft" id="historyCount">0 รายการ</span>
   </div>
+
+  <div id="historyReviewSummary" class="history-review-summary zp-static-control" role="status" aria-atomic="true" hidden></div>
 
   <div id="historyFilters" class="zp-static-control flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar"></div>
 
@@ -11217,6 +11243,25 @@ function settlementRowsSignature(rows) {
     if (savedFingerprint !== historyReviewFingerprint(row)) return 'changed';
     return flagged ? 'flagged' : 'seen';
   }
+  function renderHistoryReviewSummary(bills, marks) {
+    const summary = document.getElementById('historyReviewSummary');
+    if (!summary) return;
+    const counts = {changed: 0, flagged: 0, new: 0};
+    for (const bill of bills) {
+      if (bill.brokenMixed) continue; // Incomplete bills have no review stamp.
+      const state = historyReviewStatus(bill, marks);
+      if (state !== 'seen') counts[state]++;
+    }
+    const en = getLang() === 'en';
+    const labels = en
+      ? {changed: 'Edited', flagged: 'Needs checking', new: 'Not seen'}
+      : {changed: 'มีการแก้ไข', flagged: 'รอตรวจสอบ', new: 'ยังไม่ได้ดู'};
+    const markup = Object.keys(counts).filter(state => counts[state] > 0).map(state =>
+      `<span class="history-review-count history-review-count--${state}">${labels[state]} ${counts[state]}${en ? '' : ' รายการ'}</span>`
+    ).join('');
+    if (summary.innerHTML !== markup) summary.innerHTML = markup;
+    summary.hidden = !markup;
+  }
   function historyReviewTitle(state, pending) {
     const en = getLang() === 'en';
     if (pending) return en ? 'Wait for this item to sync before marking it' : 'รอซิงก์รายการก่อนทำเครื่องหมาย';
@@ -11276,6 +11321,7 @@ function settlementRowsSignature(rows) {
     button.title = title;
     button.innerHTML = historyReviewArt(status);
     button.classList.toggle('is-stamped', status === 'seen' || status === 'flagged');
+    renderHistoryReviewSummary(historyBills(appState.history), marks);
   }
   window.addEventListener('storage', event => {
     if (appState.activeTripId && (event.key === null || event.key === historyReviewKey(appState.activeTripId)) &&
@@ -11286,6 +11332,7 @@ function settlementRowsSignature(rows) {
     // Filter by category
     const marks = readHistoryReviewMarks(appState.activeTripId);
     const bills = historyBills(appState.history);
+    renderHistoryReviewSummary(bills, marks);
     let filtered = historyFilter === 'all' ? bills : bills.filter(h => h.category === historyFilter);
 
     // Filter by search query
