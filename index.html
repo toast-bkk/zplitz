@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.84">
+  <meta name="zplitz-build" content="v3.85">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -12733,25 +12733,74 @@ function settlementRowsSignature(rows) {
 
   // Small on-device click, not a recording or a network asset.
   const AMOUNT_PAD_CLICK = 'data:audio/wav;base64,UklGRtQEAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YbAEAAAAAO7/VwHbBPIFEwmrBewDtwXRARr5Zvv1+cfybfRY9SL4xfyM/iwHggVUDV0GOv1xBmj+vPu79jj1U/yz9nj9cfv0BTIIvgnmEvkLKg7IA3YEBQMi9wLzrPYD8BPwc/OR9Tf9Ov/JBoMIAgrLCkUHmQowBzkGhf6X/ZT7Tfrt+JH5mv18////FgExAjoE2gXWArL+/v4u/b36g/oC+Oj83PuL/kb/6AMsBiII9QiIBmYJ0gNeAtH/UfxO+7P3LPik+E343fuY/Nn/mAEiA34EmgYfBGIFCgITArH/Hv+B/S/+nf36/XL+vwBmAfMBowLHAs8AdQHf/179Fv4k/E77sPvL/GD9qv5ZAeQBSAPiBPEESAUzBHMDRQGHADL+9vxg/OD7DvxE/HL9pv6b/6sAewHvAW4CxAECAt8A+//j/0n/o/4u/x7/3P9VADYBLgG7AecBggEAAVQAsf+K/qH9g/0L/Wj9zP09/k7/eAAaAUgCogK0At4ClgK9AQYBOgBs/5D+Xf7r/TL+JP73/iH/8/8yALEAxwC4AL8AcwATAKn/e/9e/2v/mf/P/zwAnwAXATEBWwFGAQYBtQAyAJb/F/+r/k/+Nv5A/pX++f6J/wYArgADAVgBlAGEAUgB8gCoAB8A0v+G/zP/O/8z/1r/i/+5//7/LQBAAEcAJQAgAN//wP+P/4f/jP+X/8L/BgBEAI0AvQDiAPMA6AC0AHMAKQDP/3v/Nv8N//n+Bf8k/1n/qv/0/zgAfwCmALwAtACoAHgAUwAbAPr/zv++/7n/vP/U/+n//v8VACAAIAAWAP//4v/G/7D/nP+b/53/t//W/wUAMgBaAH4AlQCeAJUAdwBUACEA8/+//5v/f/9v/3X/h/+h/8f/7f8PADAARABRAE0ARwA0ACMADwD9//T/7f/y//n/AwAQABgAHwAbABUACAD1/+H/zv+8/7P/sv+5/8r/4P/9/xkANABLAFkAXgBbAEsAOAAdAAIA5//R/8L/uv+6/8H/z//e//D/AQAOABcAGwAaABYADwAIAAIA/f/9////BAALABMAGQAdAB4AGgASAAYA+f/q/93/0v/L/8r/z//Z/+f/+P8JABoAJwAwADUAMwAtACIAFQAHAPn/7v/m/+L/4f/k/+n/8P/3//3/AgAEAAUABAABAP7//P/7//v//v8CAAcADQATABcAGQAYABUADwAHAP3/9P/r/+T/4P/e/+H/5v/u//f/AQAKABIAGAAbABsAGAATAA4ABwABAPv/+P/1//X/9v/4//r//P/+/////v/+//z/+v/5//j/+P/6//3/AQAFAAoADgARABIAEgAQAAwABwABAPv/9f/x/+7/7f/t//D/9P/5//7/AwAHAAoADAAMAAwACgAHAAUAAgAAAP///v/+//7//////wAAAAD///7//P/7//n/+P/4//n/+v/9////AgAFAAcACQAKAAoACQAHAAQAAgD///3/+//6//n/+f/6//v//f/+/wAAAQACAAIAAgACAAIAAgABAAEAAQAAAAAAAAABAAEAAQAAAAAAAAAAAP//////////////////AAAAAAAAAAAAAAAAAAA=';
-  let amountPadClickAudio;
-  function playAmountPadClick() {
-    if (document.hidden) return;
-    try {
-      if (!amountPadClickAudio) {
-        // A short, mixable UI sound rather than media playback. Leave any
-        // explicit session owned by another feature alone.
-        try {
-          const session = navigator.audioSession;
-          if (session?.type === 'auto') session.type = 'transient';
-        } catch {}
-        amountPadClickAudio = new Audio(AMOUNT_PAD_CLICK);
+  let amountPadClickAudio, amountPadAudioContext, amountPadClickBuffer, amountPadClock;
+  let amountPadContextTried = false;
+  function prepareAmountPadAudio(resume = false) {
+    if (document.hidden || !isAmountPadVisible()) return;
+    if (!amountPadClickAudio) {
+      // Preload a fallback for browsers where low-latency audio is unavailable.
+      try {
+        const session = navigator.audioSession;
+        if (session?.type === 'auto') session.type = 'transient';
+      } catch {}
+      try {
+        amountPadClickAudio = new Audio();
         amountPadClickAudio.preload = 'auto';
         amountPadClickAudio.volume = .72;
+        amountPadClickAudio.src = AMOUNT_PAD_CLICK;
+        amountPadClickAudio.load();
+      } catch {}
+    }
+    if (!amountPadContextTried || amountPadAudioContext?.state === 'closed') {
+      amountPadContextTried = true;
+      try {
+        const Context = window.AudioContext || window.webkitAudioContext;
+        if (Context) {
+          amountPadAudioContext = new Context({ latencyHint: 'interactive' });
+          // The embedded mono PCM has a standard 44-byte WAV header.
+          // Read it once on opening the pad; key presses don't decode or seek.
+          const raw = Uint8Array.from(atob(AMOUNT_PAD_CLICK.split(',')[1]), c => c.charCodeAt(0));
+          const pcm = new DataView(raw.buffer);
+          const count = pcm.getUint32(40, true) / 2;
+          amountPadClickBuffer = amountPadAudioContext.createBuffer(1, count, pcm.getUint32(24, true));
+          const channel = amountPadClickBuffer.getChannelData(0);
+          for (let i = 0; i < count; i++) channel[i] = pcm.getInt16(44 + 2*i, true) * (.72 / 32768);
+          amountPadClock = { ctx: amountPadAudioContext, time: amountPadAudioContext.currentTime, at: performance.now() };
+        }
+      } catch {}
+    }
+    const ctx = amountPadAudioContext;
+    if (resume && ctx && ctx.state !== 'running') {
+      // Best effort on the input tap. A rejected or stalled resume must not queue clicks.
+      try { ctx.resume()?.catch(() => {}); } catch {}
+    }
+  }
+
+  function playAmountPadClick() {
+    if (document.hidden) return;
+    prepareAmountPadAudio(true);
+    const ctx = amountPadAudioContext;
+    if (ctx?.state === 'running' && amountPadClickBuffer) {
+      const now = performance.now(), time = ctx.currentTime;
+      // Some installed web apps return from the background with a frozen audio clock.
+      if (amountPadClock?.ctx !== ctx || time > amountPadClock.time) amountPadClock = { ctx, time, at: now };
+      if (now - amountPadClock.at < 95) {
+        try {
+          const key = ctx.createBufferSource();
+          key.buffer = amountPadClickBuffer;
+          key.connect(ctx.destination);
+          key.onended = () => key.disconnect();
+          key.start(0);
+          return;
+        } catch {}
       }
-      try { amountPadClickAudio.currentTime = 0; } catch {}
-      // Keep playback inside the trusted key gesture. A blocked sound must
-      // never keep the keypad from entering or committing the amount.
-      amountPadClickAudio.play()?.catch(() => {});
+    }
+    const fallback = amountPadClickAudio;
+    // Don't queue late clicks while the fallback is still loading.
+    if (!fallback || fallback.readyState < 2) return;
+    try {
+      if (!fallback.ended && fallback.currentTime > 0) fallback.currentTime = 0;
+      fallback.play()?.catch(() => {});
     } catch {}
   }
 
@@ -12765,6 +12814,9 @@ function settlementRowsSignature(rows) {
       document.addEventListener('pointerdown', prime, true);
       document.addEventListener('touchstart', prime, { capture: true, passive: true });
       document.addEventListener('focus', prime, true);
+      document.addEventListener('click', event => {
+        if (event.isTrusted && isPhoneNumericField(event.target)) prepareAmountPadAudio(true);
+      }, true);
       new MutationObserver(records => {
         for (const record of records) {
           record.addedNodes.forEach(node => {
@@ -12777,8 +12829,11 @@ function settlementRowsSignature(rows) {
     syncAmountWebPad();
     useWeb.addEventListener('pointerdown', e => e.preventDefault());
     useWeb.addEventListener('mousedown', e => e.preventDefault());
-    useWeb.addEventListener('click', () => {
-      if (!useWeb.hidden) switchAmountKeypad(false);
+    useWeb.addEventListener('click', event => {
+      if (!useWeb.hidden) {
+        switchAmountKeypad(false);
+        if (event.isTrusted) prepareAmountPadAudio(true);
+      }
     });
     pad.addEventListener('pointerdown', e => {
       if (e.target.closest('button[data-key]')) e.preventDefault();
@@ -12833,6 +12888,7 @@ function settlementRowsSignature(rows) {
     strip.classList.add('show');
     strip.setAttribute('aria-hidden', 'false');
     syncAmountWebPad();
+    prepareAmountPadAudio();
     positionCalcStrip();
     updateCalcPreview();
   }
