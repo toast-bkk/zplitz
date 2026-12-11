@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.75">
+  <meta name="zplitz-build" content="v3.76">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1277,6 +1277,16 @@
       100% { transform: rotate(-9deg); opacity: 1; }
     }
     @media (prefers-reduced-motion: reduce) { .plan-stamp-new .plan-stamp-art { animation: none; } }
+
+    /* Review status changes only the History card outline, not its size. */
+    .history-review-card[data-review-outline="new"] { border-color: #fff; }
+    :root:not(.dark) .history-review-card[data-review-outline="new"] {
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 70%, var(--bg)), var(--shadow);
+    }
+    .dark .history-review-card[data-review-outline="new"] { border-color: rgba(255,255,255,.72); }
+    .history-review-card[data-review-outline="changed"] { border-color: #bd8d27; }
+    .dark .history-review-card[data-review-outline="changed"] { border-color: #e4b94c; }
+    .history-review-card[data-review-outline="flagged"] { border-color: var(--danger); }
 
     /* A small ink mark in History's existing icon column, never a new row. */
     .history-review-rail { position: relative; width: 40px; flex: 0 0 40px; }
@@ -11225,9 +11235,8 @@ function settlementRowsSignature(rows) {
       ${label ? '<span>' + label + '</span>' : ''}
     </span>`;
   }
-  function historyReviewButton(row, marks) {
+  function historyReviewButton(row, state) {
     if (row.brokenMixed) return '';
-    const state = historyReviewStatus(row, marks);
     const title = escapeHtml(historyReviewTitle(state, row._pending));
     return `<button type="button" class="history-review-stamp" data-review="${state}"
       onclick="toggleHistoryReview(this)" title="${title}" aria-label="${title}" ${row._pending ? 'disabled' : ''}>
@@ -11236,7 +11245,8 @@ function settlementRowsSignature(rows) {
   }
   function toggleHistoryReview(button) {
     if (button.disabled || !appState.activeTripId) return;
-    const id = button.closest('[data-hid]')?.dataset.hid;
+    const card = button.closest('[data-hid]');
+    const id = card?.dataset.hid;
     const row = id ? findHistoryBill(id) : null;
     if (!row || row.brokenMixed || row._pending) return;
     const marks = readHistoryReviewMarks(appState.activeTripId);
@@ -11253,6 +11263,7 @@ function settlementRowsSignature(rows) {
     const status = historyReviewStatus(row, marks);
     const title = historyReviewTitle(status, false);
     button.dataset.review = status;
+    card.dataset.reviewOutline = status;
     button.setAttribute('aria-label', title);
     button.title = title;
     button.innerHTML = historyReviewArt(status);
@@ -11399,11 +11410,12 @@ function settlementRowsSignature(rows) {
       if (elapsed < FLASH_MS) { flashCls = ' hist-new'; flashStyle = ` style="animation-delay:-${elapsed}ms"`; }
     }
 
+    const review = h.brokenMixed ? 'unavailable' : historyReviewStatus(h, marks);
     return `
-      <div data-hid="${escapeHtml(String(h.id))}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 card-hover${flashCls}"${flashStyle}>
+      <div data-hid="${escapeHtml(String(h.id))}" data-review-outline="${review}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 card-hover history-review-card${flashCls}"${flashStyle}>
         <div class="history-review-rail zp-static-control">
           <div class="w-10 h-10 rounded-full flex items-center justify-center text-xl ${iconBgClass} shrink-0">${cIcon}</div>
-          ${historyReviewButton(h, marks)}
+          ${historyReviewButton(h, review)}
         </div>
         <div class="flex-1 min-w-0">
           <div class="flex justify-between items-start mb-0.5 gap-2">
