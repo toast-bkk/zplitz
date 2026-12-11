@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.85">
+  <meta name="zplitz-build" content="v3.86">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2435,6 +2435,17 @@
       font-size: 12px; font-weight: 800; color: var(--text);
     }
     .settlement-bucket > svg { width: 15px; height: 15px; flex: none; }
+    .settlement-row-actions { display: flex; justify-content: flex-end; padding: 0 10px 4px; }
+    .settlement-paid-secondary {
+      min-height: 38px; min-width: 44px; padding: 4px 8px; border-radius: 8px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      color: var(--text-2); font-size: 12px; font-weight: 600;
+      touch-action: manipulation;
+    }
+    @media (hover: hover) {
+      .settlement-paid-secondary:hover { background: var(--surface-2); color: var(--text); }
+    }
+    .settlement-paid-secondary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 
     /* ===== Balance Card (settle page) — redesigned ===== */
     .balance-card {
@@ -5817,13 +5828,15 @@ function settlementRowsSignature(rows) {
         if (row.bucket==='locked') record.settlementLockRow=row.key;
         record.date=nowStamp();record.tz=tzName();
         await checkLease();
-        const updates={['expenses/'+tripId+'/pay_'+uniqueTs()+'_'+Math.random().toString(36).slice(2,7)]:record};
+        const paymentId='pay_'+uniqueTs()+'_'+Math.random().toString(36).slice(2,7);
+        const updates={['expenses/'+tripId+'/'+paymentId]:record};
         if (row.bucket==='locked' && rows.filter(x=>x.bucket==='locked').length===1) {
           // The final locked payment and turning the switch off are a single write.
           updates['trips/'+tripId+'/settlementLock']=null;
         }
         await write(updates);
-        return getAppData(tripId);
+        const res = await getAppData(tripId);
+        return {...res, _newId: paymentId};
       });
     }
 
@@ -5936,6 +5949,8 @@ function settlementRowsSignature(rows) {
         details: d.splitDetails || {}, note: d.note || '', type: d.type || 'Expense', prepaid: d.prepaid === true,
         _pending: true
       };
+      // Local-only receipt intent; expenseFields() does not send it to the ledger.
+      if (rec.type === 'Repayment' && d._receivedHere) rec._receivedHere = d._receivedHere;
       appState.history = appState.history || [];
       appState.history.unshift(rec);
       if (!NON_SPEND.includes(rec.type)) appState.totalSpent = (appState.totalSpent || 0) + base;
@@ -8867,7 +8882,7 @@ function settlementRowsSignature(rows) {
           <div class="text-sm font-bold" style="color:${pay ? 'var(--danger)' : 'var(--success)'}">${baht(s.amount)}</div>
           ${s.bucket ? `<div class="text-[10px] text-soft">${settlementBucketName(s.bucket,en)}</div>` : ''}
         </div>
-        <button onclick="markAsPaid(${idx})" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${pay ? (en ? 'Paid' : 'จ่ายแล้ว') : (en ? 'Received' : 'ได้รับแล้ว')}</button>
+        <button onclick="markAsPaid(${idx}${pay ? '' : ', true'})" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${pay ? (en ? 'Paid' : 'จ่ายแล้ว') : (en ? 'Received' : 'ได้รับแล้ว')}</button>
       </div>`;
     }).join('');
     box.innerHTML = `<section aria-labelledby="myBalanceTitle" class="surface my-balance-panel rounded-2xl p-4 shadow-soft border">
@@ -10093,13 +10108,14 @@ function settlementRowsSignature(rows) {
     );
   }
 
-  async function runSettlementLockAction(method, args, tripId, success) {
+  async function runSettlementLockAction(method, args, tripId, success, receipt = null) {
     if (settlementLockBusy) return;
     settlementLockBusy=true;
     renderSettlementLockControl();
     showProgress();
     try {
       const res=await fetchAPI(method,args);
+      if (receipt && method === 'markLockedSettlementPaid') rememberSelfReceivedReview(res, receipt);
       if (appState.activeTripId===tripId && res.activeTripId===tripId) {
         appState=res; persistActiveCache(); updateAllUI();
       }
@@ -10284,9 +10300,11 @@ function settlementRowsSignature(rows) {
               <span class="block text-lg font-black danger-text">${baht(s.amount)}</span>
             </div>
           </div>
-          <button onclick="markAsPaid(${idx})" class="w-full py-2.5 text-xs font-semibold border-t border-themed success-bg-soft flex items-center justify-center gap-1.5">
-            <i data-lucide="check" class="h-3.5 w-3.5"></i> ${t('mark_paid')}
-          </button>
+          <div class="settlement-row-actions">
+            <button type="button" onclick="markAsPaid(${idx})" class="settlement-paid-secondary">
+              <i data-lucide="check" class="h-3.5 w-3.5" aria-hidden="true"></i> ${t('mark_paid')}
+            </button>
+          </div>
         </div>
     `;
     if (!rows.some(s => s.bucket)) {
@@ -10311,11 +10329,18 @@ function settlementRowsSignature(rows) {
   // ============ Mark as Paid ============
   // เมื่อกด "จ่ายแล้ว" จะสร้างรายการ Repayment อัตโนมัติ (from → to ด้วยจำนวนเงินนั้น)
   // ทำให้ยอดในระบบ balanced โดยไม่ต้องเปิดหน้าบันทึก
-  function markAsPaid(settlementIdx) {
+  function markAsPaid(settlementIdx, received = false) {
     const rows=visibleSettlementRows();
     const s = rows[settlementIdx];
     if (!s || settlementLockBusy) return;
     const tripId=appState.activeTripId, lockId=appState.settlementLock?.id || '';
+    const receipt = received ? {tripId, recipient: s.to, payer: s.from, amount: s.amount} : null;
+    const sameReceiver = () => !receipt ||
+      (receipt.recipient !== receipt.payer && historyReviewViewer() === receipt.recipient);
+    const showReceiverChanged = () => showToast(getLang() === 'en'
+      ? 'Your selected name changed. Check who is receiving the payment.'
+      : 'ชื่อที่เลือกเปลี่ยนไป กรุณาตรวจชื่อผู้รับก่อนกดยืนยัน');
+    if (!sameReceiver()) return showReceiverChanged();
     const shown=settlementRowsSignature(rows);
     if (lockId && !settlementLockActionReady()) {
       return settlementLockNotice(getLang()==='en'?'Sync before marking a locked transfer paid.':'ซิงก์ยอดก่อนกดจ่ายแล้วในชุดที่ล็อก');
@@ -10328,9 +10353,10 @@ function settlementRowsSignature(rows) {
             settlementRowsSignature(visibleSettlementRows())!==shown) {
           return showToast(getLang()==='en'?'The transfer changed. Please check the latest amount.':'ยอดโอนเปลี่ยนแล้ว กรุณาตรวจยอดใหม่');
         }
+        if (!sameReceiver()) return showReceiverChanged();
         if (lockId) {
           if (!settlementLockActionReady()) return settlementLockNotice(getLang()==='en'?'Sync this trip first.':'กรุณาซิงก์ทริปก่อน');
-          return runSettlementLockAction('markLockedSettlementPaid',[tripId,lockId,settlementRowsSignature([s]),shown],tripId,t('paid_recorded'));
+          return runSettlementLockAction('markLockedSettlementPaid',[tripId,lockId,settlementRowsSignature([s]),shown],tripId,t('paid_recorded'),receipt);
         }
         const repaymentData = {
           tripId: appState.activeTripId,
@@ -10344,6 +10370,7 @@ function settlementRowsSignature(rows) {
           splitDetails: { [s.to]: parseFloat(s.amount) },
           note: 'จ่ายคืนแล้ว / Paid'
         };
+        if (receipt) repaymentData._receivedHere = receipt.recipient;
         callBackend('addExpense', [repaymentData], res => {
           appState = res;
           updateAllUI();
@@ -11308,15 +11335,34 @@ function settlementRowsSignature(rows) {
     } catch {}
     return null;
   }
+  function isRepaymentTo(row, recipient) {
+    if (row?.type !== 'Repayment' || !recipient || !row.payer || row.payer === recipient) return false;
+    const recipients = Object.keys(row.details || {});
+    return recipients.length === 1 && recipients[0] === recipient;
+  }
+  function rememberSelfReceivedReview(result, receipt) {
+    // Match the exact confirmed ID, not another device's similar transfer.
+    if (!receipt?.tripId || !result?._newId || result.error || result.activeTripId !== receipt.tripId || !Array.isArray(result.history)) return;
+    const key = String(result._newId);
+    const row = result.history.find(h => String(h.id) === key);
+    const amount = Math.round(Number(receipt.amount) * 100);
+    if (!isRepaymentTo(row, receipt.recipient) || row._pending || row.payer !== receipt.payer ||
+        row.currency !== 'THB' || !Number.isSafeInteger(amount) || amount <= 0 ||
+        Math.round(Number(row.amount) * 100) !== amount) return;
+    const marks = readHistoryReviewMarks(receipt.tripId);
+    if (marks.has(key)) return; // Don't replace a review the user already set.
+    marks.set(key, historyReviewFingerprint(row));
+    try { localStorage.setItem(historyReviewKey(receipt.tripId), JSON.stringify(Object.fromEntries(marks))); } catch {}
+  }
   function historyReviewStatus(row, marks, viewer = historyReviewViewer()) {
     if (row.brokenMixed) return 'unavailable';
     const repayment = row.type === 'Repayment';
-    if (repayment) {
-      const recipients = Object.keys(row.details || {});
-      if (!viewer || row.payer === viewer || recipients.length !== 1 || recipients[0] !== viewer) return 'unavailable';
-    }
+    if (repayment && !isRepaymentTo(row, viewer)) return 'unavailable';
     const saved = marks.get(String(row.id));
-    if (!saved) return repayment ? 'flagged' : 'new';
+    if (!saved) {
+      if (!repayment) return 'new';
+      return row._pending && row._receivedHere === viewer ? 'seen' : 'flagged';
+    }
     const flagged = saved.startsWith(HISTORY_REVIEW_FLAG);
     const savedFingerprint = flagged ? saved.slice(HISTORY_REVIEW_FLAG.length) : saved;
     if (savedFingerprint !== historyReviewFingerprint(row)) return 'changed';
@@ -12359,6 +12405,11 @@ function settlementRowsSignature(rows) {
           // สำเร็จ — ถ้า backend คืน _newId ให้ remap temp→real ใน queue ที่เหลือ
           const tempId = tempIdOfItem(item);
           const realId = res && res._newId;
+          const received = item.fnName === 'addExpense' && item.args?.[0];
+          if (received?._receivedHere && received.type === 'Repayment' && tempId && res?._tempId === tempId) {
+            rememberSelfReceivedReview(res, {tripId: received.tripId, recipient: received._receivedHere,
+              payer: received.payer, amount: received.amount});
+          }
           // ทริปที่สร้างตอนออฟไลน์ได้ id จริงแล้ว → ย้าย active trip จาก id ชั่วคราวไป id จริง
           if (item.fnName === 'addTrip' && tempId && realId) {
             const ttr = (appState.trips || []).find(x => String(x.id) === String(tempId));
