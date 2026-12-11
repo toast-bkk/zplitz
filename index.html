@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.78">
+  <meta name="zplitz-build" content="v3.79">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2348,6 +2348,16 @@
       to { transform: rotate(-9deg); opacity: 1; }
     }
     @media (prefers-reduced-motion: reduce) { .trip-end-stamp-new { animation: none; } }
+
+    /* A gentle warm surface distinguishes the personal balance from the trip cards. */
+    .surface.my-balance-panel {
+      background: linear-gradient(155deg, #fff2e3 0%, #fffbf6 100%);
+      border-color: #e8d4c0;
+    }
+    html.dark .surface.my-balance-panel {
+      background: linear-gradient(155deg, #30261f 0%, #26211c 100%);
+      border-color: #554334;
+    }
 
     .settlement-header { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; }
     .settlement-heading { flex: 1 1 88px; min-width: 0; }
@@ -8811,7 +8821,7 @@ function settlementRowsSignature(rows) {
         <button onclick="markAsPaid(${idx})" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${pay ? (en ? 'Paid' : 'จ่ายแล้ว') : (en ? 'Received' : 'ได้รับแล้ว')}</button>
       </div>`;
     }).join('');
-    box.innerHTML = `<div class="surface rounded-2xl p-4 shadow-soft border border-themed">
+    box.innerHTML = `<div class="surface my-balance-panel rounded-2xl p-4 shadow-soft border border-themed">
       <div class="flex items-center justify-between mb-1">
         <span class="text-[10px] text-soft uppercase font-semibold tracking-wider">👤 ${escapeHtml(me)}</span>
         <button onclick="openMePicker()" class="text-xs text-muted">${en ? 'Change' : 'เปลี่ยน'}</button>
