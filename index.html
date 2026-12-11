@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.69">
+  <meta name="zplitz-build" content="v3.70">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1256,6 +1256,53 @@
       100% { transform: rotate(-9deg); opacity: 1; }
     }
     @media (prefers-reduced-motion: reduce) { .plan-stamp-new .plan-stamp-art { animation: none; } }
+
+    /* A small ink mark in History's existing icon column, never a new row. */
+    .history-review-rail { position: relative; width: 40px; flex: 0 0 40px; }
+    .history-review-stamp {
+      --review-ink: var(--text-3);
+      --review-fill: transparent;
+      position: absolute; inset-inline-start: -2px; inset-block-end: -7px;
+      width: 44px; height: 44px; padding: 0; border: 0;
+      display: grid; place-items: center;
+      background: transparent; border-radius: 50%;
+      color: var(--review-ink); cursor: pointer; touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .history-review-stamp[data-review="seen"] {
+      --review-ink: color-mix(in srgb, var(--success) 76%, var(--text));
+      --review-fill: var(--success-soft);
+    }
+    .history-review-stamp[data-review="changed"] {
+      --review-ink: color-mix(in srgb, var(--warning) 76%, var(--text));
+      --review-fill: var(--warning-soft);
+    }
+    .history-review-stamp:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+    .history-review-stamp:disabled { opacity: .5; cursor: default; }
+    .history-review-art {
+      position: relative; isolation: isolate;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      height: 36px; width: 36px; pointer-events: none;
+      font-size: 8px; font-weight: 800; line-height: 1; white-space: nowrap;
+      transform: rotate(-8deg);
+    }
+    .history-review-stamp[data-review="new"] .history-review-art {
+      width: 23px; height: 23px; transform: none;
+    }
+    .history-review-paper { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+    .history-review-border { fill: var(--review-fill); stroke: currentColor; stroke-width: 1.9; }
+    .history-review-ink { fill: none; stroke: currentColor; opacity: .7; stroke-width: 1.3; stroke-dasharray: 9 2 4 1; }
+    .history-review-stamp[data-review="new"] .history-review-border { stroke-width: 2.8; stroke-dasharray: 6 4; opacity: .65; }
+    .history-review-mark { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .history-review-stamp[data-review="new"] .history-review-mark { width: 11px; height: 11px; }
+    .history-review-stamp.is-stamped .history-review-art { animation: historyStampIn .24s ease-out both; }
+    @keyframes historyStampIn {
+      from { transform: scale(1.14) rotate(-15deg); opacity: .42; }
+      to { transform: scale(1) rotate(-8deg); opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .history-review-stamp.is-stamped .history-review-art { animation: none; }
+    }
 
     .header-icon-btn.active { background: var(--primary-soft); color: var(--primary); }
 
@@ -2807,6 +2854,7 @@
         <h3 class="text-sm font-bold text-main" data-i18n="mix_title">กองกลาง + คนออกเพิ่ม</h3>
         <div id="mixedPoolAvailable" class="text-xs text-soft"></div>
       </div>
+      <button type="button" id="mixedPoolCancel" onclick="cancelMixedPayment()" class="ml-auto shrink-0 p-1.5 text-[10px] text-soft" data-i18n="mix_cancel">ยกเลิกจ่ายร่วม</button>
     </div>
     <div class="grid grid-cols-2 gap-2">
       <div class="min-w-0">
@@ -3284,7 +3332,7 @@
       mode: 'โหมด',
       // Nav
       nav_record: 'บันทึก',
-      mix_title:'กองกลาง + คนออกเพิ่ม', mix_amount:'จ่ายจากกองกลาง', mix_person:'ใครออกเพิ่ม', mix_details:'ยอดในบิลใช้สกุลเดียวกัน ส่วนกองหารทุกคนเหมือนเดิม ด้านล่างเลือกคนหารเฉพาะยอดที่ออกเพิ่ม', mix_offer:'กองไม่พอ? ให้เพื่อนออกเพิ่ม',
+      mix_title:'กองกลาง + คนออกเพิ่ม', mix_amount:'จ่ายจากกองกลาง', mix_person:'ใครออกเพิ่ม', mix_details:'ยอดในบิลใช้สกุลเดียวกัน ส่วนกองหารทุกคนเหมือนเดิม ด้านล่างเลือกคนหารเฉพาะยอดที่ออกเพิ่ม', mix_offer:'กองไม่พอ? ให้เพื่อนออกเพิ่ม', mix_cancel:'ยกเลิกจ่ายร่วม',
       wheel_title: 'เลือกสิ่งที่จะบันทึก', wheel_expense: 'รายจ่ายกลุ่ม', wheel_repayment: 'คืนเงินส่วนตัว', wheel_topup: 'เติมกองกลาง', wheel_pool_off: 'ทริปนี้ยังไม่ได้เปิดกองกลาง เปิดได้ในตั้งค่า',
       nav_summary: 'สรุป',
       nav_history: 'ประวัติ',
@@ -3476,7 +3524,7 @@
       new_trip: 'New Trip',
       mode: 'Theme',
       nav_record: 'Add',
-      mix_title:'Pool + personal payment', mix_amount:'Paid from pool', mix_person:'Who paid the rest?', mix_details:'Use the bill currency. The pool portion is shared by everyone; choose who splits the rest below.', mix_offer:'Pool not enough? Split the payment',
+      mix_title:'Pool + personal payment', mix_amount:'Paid from pool', mix_person:'Who paid the rest?', mix_details:'Use the bill currency. The pool portion is shared by everyone; choose who splits the rest below.', mix_offer:'Pool not enough? Split the payment', mix_cancel:'Cancel split',
       wheel_title: 'Choose what to record', wheel_expense: 'Group expense', wheel_repayment: 'Personal repayment', wheel_topup: 'Top up pool', wheel_pool_off: 'The pool is off for this trip. Turn it on in Settings.',
       nav_summary: 'Summary',
       nav_history: 'History',
@@ -4698,7 +4746,6 @@ function settlementRowsSignature(rows) {
 
   // Keep each payment leg a regular Expense, so existing pool/settlement math
   // (including older clients and locked balances) can still read the ledger.
-  const MIXED_POOL_PAYER = '__MIXED_POOL__';
   const MIXED_POOL_LEG = id => String(id) + '_pool';
   const mixedText = (th, en) => getLang() === 'en' ? en : th;
   const satang = amount => Math.round(Number(amount) * 100);
@@ -4902,6 +4949,7 @@ function settlementRowsSignature(rows) {
           note: e.note || '', type: e.type || 'Expense', prepaid: e.prepaid === true, tz: e.tz || null,
           ...(e.mixedBillId ? { mixedBillId:e.mixedBillId, mixedPart:e.mixedPart, mixedRev:e.mixedRev,
             mixedTotal:e.mixedTotal, mixedRateType:e.mixedRateType } : {}),
+          reviewRev: typeof e.reviewRev === 'string' ? e.reviewRev : '',
           settlementLockId: e.settlementLockId || null, settlementLockRow: e.settlementLockRow ?? null,
           settlementLockBucket: e.settlementLockBucket || null
         };
@@ -5082,6 +5130,7 @@ function settlementRowsSignature(rows) {
           details: r.splitDetails, note: r.note, type: r.type,
           ...(r.mixedBillId ? { mixedBillId:r.mixedBillId, mixedPart:r.mixedPart, mixedRev:r.mixedRev,
             mixedTotal:r.mixedTotal, mixedRateType:r.mixedRateType } : {}),
+          reviewRev: r.reviewRev,
           settlementLockId: r.settlementLockId, settlementLockRow: r.settlementLockRow, settlementLockBucket: r.settlementLockBucket
         })).sort((a, b) => b.ts - a.ts);
 
@@ -5217,6 +5266,7 @@ function settlementRowsSignature(rows) {
       if (old) {
         const category = data.type === 'Repayment' ? 'Repayment' : data.category;
         const f = expenseFields(data, category);
+        f.reviewRev = data._reviewRev || (data._reviewRev = newTempId());
         const updates = {};
         Object.keys(f).forEach(k => updates[path + '/' + k] = f[k]);
         if (validDay(data.date)) updates[path + '/date'] = stampFor(data.date, old.date);
@@ -5693,6 +5743,7 @@ function settlementRowsSignature(rows) {
 
   // ประทับ _tempId ลงใน args ก่อน queue เพื่อให้ id ตรงกันทุกที่
   function stampTempId(fnName, args) {
+    if (fnName === 'editExpense' && args[0] && !args[0]._reviewRev) args[0]._reviewRev = newTempId();
     if (fnName === 'addExpense' && args[0] && !args[0]._tempId) {
       args[0]._tempId = newTempId();
     }
@@ -6233,10 +6284,8 @@ function settlementRowsSignature(rows) {
     document.getElementById('mixedAdvancePayer').innerHTML =
       `<option value="">${mixedText('เลือกคนออกเพิ่ม', 'Select payer')}</option>` + pOptions;
     if (appState.participants.includes(oldMixedPayer)) document.getElementById('mixedAdvancePayer').value = oldMixedPayer;
-    const expenseType = document.getElementById('expenseType').value;
-    const mixedOption = hasPool ? `<option value="${MIXED_POOL_PAYER}" ${expenseType === 'Expense' ? '' : 'disabled hidden'}>${mixedText('กองกลาง + คนออกเพิ่ม', 'Pool + personal payment')}</option>` : '';
     document.getElementById('payer').innerHTML = appState.participants.length > 0
-      ? (placeholderOption + poolOption + mixedOption + pOptions)
+      ? (placeholderOption + poolOption + pOptions)
       : '<option value="">— ไม่มีเพื่อน —</option>';
     // repaymentTarget — placeholder ด้วย
     document.getElementById('repaymentTarget').innerHTML = appState.participants.length > 0
@@ -6401,11 +6450,8 @@ function settlementRowsSignature(rows) {
       return showToast(mixedText('บิลนี้เป็นรายจ่ายกลุ่มแบบจ่ายร่วม','This bill is a mixed-payment group expense.'));
     }
     document.getElementById('expenseType').value = type;
-    const payerField = document.getElementById('payer');
-    const mixedOption = Array.from(payerField.options).find(o => o.value === MIXED_POOL_PAYER);
-    if (mixedOption) { mixedOption.disabled = type !== 'Expense'; mixedOption.hidden = type !== 'Expense'; }
     if (type !== 'Expense') {
-      if (payerField.value === MIXED_POOL_PAYER) payerField.value = '';
+      mixedEnabled = false;
       document.getElementById('mixedPoolPayment').classList.add('hidden');
     }
     const prepaidRow = document.getElementById('prepaidRow');
@@ -6448,7 +6494,7 @@ function settlementRowsSignature(rows) {
       // ถ้า payer ค้างที่ POOL → reset เป็นคนแรก
       const sel = document.getElementById('payer');
       if (sel && sel.value === '__POOL__') {
-        const firstReal = Array.from(sel.options).find(o => o.value !== '__POOL__' && o.value !== MIXED_POOL_PAYER);
+        const firstReal = Array.from(sel.options).find(o => o.value !== '__POOL__');
         if (firstReal) sel.value = firstReal.value;
       }
     } else if (type === 'Topup') {
@@ -6471,11 +6517,11 @@ function settlementRowsSignature(rows) {
 
   // เมื่อ payer เปลี่ยน: ถ้าเลือก "🏦 กองกลาง" ให้ซ่อน split section
   // (เพราะกองหารเท่าทุกคนเสมอ ไม่ต้องเลือก)
-  let mixedDraftId = '', mixedRetry = null, mixedEdit = null;
+  let mixedEnabled = false, mixedDraftId = '', mixedRetry = null, mixedEdit = null;
 
   function mixedSelection() {
-    return document.getElementById('expenseType')?.value === 'Expense' &&
-      document.getElementById('payer')?.value === MIXED_POOL_PAYER;
+    return mixedEnabled && document.getElementById('expenseType')?.value === 'Expense' &&
+      document.getElementById('payer')?.value === '__POOL__';
   }
   function mixedNumeric(id) {
     const s = String(document.getElementById(id)?.value || '').trim().replace(/,/g,'');
@@ -6494,7 +6540,7 @@ function settlementRowsSignature(rows) {
     return { currency, rate, rateType, factor, gross, remaining, suggested };
   }
   function clearMixedDraft() {
-    mixedDraftId = ''; mixedRetry = null; mixedEdit = null;
+    mixedEnabled = false; mixedDraftId = ''; mixedRetry = null; mixedEdit = null;
     const field = document.getElementById('mixedPoolAmount');
     if (field) { field.value = ''; delete field.dataset.suggest; }
     const payer = document.getElementById('mixedAdvancePayer');
@@ -6509,12 +6555,19 @@ function settlementRowsSignature(rows) {
     sel.value = payer || '';
   }
   function chooseMixedPayment() {
-    const payer = document.getElementById('payer');
-    payer.value = MIXED_POOL_PAYER;
-    if (payer.value !== MIXED_POOL_PAYER) return;
+    if (document.getElementById('payer')?.value !== '__POOL__' ||
+        document.getElementById('expenseType')?.value !== 'Expense' ||
+        document.getElementById('mixedPoolOffer')?.classList.contains('hidden')) return;
+    mixedEnabled = true;
     prepareMixedFields('', 0, true);
     handlePayerChange();
     document.getElementById('mixedAdvancePayer')?.focus({preventScroll:true});
+  }
+  function cancelMixedPayment() {
+    if (mixedEdit) return;
+    mixedEnabled = false;
+    handlePayerChange();
+    document.getElementById('payer')?.focus({preventScroll:true});
   }
 
   function updateMixedPoolUI() {
@@ -6523,6 +6576,7 @@ function settlementRowsSignature(rows) {
     const exp = document.getElementById('expenseType')?.value === 'Expense';
     document.getElementById('mixedPoolPayment')?.classList.toggle('hidden', !selected);
     const offer = document.getElementById('mixedPoolOffer');
+    document.getElementById('mixedPoolCancel')?.classList.toggle('hidden', !!mixedEdit);
     if (!exp || (!selected && payer !== '__POOL__')) {
       offer?.classList.add('hidden'); return null;
     }
@@ -6558,27 +6612,15 @@ function settlementRowsSignature(rows) {
     const type = document.getElementById('expenseType')?.value;
     if (type !== 'Expense') return;
     const payerInput = document.getElementById('payer');
-    if (mixedEdit && payerInput.value !== MIXED_POOL_PAYER) {
-      payerInput.value = MIXED_POOL_PAYER;
-      showToast(mixedText('แก้ยอดกองกับคนออกเพิ่มได้ด้านล่าง','Adjust the two payment amounts below.'));
-    } else if (!mixedEdit && document.getElementById('editingId').value && payerInput.value === MIXED_POOL_PAYER) {
+    if (mixedEdit && payerInput.value !== '__POOL__') {
       payerInput.value = '__POOL__';
-      showToast(mixedText('ใช้การจ่ายร่วมได้เมื่อสร้างบิลใหม่','Use mixed payment on a new bill.'));
+      showToast(mixedText('แก้ยอดกองกับคนออกเพิ่มได้ด้านล่าง','Adjust the two payment amounts below.'));
     }
     const payer = payerInput.value;
-    const splitSection = document.getElementById('splitSection');
-    const poolNote = document.getElementById('poolPayerNote');
-    if (payer === '__POOL__') {
-      splitSection?.classList.add('hidden');
-      if (poolNote) poolNote.classList.remove('hidden');
-    } else {
-      splitSection?.classList.remove('hidden');
-      if (poolNote) poolNote.classList.add('hidden');
-      if (payer === MIXED_POOL_PAYER) {
-        const amount = document.getElementById('mixedPoolAmount');
-        if (!amount.value && !mixedEdit) amount.dataset.suggest = 'true';
-      }
-    }
+    if (payer !== '__POOL__') mixedEnabled = false;
+    const poolOnly = payer === '__POOL__' && !mixedSelection();
+    document.getElementById('splitSection')?.classList.toggle('hidden', poolOnly);
+    document.getElementById('poolPayerNote')?.classList.toggle('hidden', !poolOnly);
     try { calculateSplit(); } catch (e) {}
   }
 
@@ -7100,10 +7142,7 @@ function settlementRowsSignature(rows) {
     }
     const amount = parseFloat(String(amountEl.value).replace(/,/g, ''));
     const choice = document.getElementById('payer').value;
-    if (choice === MIXED_POOL_PAYER && type !== 'Expense') {
-      return showToast(mixedText('จ่ายร่วมได้เฉพาะรายจ่ายกลุ่ม','Mixed payments are for group expenses only.'));
-    }
-    const isMixed = choice === MIXED_POOL_PAYER && type === 'Expense';
+    const isMixed = mixedSelection();
     const payer = isMixed ? document.getElementById('mixedAdvancePayer').value : choice;
 
     if (!payer && isMixed) return showToast(mixedText('เลือกคนที่ออกเพิ่มก่อนบันทึก','Select who covered the rest.'));
@@ -7301,7 +7340,7 @@ function settlementRowsSignature(rows) {
       // reset payer (ไม่ให้ค้างที่ POOL หรือคนเดิม)
       const payerSel = document.getElementById('payer');
       if (payerSel && payerSel.options.length > 0) {
-        const firstReal = Array.from(payerSel.options).find(o => o.value !== '__POOL__' && o.value !== MIXED_POOL_PAYER);
+        const firstReal = Array.from(payerSel.options).find(o => o.value !== '__POOL__');
         if (firstReal) payerSel.value = firstReal.value;
       }
       // reset type เป็น Expense
@@ -7404,8 +7443,11 @@ function settlementRowsSignature(rows) {
     cancelEdit(true);
     _prefilledDraftTripId = expectedTripId;
     setExpenseType('Expense');
-    field('payer').value = rec.mixedBillId ? MIXED_POOL_PAYER : rec.payer;
-    if (rec.mixedBillId) prepareMixedFields(rec.payer, rec.mixedPoolAmount, false);
+    field('payer').value = rec.mixedBillId ? '__POOL__' : rec.payer;
+    if (rec.mixedBillId) {
+      mixedEnabled = true;
+      prepareMixedFields(rec.payer, rec.mixedPoolAmount, false);
+    }
     field('item').value = rec.item || '';
     field('amount').value = formatThousands(String(amount));
     field('noteInput').value = '';
@@ -7462,8 +7504,11 @@ function settlementRowsSignature(rows) {
 
     setExpenseType(rec.type);
     document.getElementById('editingId').value = id;
-    document.getElementById('payer').value = rec.mixedBillId ? MIXED_POOL_PAYER : rec.payer;
-    if (rec.mixedBillId) prepareMixedFields(rec.payer,rec.mixedPoolAmount,false);
+    document.getElementById('payer').value = rec.mixedBillId ? '__POOL__' : rec.payer;
+    if (rec.mixedBillId) {
+      mixedEnabled = true;
+      prepareMixedFields(rec.payer,rec.mixedPoolAmount,false);
+    }
     document.getElementById('item').value = rec.item;
     document.getElementById('amount').value = formatThousands(String(rec.amount));
     document.getElementById('currency').value = rec.currency;
@@ -10996,8 +11041,105 @@ function settlementRowsSignature(rows) {
     updateHistoryUI();
   }
 
+  // Read marks are private to this browser and trip. Store only a short
+  // fingerprint, not copies of the bill, its notes or participant names.
+  const HISTORY_REVIEW_PREFIX = 'zp_history_review_v1:';
+  const historyReviewKey = tripId => HISTORY_REVIEW_PREFIX + String(tripId);
+  const HISTORY_STAMP_EDGE = 'M27.52 1.61Q30.00 7.00 32.48 1.61A28.5 28.5 0 0 1 37.38 2.47Q37.87 8.39 42.04 4.17A28.5 28.5 0 0 1 46.35 6.65Q44.78 12.38 50.15 9.85A28.5 28.5 0 0 1 53.35 13.65Q49.92 18.50 55.83 17.96A28.5 28.5 0 0 1 57.53 22.62Q52.65 26.01 58.39 27.52A28.5 28.5 0 0 1 58.39 32.48Q52.65 33.99 57.53 37.38A28.5 28.5 0 0 1 55.83 42.04Q49.92 41.50 53.35 46.35A28.5 28.5 0 0 1 50.15 50.15Q44.78 47.62 46.35 53.35A28.5 28.5 0 0 1 42.04 55.83Q37.87 51.61 37.38 57.53A28.5 28.5 0 0 1 32.48 58.39Q30.00 53.00 27.52 58.39A28.5 28.5 0 0 1 22.62 57.53Q22.13 51.61 17.96 55.83A28.5 28.5 0 0 1 13.65 53.35Q15.22 47.62 9.85 50.15A28.5 28.5 0 0 1 6.65 46.35Q10.08 41.50 4.17 42.04A28.5 28.5 0 0 1 2.47 37.38Q7.35 33.99 1.61 32.48A28.5 28.5 0 0 1 1.61 27.52Q7.35 26.01 2.47 22.62A28.5 28.5 0 0 1 4.17 17.96Q10.08 18.50 6.65 13.65A28.5 28.5 0 0 1 9.85 9.85Q15.22 12.38 13.65 6.65A28.5 28.5 0 0 1 17.96 4.17Q22.13 8.39 22.62 2.47A28.5 28.5 0 0 1 27.52 1.61Z';
+  function readHistoryReviewMarks(tripId) {
+    if (!tripId) return new Map();
+    try {
+      const o = JSON.parse(localStorage.getItem(historyReviewKey(tripId)) || '{}');
+      return new Map(Object.entries(o && typeof o === 'object' ? o : {}).filter(([,value]) => typeof value === 'string'));
+    } catch (e) { return new Map(); }
+  }
+  function historyReviewFingerprint(h) {
+    const numeric = value => value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
+    const splits = Object.entries(h.details || {})
+      .sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).map(([person,amount]) => [person,numeric(amount)]);
+    // An explicit edit marker catches an edit even if the final values are
+    // identical. The normalized fields also catch actual edits from old apps.
+    const source = JSON.stringify([
+      h.reviewRev || '', h.mixedRev || '', h.type || 'Expense', h.date || '', h.item || '', h.category || '',
+      h.payer || '', numeric(h.amount), h.currency || 'THB', numeric(h.exchangeRate), numeric(h.baseAmount),
+      splits, h.note || '', h.prepaid === true, numeric(h.mixedPoolAmount), numeric(h.mixedPoolBase),
+      numeric(h.mixedPersonalAmount)
+    ]);
+    let a = 0x811c9dc5, b = 0x9e3779b9;
+    for (let i = 0; i < source.length; i++) {
+      const ch = source.charCodeAt(i);
+      a = Math.imul(a ^ ch, 0x01000193);
+      b = Math.imul(b ^ ch, 0x85ebca6b) ^ (b >>> 14);
+    }
+    return (a >>> 0).toString(36) + ':' + (b >>> 0).toString(36) + ':' + source.length;
+  }
+  function historyReviewStatus(row, marks) {
+    const saved = marks.get(String(row.id));
+    if (!saved) return 'new';
+    return saved === historyReviewFingerprint(row) ? 'seen' : 'changed';
+  }
+  function historyReviewTitle(state, pending) {
+    const en = getLang() === 'en';
+    if (pending) return en ? 'Wait for this item to sync before marking it' : 'รอซิงก์รายการก่อนทำเครื่องหมาย';
+    if (state === 'seen') return en ? 'Reviewed. Tap to mark as not reviewed.' : 'ตรวจแล้ว แตะเพื่อยกเลิกเครื่องหมาย';
+    if (state === 'changed') return en ? 'Edited since review. Tap to review again.' : 'มีการแก้ไข แตะเพื่อตรวจอีกครั้ง';
+    return en ? 'Not reviewed. Tap to mark as reviewed.' : 'ยังไม่ได้ตรวจ แตะเพื่อทำเครื่องหมาย';
+  }
+  function historyReviewArt(state) {
+    const en = getLang() === 'en';
+    const label = state === 'seen' ? (en ? 'Seen' : 'ดูแล้ว') : state === 'changed' ? (en ? 'Edited' : 'แก้ไข') : '';
+    const shape = state === 'new'
+      ? '<circle class="history-review-border" cx="30" cy="30" r="25"/>'
+      : `<path class="history-review-border" d="${HISTORY_STAMP_EDGE}"/><circle class="history-review-ink" cx="30" cy="30" r="22.7"/>`;
+    const ink = state === 'seen' ? '<path d="m5 12 4 4 10-9"/>'
+      : state === 'changed' ? '<path d="m6 16-1 4 4-1 10-10-3-3L6 16Zm8-8 3 3"/>'
+      : '<path d="M2.5 12c2.2-3.4 5.5-5.2 9.5-5.2s7.3 1.8 9.5 5.2c-2.2 3.4-5.5 5.2-9.5 5.2S4.7 15.4 2.5 12Z"/><circle cx="12" cy="12" r="2.2"/>';
+    return `<span class="history-review-art" aria-hidden="true">
+      <svg class="history-review-paper" viewBox="0 0 60 60" focusable="false">${shape}</svg>
+      <svg class="history-review-mark" viewBox="0 0 24 24" focusable="false">${ink}</svg>
+      ${label ? '<span>' + label + '</span>' : ''}
+    </span>`;
+  }
+  function historyReviewButton(row, marks) {
+    if (row.brokenMixed) return '';
+    const state = historyReviewStatus(row, marks);
+    const title = escapeHtml(historyReviewTitle(state, row._pending));
+    return `<button type="button" class="history-review-stamp" data-review="${state}"
+      onclick="toggleHistoryReview(this)" aria-pressed="${state === 'seen'}" title="${title}" aria-label="${title}" ${row._pending ? 'disabled' : ''}>
+      ${historyReviewArt(state)}
+    </button>`;
+  }
+  function toggleHistoryReview(button) {
+    if (button.disabled || !appState.activeTripId) return;
+    const id = button.closest('[data-hid]')?.dataset.hid;
+    const row = id ? findHistoryBill(id) : null;
+    if (!row || row.brokenMixed || row._pending) return;
+    const marks = readHistoryReviewMarks(appState.activeTripId);
+    if (historyReviewStatus(row, marks) === 'seen') marks.delete(String(row.id));
+    else marks.set(String(row.id), historyReviewFingerprint(row));
+    try {
+      localStorage.setItem(historyReviewKey(appState.activeTripId), JSON.stringify(Object.fromEntries(marks)));
+    } catch (e) {
+      showToast(getLang() === 'en' ? 'Could not save this mark on this device.' : 'บันทึกตราในเครื่องนี้ไม่ได้', 'error');
+      return;
+    }
+    const status = historyReviewStatus(row, marks);
+    const title = historyReviewTitle(status, false);
+    button.dataset.review = status;
+    button.setAttribute('aria-pressed', String(status === 'seen'));
+    button.setAttribute('aria-label', title);
+    button.title = title;
+    button.innerHTML = historyReviewArt(status);
+    button.classList.toggle('is-stamped', status === 'seen');
+  }
+  window.addEventListener('storage', event => {
+    if (appState.activeTripId && (event.key === null || event.key === historyReviewKey(appState.activeTripId)) &&
+        document.getElementById('view-history')?.classList.contains('active')) updateHistoryUI();
+  });
+
   function updateHistoryUI() {
     // Filter by category
+    const marks = readHistoryReviewMarks(appState.activeTripId);
     const bills = historyBills(appState.history);
     let filtered = historyFilter === 'all' ? bills : bills.filter(h => h.category === historyFilter);
 
@@ -11056,7 +11198,7 @@ function settlementRowsSignature(rows) {
         <span>${escapeHtml(key)}</span>
         <span class="text-muted">${dayTotal > 0 ? baht(dayTotal) : ''}</span>
       </div>`;
-      html += groups[key].map(h => renderHistoryItem(h)).join('');
+      html += groups[key].map(h => renderHistoryItem(h, marks)).join('');
     }
     div.innerHTML = html;
     lucide.createIcons();
@@ -11068,7 +11210,7 @@ function settlementRowsSignature(rows) {
     return participantText(name);
   }
 
-  function renderHistoryItem(h) {
+  function renderHistoryItem(h, marks) {
     const isRepay = h.type === 'Repayment';
     const isTopup = h.type === 'Topup';
     const isRefund = h.type === 'Refund';
@@ -11133,7 +11275,10 @@ function settlementRowsSignature(rows) {
 
     return `
       <div data-hid="${escapeHtml(String(h.id))}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 card-hover${flashCls}"${flashStyle}>
-        <div class="w-10 h-10 rounded-full flex items-center justify-center text-xl ${iconBgClass} shrink-0">${cIcon}</div>
+        <div class="history-review-rail">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center text-xl ${iconBgClass} shrink-0">${cIcon}</div>
+          ${historyReviewButton(h, marks)}
+        </div>
         <div class="flex-1 min-w-0">
           <div class="flex justify-between items-start mb-0.5 gap-2">
             <h4 class="font-bold text-main text-sm truncate flex-1">${escapeHtml(h.item)}</h4>
