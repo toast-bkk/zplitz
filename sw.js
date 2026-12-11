@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v3.74';
+const CACHE_VERSION = 'v3.75';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 
 // Never activate a worker whose cached page still belongs to an older build.
