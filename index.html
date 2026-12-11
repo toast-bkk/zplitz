@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.65">
+  <meta name="zplitz-build" content="v3.66">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -27,7 +27,7 @@
 
   <!-- PWA / Add to Home Screen support -->
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- Let iOS blend the status bar with the app header instead of opting into edge-to-edge translucency. -->
   <meta name="apple-mobile-web-app-title" content="Zplitz">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)">
@@ -501,12 +501,29 @@
       position: relative;
       z-index: 40;
     }
-    /* Keep the mobile app header sharp and the iOS status area distinct. */
+    /* Keep the mobile app header sharp. */
     @media (max-width: 820px) and (pointer: coarse) {
       .app-header {
         background: var(--surface);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
+      }
+    }
+    /* An opaque top edge lets installed iOS web apps sample the matching theme color.
+       Sticky keeps the original header and banners in the flex flow; no extra spacer. */
+    @supports (-webkit-touch-callout: none) {
+      @media (display-mode: standalone) {
+        .app-header {
+          position: sticky;
+          top: 0;
+          background: var(--surface);
+          -webkit-backdrop-filter: none;
+          backdrop-filter: none;
+        }
+        #offlineBanner, #syncBanner, #updateBanner {
+          position: sticky;
+          top: 0;
+        }
       }
     }
     /* เมื่อแถบออฟไลน์แสดงอยู่ (ไม่มี .hidden) → banner เว้น safe-area ให้แล้ว
