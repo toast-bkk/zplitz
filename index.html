@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.83">
+  <meta name="zplitz-build" content="v3.84">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -8805,6 +8805,7 @@ function settlementRowsSignature(rows) {
   function setMe(name) {
     try { localStorage.setItem(meKey(), name); } catch (e) {}
     renderMyBalance();
+    updateHistoryUI();
   }
   function pickMe(i) {
     const p = (appState.participants || [])[i];
@@ -11299,22 +11300,35 @@ function settlementRowsSignature(rows) {
     }
     return (a >>> 0).toString(36) + ':' + (b >>> 0).toString(36) + ':' + source.length;
   }
-  function historyReviewStatus(row, marks) {
+  function historyReviewViewer() {
+    if (!appState.activeTripId) return null;
+    try {
+      const me = localStorage.getItem(meKey());
+      if (me && me !== '__none__' && (appState.participants || []).includes(me)) return me;
+    } catch {}
+    return null;
+  }
+  function historyReviewStatus(row, marks, viewer = historyReviewViewer()) {
+    if (row.brokenMixed) return 'unavailable';
+    const repayment = row.type === 'Repayment';
+    if (repayment) {
+      const recipients = Object.keys(row.details || {});
+      if (!viewer || row.payer === viewer || recipients.length !== 1 || recipients[0] !== viewer) return 'unavailable';
+    }
     const saved = marks.get(String(row.id));
-    if (!saved) return 'new';
+    if (!saved) return repayment ? 'flagged' : 'new';
     const flagged = saved.startsWith(HISTORY_REVIEW_FLAG);
     const savedFingerprint = flagged ? saved.slice(HISTORY_REVIEW_FLAG.length) : saved;
     if (savedFingerprint !== historyReviewFingerprint(row)) return 'changed';
     return flagged ? 'flagged' : 'seen';
   }
-  function renderHistoryReviewSummary(bills, marks) {
+  function renderHistoryReviewSummary(bills, marks, viewer = historyReviewViewer()) {
     const summary = document.getElementById('historyReviewSummary');
     if (!summary) return;
     const counts = {changed: 0, flagged: 0, new: 0};
     for (const bill of bills) {
-      if (bill.brokenMixed) continue; // Incomplete bills have no review stamp.
-      const state = historyReviewStatus(bill, marks);
-      if (state !== 'seen') counts[state]++;
+      const state = historyReviewStatus(bill, marks, viewer);
+      if (state !== 'seen' && state !== 'unavailable') counts[state]++;
     }
     const en = getLang() === 'en';
     const labels = en
@@ -11337,8 +11351,9 @@ function settlementRowsSignature(rows) {
     let row = findRow();
     if (!row) {
       const marks = readHistoryReviewMarks(appState.activeTripId);
+      const viewer = historyReviewViewer();
       const candidates = historyBills(appState.history)
-        .filter(bill => !bill.brokenMixed && historyReviewStatus(bill, marks) === state);
+        .filter(bill => historyReviewStatus(bill, marks, viewer) === state);
       if (!candidates.length) return;
       // Keep current filters if possible; remove only what's hiding all matching bills.
       if (historyFilter !== 'all' && !candidates.some(bill => bill.category === historyFilter)) {
@@ -11400,7 +11415,7 @@ function settlementRowsSignature(rows) {
     </span>`;
   }
   function historyReviewButton(row, state) {
-    if (row.brokenMixed) return '';
+    if (state === 'unavailable') return '';
     const title = escapeHtml(historyReviewTitle(state, row._pending));
     return `<button type="button" class="history-review-stamp" data-review="${state}"
       onclick="toggleHistoryReview(this)" title="${title}" aria-label="${title}" ${row._pending ? 'disabled' : ''}>
@@ -11415,7 +11430,9 @@ function settlementRowsSignature(rows) {
     if (!row || row.brokenMixed || row._pending) return;
     const marks = readHistoryReviewMarks(appState.activeTripId);
     const key = String(row.id);
-    const state = historyReviewStatus(row, marks);
+    const viewer = historyReviewViewer();
+    const state = historyReviewStatus(row, marks, viewer);
+    if (state === 'unavailable') return;
     // Clearing a check flag preserves the fact that this revision was seen.
     marks.set(key, (state === 'seen' ? HISTORY_REVIEW_FLAG : '') + historyReviewFingerprint(row));
     try {
@@ -11424,7 +11441,7 @@ function settlementRowsSignature(rows) {
       showToast(getLang() === 'en' ? 'Could not save this mark on this device.' : 'บันทึกตราในเครื่องนี้ไม่ได้', 'error');
       return;
     }
-    const status = historyReviewStatus(row, marks);
+    const status = historyReviewStatus(row, marks, viewer);
     const title = historyReviewTitle(status, false);
     button.dataset.review = status;
     card.dataset.reviewOutline = status;
@@ -11432,18 +11449,19 @@ function settlementRowsSignature(rows) {
     button.title = title;
     button.innerHTML = historyReviewArt(status);
     button.classList.toggle('is-stamped', status === 'seen' || status === 'flagged');
-    renderHistoryReviewSummary(historyBills(appState.history), marks);
+    renderHistoryReviewSummary(historyBills(appState.history), marks, viewer);
   }
   window.addEventListener('storage', event => {
-    if (appState.activeTripId && (event.key === null || event.key === historyReviewKey(appState.activeTripId)) &&
-        document.getElementById('view-history')?.classList.contains('active')) updateHistoryUI();
+    if (appState.activeTripId && (event.key === null || event.key === meKey() ||
+        event.key === historyReviewKey(appState.activeTripId))) updateHistoryUI();
   });
 
   function updateHistoryUI() {
     // Filter by category
     const marks = readHistoryReviewMarks(appState.activeTripId);
     const bills = historyBills(appState.history);
-    renderHistoryReviewSummary(bills, marks);
+    const viewer = historyReviewViewer();
+    renderHistoryReviewSummary(bills, marks, viewer);
     let filtered = historyFilter === 'all' ? bills : bills.filter(h => h.category === historyFilter);
 
     // Filter by search query
@@ -11501,7 +11519,7 @@ function settlementRowsSignature(rows) {
         <span>${escapeHtml(key)}</span>
         <span class="text-muted">${dayTotal > 0 ? baht(dayTotal) : ''}</span>
       </div>`;
-      html += groups[key].map(h => renderHistoryItem(h, marks)).join('');
+      html += groups[key].map(h => renderHistoryItem(h, marks, viewer)).join('');
     }
     div.innerHTML = html;
     lucide.createIcons();
@@ -11513,7 +11531,7 @@ function settlementRowsSignature(rows) {
     return participantText(name);
   }
 
-  function renderHistoryItem(h, marks) {
+  function renderHistoryItem(h, marks, viewer) {
     const isRepay = h.type === 'Repayment';
     const isTopup = h.type === 'Topup';
     const isRefund = h.type === 'Refund';
@@ -11576,7 +11594,7 @@ function settlementRowsSignature(rows) {
       if (elapsed < FLASH_MS) { flashCls = ' hist-new'; flashStyle = ` style="animation-delay:-${elapsed}ms"`; }
     }
 
-    const review = h.brokenMixed ? 'unavailable' : historyReviewStatus(h, marks);
+    const review = historyReviewStatus(h, marks, viewer);
     return `
       <div data-hid="${escapeHtml(String(h.id))}" data-review-outline="${review}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 card-hover history-review-card${flashCls}"${flashStyle}>
         <div class="history-review-rail zp-static-control">
