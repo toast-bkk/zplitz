@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.72">
+  <meta name="zplitz-build" content="v3.73">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -622,12 +622,20 @@
     }
 
     /* ===== Nav ===== */
-    /* These are controls, not document text. Keep native selection and
-       callouts available everywhere outside the bottom tab bar. */
-    .glass-nav, .glass-nav * {
+    /* Keep long presses on UI labels from selecting text. Leave bill
+       details, editable fields, and any explicit copy target selectable. */
+    .glass-nav, .glass-nav *,
+    .zp-static-control, .zp-static-control *,
+    #view-settings, #view-settings * {
       -webkit-user-select: none;
       user-select: none;
       -webkit-touch-callout: none;
+    }
+    #view-settings :is(input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"], [data-copyable]),
+    #view-settings :is([contenteditable="true"], [data-copyable]) * {
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
     }
     .glass-nav {
       background: color-mix(in srgb, var(--surface) 92%, transparent);
@@ -2846,11 +2854,11 @@
     <!-- แถวที่ 3: จ่ายโดย + เมื่อไร -->
     <div id="payerSection" class="flex gap-2 items-end">
       <div class="flex-1 min-w-0">
-        <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider" data-i18n="who_paid">จ่ายโดย</label>
+        <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider zp-static-control" data-i18n="who_paid">จ่ายโดย</label>
         <select id="payer" onchange="handlePayerChange()" class="w-full py-2 px-3 input-themed rounded-lg font-medium row-input"></select>
       </div>
       <div class="shrink-0 min-w-0" style="width: 48%;">
-        <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider" data-i18n="when">เมื่อไร</label>
+        <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider zp-static-control" data-i18n="when">เมื่อไร</label>
         <input type="date" id="expenseDate" class="w-full py-2 px-2 input-themed rounded-lg font-medium row-input date-input">
       </div>
     </div>
@@ -2900,7 +2908,7 @@
   </section>
 
   <section id="splitSection" class="surface rounded-xl p-4 shadow-soft border border-themed">
-    <div class="flex justify-between items-center mb-2.5 gap-2">
+    <div class="flex justify-between items-center mb-2.5 gap-2 zp-static-control">
       <label class="text-[11px] font-semibold text-soft uppercase tracking-wider shrink-0" data-i18n="who_splits">ใครต้องหารบ้าง?</label>
       <div class="flex surface-2 rounded-lg p-0.5 text-xs">
         <button id="modeEqualBtn" onclick="setSplitMode('equal')" class="px-2 py-0.5 font-medium rounded-md text-main" style="background: var(--surface); box-shadow: var(--shadow);" data-i18n="equal">หารเท่า</button>
