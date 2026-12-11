@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.73">
+  <meta name="zplitz-build" content="v3.74">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -626,13 +626,19 @@
        details, editable fields, and any explicit copy target selectable. */
     .glass-nav, .glass-nav *,
     .zp-static-control, .zp-static-control *,
-    #view-settings, #view-settings * {
+    #view-settings, #view-settings *,
+    #view-add, #view-add *,
+    button, button *, [role="button"], [role="button"] *, label[for],
+    .app-header, .app-header *, #topProgressBar, #topProgressBar *,
+    #view-history.zp-history-pulling, #view-history.zp-history-pulling * {
       -webkit-user-select: none;
       user-select: none;
       -webkit-touch-callout: none;
     }
-    #view-settings :is(input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"], [data-copyable]),
-    #view-settings :is([contenteditable="true"], [data-copyable]) * {
+    :is(#view-settings, #view-add, #view-history.zp-history-pulling) :is(input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"], [data-copyable]),
+    label[for] :is(input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"]),
+    [data-copyable], [data-copyable] *,
+    :is(#view-settings, #view-add, #view-history.zp-history-pulling) :is([contenteditable="true"], [data-copyable]) * {
       -webkit-user-select: text;
       user-select: text;
       -webkit-touch-callout: default;
@@ -2586,7 +2592,7 @@
 </div>
 
 <!-- Pull to refresh indicator -->
-<div id="ptrIndicator" class="fixed left-1/2 -translate-x-1/2 z-[55] pointer-events-none opacity-0 transition-opacity" style="top: 60px;">
+<div id="ptrIndicator" class="zp-static-control fixed left-1/2 -translate-x-1/2 z-[55] pointer-events-none opacity-0 transition-opacity" style="top: 60px;">
   <div class="surface shadow-soft rounded-full px-4 py-2 mt-2 flex items-center gap-2 text-sm border border-themed">
     <i data-lucide="refresh-cw" class="h-4 w-4 accent-text" id="ptrIcon"></i>
     <span id="ptrText" data-i18n="pull_to_refresh">ดึงเพื่อรีเฟรช</span>
@@ -3125,19 +3131,19 @@
 </main>
 
 <main id="view-history" class="page-view w-full max-w-md mx-auto p-4 space-y-3">
-  <div class="flex justify-between items-center px-1">
+  <div class="flex justify-between items-center px-1 zp-static-control">
     <h3 class="font-bold text-main text-lg" data-i18n="history_title">ประวัติรายการ</h3>
     <span class="text-xs text-soft" id="historyCount">0 รายการ</span>
   </div>
 
-  <div id="historyFilters" class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar"></div>
+  <div id="historyFilters" class="zp-static-control flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar"></div>
 
   <div class="relative">
-    <i data-lucide="search" class="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"></i>
+    <i data-lucide="search" class="zp-static-control h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"></i>
     <input type="search" id="historySearch" oninput="updateHistoryUI()"
            class="w-full pl-9 pr-9 py-2 input-themed rounded-lg"
            data-i18n-placeholder="search" placeholder="ค้นหารายการ...">
-    <button onclick="clearHistorySearch()" id="clearSearchBtn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full surface-2 text-soft">
+    <button onclick="clearHistorySearch()" id="clearSearchBtn" class="zp-static-control hidden absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full surface-2 text-soft">
       <i data-lucide="x" class="h-3 w-3"></i>
     </button>
   </div>
@@ -11300,7 +11306,7 @@ function settlementRowsSignature(rows) {
     let html = '';
     for (const key in groups) {
       const dayTotal = groups[key].reduce((s, h) => h.type === 'Repayment' ? s : s + (parseFloat(h.baseAmount) || 0), 0);
-      html += `<div class="date-divider flex justify-between items-baseline">
+      html += `<div class="date-divider flex justify-between items-baseline zp-static-control">
         <span>${escapeHtml(key)}</span>
         <span class="text-muted">${dayTotal > 0 ? baht(dayTotal) : ''}</span>
       </div>`;
@@ -11381,7 +11387,7 @@ function settlementRowsSignature(rows) {
 
     return `
       <div data-hid="${escapeHtml(String(h.id))}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 card-hover${flashCls}"${flashStyle}>
-        <div class="history-review-rail">
+        <div class="history-review-rail zp-static-control">
           <div class="w-10 h-10 rounded-full flex items-center justify-center text-xl ${iconBgClass} shrink-0">${cIcon}</div>
           ${historyReviewButton(h, marks)}
         </div>
@@ -11400,7 +11406,7 @@ function settlementRowsSignature(rows) {
           </div>
           ${sources}
           ${noteHtml}
-          <div class="flex flex-wrap justify-between items-center gap-y-1 pt-2 mt-2 border-t border-themed">
+          <div class="flex flex-wrap justify-between items-center gap-y-1 pt-2 mt-2 border-t border-themed zp-static-control">
             <span class="text-[10px] text-muted mr-2">${time}</span>
             <div class="flex flex-wrap justify-end items-center gap-1 ml-auto">
               ${h.type === 'Expense' && !h.brokenMixed ? `<button type="button" onclick="repeatExpense(this.closest('[data-hid]').dataset.hid)" class="surface-2 text-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium whitespace-nowrap">
@@ -12243,21 +12249,66 @@ function settlementRowsSignature(rows) {
     const scroller = document.getElementById('appContent');
     if (!scroller) return;
 
+    let historyPull = null, historyClaimed = false, startX = 0, startAt = 0;
+    const releaseHistoryPull = () => {
+      historyPull?.classList.remove('zp-history-pulling');
+      historyPull = null;
+      historyClaimed = false;
+    };
+    const cancelPull = () => {
+      ptrPulling = false;
+      ptrTriggered = false;
+      releaseHistoryPull();
+      const ind = document.getElementById('ptrIndicator');
+      if (ind) {
+        ind.style.opacity = '0';
+        ind.style.transform = 'translate(-50%, 0)';
+      }
+    };
+
     scroller.addEventListener('touchstart', e => {
-      // เฉพาะตอนอยู่บนสุดของ scroll container
-      if (scroller.scrollTop > 5) return;
-      // ไม่ทำงานถ้าแตะภายใน modal
-      if (e.target.closest('#confirmModal, #inputModal, #actionSheet, #trashChoiceModal')) return;
+      if (ptrPulling || historyPull) cancelPull();
+      if (scroller.scrollTop > 5 || e.touches.length !== 1) return;
+      const target = e.target;
+      if (target.closest('#confirmModal, #inputModal, #actionSheet, #trashChoiceModal')) return;
+      const history = target.closest('#view-history.active');
+      // Preserve intentional selections and editable controls; this rule only
+      // concerns the History pull, not other pages' refresh behavior.
+      if (history && (target.closest('input, textarea, select, [contenteditable="true"], [data-copyable]') ||
+          window.getSelection()?.isCollapsed === false)) return;
+      historyPull = history;
       ptrStartY = e.touches[0].clientY;
+      startX = e.touches[0].clientX;
+      startAt = Date.now();
       ptrPulling = true;
       ptrTriggered = false;
     }, { passive: true });
 
     scroller.addEventListener('touchmove', e => {
       if (!ptrPulling) return;
+      if (e.touches.length !== 1) { cancelPull(); return; }
       ptrCurrentY = e.touches[0].clientY;
       const distance = ptrCurrentY - ptrStartY;
+      if (historyPull && !historyClaimed) {
+        const horizontal = Math.abs(e.touches[0].clientX - startX);
+        if (horizontal > 12 && horizontal > Math.abs(distance)) { cancelPull(); return; }
+      }
+      if (historyPull && scroller.scrollTop > 5) { cancelPull(); return; }
+      if (historyClaimed && distance <= 10) {
+        ptrTriggered = false;
+        document.getElementById('ptrIndicator').style.opacity = '0';
+      }
       if (distance > 10 && scroller.scrollTop <= 0) {
+        if (historyPull && !historyClaimed) {
+          const selection = window.getSelection();
+          const inHistory = selection?.isCollapsed === false &&
+            (historyPull.contains(selection.anchorNode) || historyPull.contains(selection.focusNode));
+          // A selection that followed a long press is intentional, not a pull.
+          if (inHistory && Date.now() - startAt > 320) { cancelPull(); return; }
+          historyClaimed = true;
+          historyPull.classList.add('zp-history-pulling');
+          if (inHistory) selection.removeAllRanges();
+        }
         const ind = document.getElementById('ptrIndicator');
         const text = document.getElementById('ptrText');
         const icon = document.getElementById('ptrIcon');
@@ -12278,6 +12329,7 @@ function settlementRowsSignature(rows) {
     scroller.addEventListener('touchend', () => {
       if (!ptrPulling) return;
       ptrPulling = false;
+      releaseHistoryPull();
       const ind = document.getElementById('ptrIndicator');
       if (ptrTriggered) {
         const text = document.getElementById('ptrText');
@@ -12298,6 +12350,9 @@ function settlementRowsSignature(rows) {
       }
       ptrTriggered = false;
     });
+    scroller.addEventListener('touchcancel', () => {
+      if (ptrPulling || historyPull) cancelPull();
+    }, { passive: true });
   }
 
   // ============ HISTORY SEARCH ============
