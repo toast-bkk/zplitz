@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.66">
+  <meta name="zplitz-build" content="v3.67">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -769,7 +769,7 @@
     /* override .nav-item.active .nav-icon-wrap for FAB (since FAB doesn't use nav-icon-wrap) */
     .nav-fab.active .nav-icon-wrap { background: transparent; transform: none; }
 
-    /* Colored light fans out from the record button; no opaque menu panel. */
+    /* Record wheel uses the same surfaces and line icons as the tab bar. */
     .record-wheel[hidden], .record-wheel-scrim[hidden] { display: none !important; }
     .record-wheel-scrim {
       position: fixed;
@@ -782,7 +782,10 @@
     .nav-fab[aria-expanded="true"] { z-index: 1; }
     .nav-fab[aria-expanded="true"] .nav-fab-circle {
       transform: rotate(45deg);
-      box-shadow: 0 0 0 3px var(--primary-soft), 0 8px 18px -6px var(--primary);
+      background: color-mix(in srgb, var(--primary-soft) 72%, var(--surface));
+      color: color-mix(in srgb, var(--primary) 76%, var(--text));
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 35%, var(--border)),
+                  0 7px 19px -8px color-mix(in srgb, var(--primary) 48%, transparent);
     }
     .record-wheel {
       position: absolute;
@@ -797,45 +800,43 @@
     .record-wheel-arc {
       position: absolute;
       z-index: -1;
-      left: -8px;
-      right: -8px;
-      bottom: -2px;
-      height: 152px;
-      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 17%, #000 77%, transparent);
-      mask-image: linear-gradient(to bottom, transparent, #000 17%, #000 77%, transparent);
-      background:
-        radial-gradient(ellipse 50% 88% at 50% 100%, color-mix(in srgb, var(--primary) 49%, transparent), transparent 100%),
-        radial-gradient(ellipse 42% 63% at 25% 86%, color-mix(in srgb, var(--accent) 33%, transparent), transparent 100%),
-        radial-gradient(ellipse 42% 63% at 75% 86%, color-mix(in srgb, var(--warning) 29%, transparent), transparent 100%);
+      inset: auto 0 -10px;
+      height: 130px;
+      background: radial-gradient(ellipse 52% 49% at 50% 57%,
+        color-mix(in srgb, var(--primary) 19%, transparent), transparent 100%);
       animation: recordWheelReveal .22s ease-out both;
     }
     .record-wheel-option {
       --wheel-accent: var(--primary);
       --wheel-tint: var(--primary-soft);
+      --wheel-ink: color-mix(in srgb, var(--wheel-accent) 76%, var(--text));
       position: absolute;
       pointer-events: auto;
       display: grid;
       align-content: center;
       justify-items: center;
       gap: 5px;
-      width: min(120px, 33%);
+      width: min(116px, 33%);
       min-height: 80px;
-      padding: 6px 3px;
-      border-radius: 14px;
-      background: transparent;
+      padding: 7px 4px;
+      border: 1px solid color-mix(in srgb, var(--wheel-accent) 27%, var(--border));
+      border-radius: 17px;
+      background: color-mix(in srgb, var(--wheel-tint) 32%, var(--surface));
+      box-shadow: 0 10px 23px -15px rgb(0 0 0 / .56), var(--shadow);
       color: var(--text);
       text-align: center;
       font-weight: 700;
       font-size: 12px;
-      line-height: 1.25;
+      line-height: 1.24;
       touch-action: manipulation;
       animation: recordWheelReveal .24s var(--wheel-delay, 0ms) cubic-bezier(.16, 1, .3, 1) both;
     }
     .record-wheel-option[data-record-type="Expense"] {
       left: 50%;
       top: 3px;
-      margin-left: max(-60px, -16.5%);
-      color: var(--text);
+      margin-left: max(-58px, -16.5%);
+      background: color-mix(in srgb, var(--wheel-tint) 49%, var(--surface));
+      border-color: color-mix(in srgb, var(--wheel-accent) 41%, var(--border));
     }
     .record-wheel-option[data-record-type="Repayment"] {
       --wheel-accent: var(--accent);
@@ -853,40 +854,54 @@
       right: 0;
       bottom: 8px;
     }
-    .record-wheel-option > span:last-child {
-      background: var(--wheel-tint);
-      border-radius: 999px;
-      padding: 3px 6px;
-      box-shadow: 0 3px 9px -5px rgba(0, 0, 0, .32);
+    .record-wheel-label {
+      display: block;
+      max-width: 100%;
+      overflow-wrap: break-word;
+      text-wrap: balance;
     }
     .record-wheel-icon {
       display: grid;
       place-items: center;
-      width: 48px;
-      height: 48px;
-      border-radius: 50%;
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
       background: var(--wheel-tint);
-      border: 1px solid color-mix(in srgb, var(--wheel-accent) 55%, var(--border));
-      box-shadow: 0 5px 12px -7px var(--wheel-accent);
-      font-size: 23px;
-      line-height: 1;
+      color: var(--wheel-ink);
+      transition: transform .15s ease;
     }
-    .record-wheel-option[data-record-type="Expense"] .record-wheel-icon {
-      width: 54px;
-      height: 54px;
-      border-width: 2px;
+    .record-wheel-icon svg {
+      width: 20px;
+      height: 20px;
+      stroke-width: 1.8;
     }
-    .record-wheel-option[aria-disabled="true"] { color: var(--text-2); }
-    .record-wheel-option[aria-disabled="true"] .record-wheel-icon { opacity: .55; box-shadow: none; }
-    .record-wheel-option:focus-visible { outline: 2px solid var(--primary); outline-offset: -1px; }
-    .record-wheel-option:active .record-wheel-icon { transform: scale(.92); }
+    .record-wheel-option[aria-disabled="true"] {
+      color: var(--text-2);
+      background: var(--surface);
+      border-color: var(--border);
+      cursor: not-allowed;
+    }
+    .record-wheel-option[aria-disabled="true"] .record-wheel-icon {
+      background: var(--surface-2);
+      color: var(--text-2);
+    }
+    .record-wheel-option:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .record-wheel-option:not([aria-disabled="true"]):active .record-wheel-icon { transform: scale(.9); }
+    @media (hover: hover) {
+      .record-wheel-option:not([aria-disabled="true"]):hover {
+        border-color: color-mix(in srgb, var(--wheel-accent) 64%, var(--border));
+      }
+    }
+    @media (max-width: 360px) {
+      .record-wheel-option { font-size: 11.5px; }
+    }
     @keyframes recordWheelReveal {
       from { opacity: 0; transform: translate(var(--wheel-fan-x, 0px), 12px) scale(.96); }
       to { opacity: 1; transform: none; }
     }
     @media (prefers-reduced-motion: reduce) {
       .record-wheel-option, .record-wheel-arc, .record-wheel-scrim { animation: none; }
-      .nav-fab[aria-expanded="true"] .nav-fab-circle { transition: none; }
+      .record-wheel-icon, .nav-fab[aria-expanded="true"] .nav-fab-circle { transition: none; }
     }
 
     /* ===== Onboarding (วิธีใช้งาน) ===== */
@@ -3204,16 +3219,16 @@
     <div id="recordWheel" class="record-wheel" role="group" aria-label="เลือกสิ่งที่จะบันทึก" hidden>
       <div class="record-wheel-arc" aria-hidden="true"></div>
       <button type="button" class="record-wheel-option" data-record-type="Expense" onclick="openRecordChoice('Expense')">
-        <span class="record-wheel-icon" aria-hidden="true">💸</span>
-        <span data-i18n="wheel_expense">รายจ่ายกลุ่ม</span>
+        <span class="record-wheel-icon" aria-hidden="true"><i data-lucide="receipt-text"></i></span>
+        <span class="record-wheel-label" data-i18n="wheel_expense">รายจ่ายกลุ่ม</span>
       </button>
       <button type="button" class="record-wheel-option" data-record-type="Repayment" onclick="openRecordChoice('Repayment')">
-        <span class="record-wheel-icon" aria-hidden="true">🤝</span>
-        <span data-i18n="wheel_repayment">คืนเงินส่วนตัว</span>
+        <span class="record-wheel-icon" aria-hidden="true"><i data-lucide="hand-coins"></i></span>
+        <span class="record-wheel-label" data-i18n="wheel_repayment">คืนเงินส่วนตัว</span>
       </button>
       <button type="button" class="record-wheel-option" data-record-type="Topup" onclick="openRecordChoice('Topup')">
-        <span class="record-wheel-icon" aria-hidden="true">🏦</span>
-        <span data-i18n="wheel_topup">เติมกองกลาง</span>
+        <span class="record-wheel-icon" aria-hidden="true"><i data-lucide="landmark"></i></span>
+        <span class="record-wheel-label" data-i18n="wheel_topup">เติมกองกลาง</span>
       </button>
     </div>
 
