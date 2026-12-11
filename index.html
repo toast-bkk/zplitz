@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.76">
+  <meta name="zplitz-build" content="v3.77">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2347,7 +2347,15 @@
       border: 1px solid var(--border); min-width: 0;
     }
     .settlement-group--locked { background: var(--primary-soft); }
-    .settlement-group--new { background: var(--accent-soft); }
+    /* Give new transfers their own slate-blue frame; green belongs to the paid button. */
+    .settlement-group--new {
+      background: #eaf0f6;
+      border-color: #9bafc2;
+    }
+    html.dark .settlement-group--new {
+      background: #232e3a;
+      border-color: #586e83;
+    }
     .settlement-bucket {
       display: flex; align-items: center; gap: 6px; padding: 1px 2px 3px; margin: 0;
       font-size: 12px; font-weight: 800; color: var(--text);
