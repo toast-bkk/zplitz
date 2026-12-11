@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.67">
+  <meta name="zplitz-build" content="v3.68">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -8628,11 +8628,292 @@ function settlementRowsSignature(rows) {
 
   // ============ นาฬิกาเทียบเวลา (ไทย vs เวลาเครื่อง) ============
   let _clockTimer = null;
+  // IANA tzdb 2026f (https://data.iana.org/time-zones/tzdb-2026f/).
+  // Generated from zone.tab and backward. Explicit geographic names win over
+  // aliases (e.g. Europe/Monaco is MC even though its offset rules link to Paris).
+  // Only zone IDs carry area hints; bare UTC/offset zones do not imply a country.
+  const TZ_REGION_ROWS = [
+    "AD Europe/Andorra",
+    "AE Asia/Dubai",
+    "AF Asia/Kabul",
+    "AG America/Antigua",
+    "AI America/Anguilla",
+    "AL Europe/Tirane",
+    "AM Asia/Yerevan",
+    "AO Africa/Luanda",
+    "AQ Antarctica/Casey Antarctica/Davis Antarctica/DumontDUrville Antarctica/Mawson Antarctica/McMurdo Antarctica/Palmer Antarctica/Rothera Antarctica/Syowa Antarctica/Troll Antarctica/Vostok",
+    "AR America/Argentina/Buenos_Aires America/Argentina/Catamarca America/Argentina/ComodRivadavia America/Argentina/Cordoba America/Argentina/Jujuy America/Argentina/La_Rioja America/Argentina/Mendoza America/Argentina/Rio_Gallegos America/Argentina/Salta America/Argentina/San_Juan America/Argentina/San_Luis America/Argentina/Tucuman America/Argentina/Ushuaia America/Buenos_Aires America/Catamarca America/Cordoba America/Jujuy America/Mendoza America/Rosario",
+    "AS Pacific/Pago_Pago Pacific/Samoa US/Samoa",
+    "AT Europe/Vienna",
+    "AU Antarctica/Macquarie Australia/ACT Australia/Adelaide Australia/Brisbane Australia/Broken_Hill Australia/Canberra Australia/Currie Australia/Darwin Australia/Eucla Australia/Hobart Australia/LHI Australia/Lindeman Australia/Lord_Howe Australia/Melbourne Australia/NSW Australia/North Australia/Perth Australia/Queensland Australia/South Australia/Sydney Australia/Tasmania Australia/Victoria Australia/West Australia/Yancowinna",
+    "AW America/Aruba",
+    "AX Europe/Mariehamn",
+    "AZ Asia/Baku",
+    "BA Europe/Sarajevo",
+    "BB America/Barbados",
+    "BD Asia/Dacca Asia/Dhaka",
+    "BE CET Europe/Brussels MET",
+    "BF Africa/Ouagadougou",
+    "BG Europe/Sofia",
+    "BH Asia/Bahrain",
+    "BI Africa/Bujumbura",
+    "BJ Africa/Porto-Novo",
+    "BL America/St_Barthelemy",
+    "BM Atlantic/Bermuda",
+    "BN Asia/Brunei",
+    "BO America/La_Paz",
+    "BQ America/Kralendijk",
+    "BR America/Araguaina America/Bahia America/Belem America/Boa_Vista America/Campo_Grande America/Cuiaba America/Eirunepe America/Fortaleza America/Maceio America/Manaus America/Noronha America/Porto_Acre America/Porto_Velho America/Recife America/Rio_Branco America/Santarem America/Sao_Paulo Brazil/Acre Brazil/DeNoronha Brazil/East Brazil/West",
+    "BS America/Nassau",
+    "BT Asia/Thimbu Asia/Thimphu",
+    "BW Africa/Gaborone",
+    "BY Europe/Minsk",
+    "BZ America/Belize",
+    "CA America/Atikokan America/Blanc-Sablon America/Cambridge_Bay America/Creston America/Dawson America/Dawson_Creek America/Edmonton America/Fort_Nelson America/Glace_Bay America/Goose_Bay America/Halifax America/Inuvik America/Iqaluit America/Moncton America/Montreal America/Nipigon America/Pangnirtung America/Rainy_River America/Rankin_Inlet America/Regina America/Resolute America/St_Johns America/Swift_Current America/Thunder_Bay America/Toronto America/Vancouver America/Whitehorse America/Winnipeg America/Yellowknife Canada/Atlantic Canada/Central Canada/Eastern Canada/Mountain Canada/Newfoundland Canada/Pacific Canada/Saskatchewan Canada/Yukon",
+    "CC Indian/Cocos",
+    "CD Africa/Kinshasa Africa/Lubumbashi",
+    "CF Africa/Bangui",
+    "CG Africa/Brazzaville",
+    "CH Europe/Zurich",
+    "CI Africa/Abidjan Africa/Timbuktu",
+    "CK Pacific/Rarotonga",
+    "CL America/Coyhaique America/Punta_Arenas America/Santiago Chile/Continental Chile/EasterIsland Pacific/Easter",
+    "CM Africa/Douala",
+    "CN Asia/Chongqing Asia/Chungking Asia/Harbin Asia/Kashgar Asia/Shanghai Asia/Urumqi PRC",
+    "CO America/Bogota",
+    "CR America/Costa_Rica",
+    "CU America/Havana Cuba",
+    "CV Atlantic/Cape_Verde",
+    "CW America/Curacao",
+    "CX Indian/Christmas",
+    "CY Asia/Famagusta Asia/Nicosia Europe/Nicosia",
+    "CZ Europe/Prague",
+    "DE Atlantic/Jan_Mayen Europe/Berlin Europe/Busingen",
+    "DJ Africa/Djibouti",
+    "DK Europe/Copenhagen",
+    "DM America/Dominica",
+    "DO America/Santo_Domingo",
+    "DZ Africa/Algiers",
+    "EC America/Guayaquil Pacific/Galapagos",
+    "EE Europe/Tallinn",
+    "EG Africa/Cairo Egypt",
+    "EH Africa/El_Aaiun",
+    "ER Africa/Asmara Africa/Asmera",
+    "ES Africa/Ceuta Atlantic/Canary Europe/Madrid",
+    "ET Africa/Addis_Ababa",
+    "FI Europe/Helsinki",
+    "FJ Pacific/Fiji",
+    "FK Atlantic/Stanley",
+    "FM Pacific/Chuuk Pacific/Kosrae Pacific/Pohnpei Pacific/Ponape Pacific/Truk",
+    "FO Atlantic/Faeroe Atlantic/Faroe",
+    "FR Europe/Paris",
+    "GA Africa/Libreville",
+    "GB Europe/Belfast Europe/London GB GB-Eire",
+    "GD America/Grenada",
+    "GE Asia/Tbilisi",
+    "GF America/Cayenne",
+    "GG Europe/Guernsey",
+    "GH Africa/Accra",
+    "GI Europe/Gibraltar",
+    "GL America/Danmarkshavn America/Godthab America/Nuuk America/Scoresbysund America/Thule",
+    "GM Africa/Banjul",
+    "GN Africa/Conakry",
+    "GP America/Guadeloupe",
+    "GQ Africa/Malabo",
+    "GR EET Europe/Athens",
+    "GS Atlantic/South_Georgia",
+    "GT America/Guatemala",
+    "GU Pacific/Guam",
+    "GW Africa/Bissau",
+    "GY America/Guyana",
+    "HK Asia/Hong_Kong Hongkong",
+    "HN America/Tegucigalpa",
+    "HR Europe/Zagreb",
+    "HT America/Port-au-Prince",
+    "HU Europe/Budapest",
+    "ID Asia/Jakarta Asia/Jayapura Asia/Makassar Asia/Pontianak Asia/Ujung_Pandang",
+    "IE Eire Europe/Dublin",
+    "IL Asia/Jerusalem Asia/Tel_Aviv Israel",
+    "IM Europe/Isle_of_Man",
+    "IN Asia/Calcutta Asia/Kolkata",
+    "IO Indian/Chagos",
+    "IQ Asia/Baghdad",
+    "IR Asia/Tehran Iran",
+    "IS Atlantic/Reykjavik Iceland",
+    "IT Europe/Rome",
+    "JE Europe/Jersey",
+    "JM America/Jamaica Jamaica",
+    "JO Asia/Amman",
+    "JP Asia/Tokyo Japan",
+    "KE Africa/Nairobi",
+    "KG Asia/Bishkek",
+    "KH Asia/Phnom_Penh",
+    "KI Pacific/Enderbury Pacific/Kanton Pacific/Kiritimati Pacific/Tarawa",
+    "KM Indian/Comoro",
+    "KN America/St_Kitts",
+    "KP Asia/Pyongyang",
+    "KR Asia/Seoul ROK",
+    "KW Asia/Kuwait",
+    "KY America/Cayman",
+    "KZ Asia/Almaty Asia/Aqtau Asia/Aqtobe Asia/Atyrau Asia/Oral Asia/Qostanay Asia/Qyzylorda",
+    "LA Asia/Vientiane",
+    "LB Asia/Beirut",
+    "LC America/St_Lucia",
+    "LI Europe/Vaduz",
+    "LK Asia/Colombo",
+    "LR Africa/Monrovia",
+    "LS Africa/Maseru",
+    "LT Europe/Vilnius",
+    "LU Europe/Luxembourg",
+    "LV Europe/Riga",
+    "LY Africa/Tripoli Libya",
+    "MA Africa/Casablanca",
+    "MC Europe/Monaco",
+    "MD Europe/Chisinau Europe/Tiraspol",
+    "ME Europe/Podgorica",
+    "MF America/Marigot",
+    "MG Indian/Antananarivo",
+    "MH Kwajalein Pacific/Kwajalein Pacific/Majuro",
+    "MK Europe/Skopje",
+    "ML Africa/Bamako",
+    "MM Asia/Rangoon Asia/Yangon",
+    "MN Asia/Choibalsan Asia/Hovd Asia/Ulaanbaatar Asia/Ulan_Bator",
+    "MO Asia/Macao Asia/Macau",
+    "MP Pacific/Saipan",
+    "MQ America/Martinique",
+    "MR Africa/Nouakchott",
+    "MS America/Montserrat",
+    "MT Europe/Malta",
+    "MU Indian/Mauritius",
+    "MV Indian/Maldives",
+    "MW Africa/Blantyre",
+    "MX America/Bahia_Banderas America/Cancun America/Chihuahua America/Ciudad_Juarez America/Ensenada America/Hermosillo America/Matamoros America/Mazatlan America/Merida America/Mexico_City America/Monterrey America/Ojinaga America/Santa_Isabel America/Tijuana Mexico/BajaNorte Mexico/BajaSur Mexico/General",
+    "MY Asia/Kuala_Lumpur Asia/Kuching",
+    "MZ Africa/Maputo",
+    "NA Africa/Windhoek",
+    "NC Pacific/Noumea",
+    "NE Africa/Niamey",
+    "NF Pacific/Norfolk",
+    "NG Africa/Lagos",
+    "NI America/Managua",
+    "NL Europe/Amsterdam",
+    "NO Europe/Oslo",
+    "NP Asia/Kathmandu Asia/Katmandu",
+    "NR Pacific/Nauru",
+    "NU Pacific/Niue",
+    "NZ Antarctica/South_Pole NZ NZ-CHAT Pacific/Auckland Pacific/Chatham",
+    "OM Asia/Muscat",
+    "PA America/Coral_Harbour America/Panama EST",
+    "PE America/Lima",
+    "PF Pacific/Gambier Pacific/Marquesas Pacific/Tahiti",
+    "PG Pacific/Bougainville Pacific/Port_Moresby Pacific/Yap",
+    "PH Asia/Manila",
+    "PK Asia/Karachi",
+    "PL Europe/Warsaw Poland",
+    "PM America/Miquelon",
+    "PN Pacific/Pitcairn",
+    "PR America/Puerto_Rico",
+    "PS Asia/Gaza Asia/Hebron",
+    "PT Atlantic/Azores Atlantic/Madeira Europe/Lisbon Portugal WET",
+    "PW Pacific/Palau",
+    "PY America/Asuncion",
+    "QA Asia/Qatar",
+    "RE Indian/Reunion",
+    "RO Europe/Bucharest",
+    "RS Europe/Belgrade",
+    "RU Asia/Anadyr Asia/Barnaul Asia/Chita Asia/Irkutsk Asia/Kamchatka Asia/Khandyga Asia/Krasnoyarsk Asia/Magadan Asia/Novokuznetsk Asia/Novosibirsk Asia/Omsk Asia/Sakhalin Asia/Srednekolymsk Asia/Tomsk Asia/Ust-Nera Asia/Vladivostok Asia/Yakutsk Asia/Yekaterinburg Europe/Astrakhan Europe/Kaliningrad Europe/Kirov Europe/Moscow Europe/Samara Europe/Saratov Europe/Ulyanovsk Europe/Volgograd W-SU",
+    "RW Africa/Kigali",
+    "SA Asia/Riyadh",
+    "SB Pacific/Guadalcanal",
+    "SC Indian/Mahe",
+    "SD Africa/Khartoum",
+    "SE Europe/Stockholm",
+    "SG Asia/Singapore Singapore",
+    "SH Atlantic/St_Helena",
+    "SI Europe/Ljubljana",
+    "SJ Arctic/Longyearbyen",
+    "SK Europe/Bratislava",
+    "SL Africa/Freetown",
+    "SM Europe/San_Marino",
+    "SN Africa/Dakar",
+    "SO Africa/Mogadishu",
+    "SR America/Paramaribo",
+    "SS Africa/Juba",
+    "ST Africa/Sao_Tome",
+    "SV America/El_Salvador",
+    "SX America/Lower_Princes",
+    "SY Asia/Damascus",
+    "SZ Africa/Mbabane",
+    "TC America/Grand_Turk",
+    "TD Africa/Ndjamena",
+    "TF Indian/Kerguelen",
+    "TG Africa/Lome",
+    "TH Asia/Bangkok",
+    "TJ Asia/Dushanbe",
+    "TK Pacific/Fakaofo",
+    "TL Asia/Dili",
+    "TM Asia/Ashgabat Asia/Ashkhabad",
+    "TN Africa/Tunis",
+    "TO Pacific/Tongatapu",
+    "TR Asia/Istanbul Europe/Istanbul Turkey",
+    "TT America/Port_of_Spain",
+    "TV Pacific/Funafuti",
+    "TW Asia/Taipei ROC",
+    "TZ Africa/Dar_es_Salaam",
+    "UA Europe/Kiev Europe/Kyiv Europe/Simferopol Europe/Uzhgorod Europe/Zaporozhye",
+    "UG Africa/Kampala",
+    "UM Pacific/Midway Pacific/Wake",
+    "US America/Adak America/Anchorage America/Atka America/Boise America/Chicago America/Denver America/Detroit America/Fort_Wayne America/Indiana/Indianapolis America/Indiana/Knox America/Indiana/Marengo America/Indiana/Petersburg America/Indiana/Tell_City America/Indiana/Vevay America/Indiana/Vincennes America/Indiana/Winamac America/Indianapolis America/Juneau America/Kentucky/Louisville America/Kentucky/Monticello America/Knox_IN America/Los_Angeles America/Louisville America/Menominee America/Metlakatla America/New_York America/Nome America/North_Dakota/Beulah America/North_Dakota/Center America/North_Dakota/New_Salem America/Phoenix America/Shiprock America/Sitka America/Yakutat HST MST Navajo Pacific/Honolulu Pacific/Johnston US/Alaska US/Aleutian US/Arizona US/Central US/East-Indiana US/Eastern US/Hawaii US/Indiana-Starke US/Michigan US/Mountain US/Pacific",
+    "UY America/Montevideo",
+    "UZ Asia/Samarkand Asia/Tashkent",
+    "VA Europe/Vatican",
+    "VC America/St_Vincent",
+    "VE America/Caracas",
+    "VG America/Tortola",
+    "VI America/St_Thomas America/Virgin",
+    "VN Asia/Ho_Chi_Minh Asia/Saigon",
+    "VU Pacific/Efate",
+    "WF Pacific/Wallis",
+    "WS Pacific/Apia",
+    "YE Asia/Aden",
+    "YT Indian/Mayotte",
+    "ZA Africa/Johannesburg",
+    "ZM Africa/Lusaka",
+    "ZW Africa/Harare",
+  ];
+  const TZ_REGION = Object.create(null);
+  for (const row of TZ_REGION_ROWS) {
+    const [code, ...names] = row.split(' ');
+    names.forEach(name => { TZ_REGION[name] = code; });
+  }
+  const HOME_TZ = 'Asia/Bangkok';
+  const travelRegionNames = {};
+  const travelWelcomeArticles = new Set(['AE','BS','CF','CG','DO','GB','GM','IO','KY','MH','MV','NL','PH','SC','TC','US','VG','VI']);
+  function regionFromTZ(tz) {
+    return TZ_REGION[tz] || null;
+  }
+  function flagFromRegion(code) {
+    return code ? String.fromCodePoint(...Array.from(code, ch => 0x1F1E6 + ch.charCodeAt(0) - 65)) : '';
+  }
+  function travelRegionName(code, en) {
+    if (!code || typeof Intl.DisplayNames !== 'function') return null;
+    const short = code === 'HK' || code === 'MO';
+    const lang = en ? 'en' : 'th';
+    const key = lang + (short ? '-short' : '-long');
+    try {
+      const fmt = travelRegionNames[key] ||= new Intl.DisplayNames(lang, {
+        type: 'region', style: short ? 'short' : 'long', fallback: 'none'
+      });
+      return fmt.of(code) || null;
+    } catch (err) {
+      return null;
+    }
+  }
   function getTZAbbr(tz) {
-    return (TZ_COUNTRY[tz] && TZ_COUNTRY[tz].flag) || '📍';
+    return flagFromRegion(regionFromTZ(tz)) || '📍';
   }
 
-  // map timezone → ประเทศ (ธง + ชื่อ)
+  // Legacy label fallback and the original translation dictionary.
   const TZ_COUNTRY = {
     // เอเชีย
     'Asia/Seoul': { flag: '🇰🇷', th: 'เกาหลี', en: 'Korea' },
@@ -8702,37 +8983,35 @@ function settlementRowsSignature(rows) {
 
   // ดึงชื่อเมืองจาก timezone (เช่น 'Europe/Berlin' → 'Berlin') สำหรับโซนที่ไม่มีในรายการ
   function cityFromTZ(tz) {
-    if (!tz || tz.indexOf('/') === -1) return null;
+    if (!tz || /^(Etc|SystemV)\//.test(tz) || tz.indexOf('/') === -1) return null;
     const city = tz.split('/').pop().replace(/_/g, ' ');
     return city || null;
   }
 
-  // ตรวจจับการเปลี่ยนประเทศ (timezone) แล้วแสดงหน้าต้อนรับ
+  // The device timezone is a hint, not a location or an arrival signal.
   function checkCountryChange() {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!tz) return;
     const last = localStorage.getItem('trip_last_tz');
-    if (!last) { localStorage.setItem('trip_last_tz', tz); return; } // ครั้งแรก — จำไว้เฉยๆ
-    if (last === tz) return; // ไม่เปลี่ยน
+    if (!last) { localStorage.setItem('trip_last_tz', tz); return; }
+    if (last === tz) return;
     localStorage.setItem('trip_last_tz', tz);
-    // อัปเดตการ์ดนาฬิกาทันที (เพราะโซนเวลาเปลี่ยนแล้ว)
-    if (typeof updateWorldClock === 'function') updateWorldClock();
+    updateWorldClock();
+    const code = regionFromTZ(tz);
+    // Moving between two zones within a country only changes the clock.
+    if (code && code === regionFromTZ(last)) return;
     const en = getLang() === 'en';
-    const info = TZ_COUNTRY[tz];
-    if (tz === 'Asia/Bangkok') {
+    if (code === 'TH') {
       showWelcome('🏠', en ? 'Welcome home!' : 'ยินดีต้อนรับกลับบ้าน', en ? "Let's check your trip summary" : 'มาดูสรุปยอดใช้จ่ายกัน');
-    } else {
-      let name, flag;
-      if (info) {
-        name = en ? info.en : info.th;
-        flag = info.flag;
-      } else {
-        // ไม่มีในรายการ → ดึงชื่อเมืองจาก timezone มาแสดง (เช่น Berlin, Cairo)
-        const city = cityFromTZ(tz);
-        name = city || (en ? 'your destination' : 'จุดหมายใหม่');
-        flag = '🌏';
-      }
-      showWelcome(flag, en ? `Welcome to ${name}!` : `ยินดีต้อนรับสู่${name}`, en ? 'Enjoy your trip ✈️' : 'เที่ยวให้สนุกนะ ✈️');
+      return;
     }
+    const localName = travelRegionName(code, en);
+    const legacy = TZ_COUNTRY[tz];
+    const name = localName && en && travelWelcomeArticles.has(code) ? 'the ' + localName
+      : localName || (legacy && (en ? legacy.en : legacy.th))
+        || cityFromTZ(tz) || (en ? 'your destination' : 'จุดหมายใหม่');
+    showWelcome(flagFromRegion(code) || '🌏', en ? `Welcome to ${name}!` : `ยินดีต้อนรับสู่${name}`,
+      en ? 'Enjoy your trip ✈️' : 'เที่ยวให้สนุกนะ ✈️');
   }
 
   // แสดงหน้าต้อนรับเต็มจอพร้อมอนิเมชัน
@@ -8769,6 +9048,33 @@ function settlementRowsSignature(rows) {
   }
 
 
+  // Compare two local wall-clock values for the same instant, without parsing
+  // localized text or rounding to hours. Date parts also handle midnight and DST.
+  function makeZoneMinuteReader(timeZone) {
+    const formatter = new Intl.DateTimeFormat('en-GB', {
+      timeZone, calendar: 'gregory', numberingSystem: 'latn',
+      year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', hourCycle: 'h23'
+    });
+    return (instant) => {
+      const p = {};
+      formatter.formatToParts(instant).forEach(part => { p[part.type] = Number(part.value); });
+      return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) / 60000;
+    };
+  }
+  function worldClockDifference(minutes, en) {
+    if (minutes === 0) return en ? 'Same time' : 'เวลาเดียวกัน';
+    const ahead = minutes > 0;
+    const hours = Math.floor(Math.abs(minutes) / 60);
+    const remainder = Math.abs(minutes) % 60;
+    const duration = [
+      hours ? (en ? hours + 'h' : hours + ' ชม.') : '',
+      remainder ? (en ? remainder + 'm' : remainder + ' นาที') : ''
+    ].filter(Boolean).join(' ');
+    return en ? `${ahead ? '+' : '−'}${duration} vs Thailand`
+      : `${ahead ? 'เร็วกว่า' : 'ช้ากว่า'}ไทย ${duration}`;
+  }
+
   function updateWorldClock() {
     const localTZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const card = document.getElementById('statClock');
@@ -8778,7 +9084,7 @@ function settlementRowsSignature(rows) {
 
     // เทียบจากชื่อ timezone — ถ้าเป็นไทย (Asia/Bangkok) แสดงจำนวนรายการตามเดิม
     // ประเทศที่เวลาตรงกับไทยแต่คนละ timezone (เช่นเวียดนาม) ยังแสดงนาฬิกา + บอก "เวลาเดียวกัน"
-    const isThailand = localTZ === 'Asia/Bangkok';
+    const isThailand = regionFromTZ(localTZ) === 'TH';
 
     if (isThailand || !card) {
       if (card) card.classList.add('hidden');
@@ -8797,17 +9103,19 @@ function settlementRowsSignature(rows) {
     if (label) { label.removeAttribute('data-i18n'); label.innerText = getLang() === 'en' ? 'LOCAL TIME' : 'เวลาท้องถิ่น'; }
     if (icon) { icon.setAttribute('data-lucide', 'clock'); lucide.createIcons(); }
     document.getElementById('clockLocalFlag').innerText = getTZAbbr(localTZ);
+    const thailandMinutes = makeZoneMinuteReader(HOME_TZ);
+    const localMinutes = makeZoneMinuteReader(localTZ);
 
     const tick = () => {
       const d = new Date();
       const opt = { hour: '2-digit', minute: '2-digit', hour12: false };
-      document.getElementById('clockTH').innerText = d.toLocaleTimeString('en-GB', { ...opt, timeZone: 'Asia/Bangkok' });
+      document.getElementById('clockTH').innerText = d.toLocaleTimeString('en-GB', { ...opt, timeZone: HOME_TZ });
       document.getElementById('clockLocal').innerText = d.toLocaleTimeString('en-GB', { ...opt, timeZone: localTZ });
 
       // วันที่ของแต่ละโซน — แสดงเฉพาะเมื่อข้ามวันกัน (เช่นไทยยังเป็นเมื่อวาน แต่ที่นั่นวันใหม่แล้ว)
       const en = getLang() === 'en';
       const dOpt = { day: 'numeric', month: 'short' };
-      const thDate = d.toLocaleDateString(en ? 'en-GB' : 'th-TH', { ...dOpt, timeZone: 'Asia/Bangkok' });
+      const thDate = d.toLocaleDateString(en ? 'en-GB' : 'th-TH', { ...dOpt, timeZone: HOME_TZ });
       const locDate = d.toLocaleDateString(en ? 'en-GB' : 'th-TH', { ...dOpt, timeZone: localTZ });
       const thDateEl = document.getElementById('clockTHDate');
       const locDateEl = document.getElementById('clockLocalDate');
@@ -8819,22 +9127,8 @@ function settlementRowsSignature(rows) {
         if (locDateEl) locDateEl.innerText = '';
       }
 
-      // ผลต่างชั่วโมง (เวลาท้องถิ่นเทียบกับไทย)
-      const thMs = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Bangkok' })).getTime();
-      const locMs = new Date(d.toLocaleString('en-US', { timeZone: localTZ })).getTime();
-      const diffH = Math.round((locMs - thMs) / 3600000);
       const diffEl = document.getElementById('clockDiff');
-      if (diffEl) {
-        if (diffH === 0) {
-          diffEl.innerText = en ? 'Same time' : 'เวลาเดียวกัน';
-        } else {
-          const ahead = diffH > 0;
-          const abs = Math.abs(diffH);
-          diffEl.innerText = en
-            ? `${ahead ? '+' : '−'}${abs}h vs Thailand`
-            : `${ahead ? 'เร็วกว่า' : 'ช้ากว่า'}ไทย ${abs} ชม.`;
-        }
-      }
+      if (diffEl) diffEl.innerText = worldClockDifference(localMinutes(d) - thailandMinutes(d), en);
     };
     tick();
     if (_clockTimer) clearInterval(_clockTimer);
@@ -8893,7 +9187,7 @@ function settlementRowsSignature(rows) {
     const tripOnlyTotal = tripOnly.reduce((s, h) => s + (parseFloat(h.baseAmount) || 0), 0);
     const dates = tripOnly.map(h => new Date(h.date).toDateString());
     const uniqueDays = new Set(dates).size;
-    const clockMode = Intl.DateTimeFormat().resolvedOptions().timeZone !== 'Asia/Bangkok';   // โหมดนาฬิกา: การ์ดสถิติไม่ได้แสดงเฉลี่ย/วัน
+    const clockMode = regionFromTZ(Intl.DateTimeFormat().resolvedOptions().timeZone) !== 'TH';   // โหมดนาฬิกา: การ์ดสถิติไม่ได้แสดงเฉลี่ย/วัน
     if (clockMode && uniqueDays >= 1 && appState.totalSpent > 0) {
       rows.push({
         icon: '📆',
