@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.07">
+  <meta name="zplitz-build" content="v4.08">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -789,7 +789,7 @@
       padding: 14px 14px 7px; box-sizing: border-box; animation: none;
     }
     /* Anchor both parts to Safari's visible area when it pans to the chat input. */
-    html.zp-native-keyboard:is(.zp-inline-keyboard, :has(#view-chat.active)) body > .app-header {
+    html.zp-native-keyboard:is(.zp-inline-keyboard, :has(#view-chat.active), :has(#inputModal:not(.hidden))) body > .app-header {
       position:fixed; inset-inline:0; top:var(--vv-top,0px); z-index:45;
       background:var(--surface); -webkit-backdrop-filter:none; backdrop-filter:none;
     }
@@ -1252,6 +1252,20 @@
       padding-bottom: 12px;
     }
     html.zp-native-keyboard #inputModal .modal-box { margin: 0 auto; }
+    /* The dialog follows the shortened visible viewport; its scrim does not.
+       Keep the actual page dimmed behind the translucent keyboard toolbar. */
+    #inputModalBackdrop {
+      display:none; position:fixed; inset:0; bottom:auto; z-index:89;
+      height:100vh; min-height:calc(100lvh + max(0px,var(--vv-top,0px)));
+      pointer-events:none; opacity:0; transition:opacity .2s ease;
+      background:rgba(0,0,0,.50); -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px);
+    }
+    html.dark #inputModalBackdrop { background:rgba(0,0,0,.65); }
+    html.zp-native-keyboard:has(#inputModal:not(.hidden)) #inputModalBackdrop { display:block; }
+    html.zp-native-keyboard:has(#inputModal:not(.hidden):not(.opacity-0)) #inputModalBackdrop { opacity:1; }
+    html.zp-native-keyboard #inputModal.modal-overlay {
+      background:transparent; -webkit-backdrop-filter:none; backdrop-filter:none;
+    }
     #actionSheet .modal-box { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
     .modal-overlay { background: color-mix(in srgb, #000 50%, transparent); backdrop-filter: blur(4px); }
     html.dark .modal-overlay { background: color-mix(in srgb, #000 65%, transparent); }
@@ -3034,6 +3048,7 @@
 </div>
 
 <!-- ===== Input Modal ===== -->
+<div id="inputModalBackdrop" aria-hidden="true"></div>
 <div id="inputModal" class="fixed inset-0 modal-overlay z-50 hidden items-center justify-center p-4 opacity-0 transition-opacity">
   <div class="rounded-2xl w-full max-w-sm p-5 shadow-strong modal-box">
     <h3 class="text-lg font-bold mb-4 text-main" id="inputModalTitle">...</h3>
