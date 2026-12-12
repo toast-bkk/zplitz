@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.13">
+  <meta name="zplitz-build" content="v4.14">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2588,6 +2588,14 @@
       transform: translate(18px, -50%);
     }
 
+    #screenPinControl[hidden] { display:none !important; }
+    #screenPinControl { text-underline-offset:2px; }
+    #screenPinControl:hover { text-decoration:underline; }
+    #screenPinControl:focus-visible, #screenPinToggle:focus-visible + .pool-switch-slider {
+      outline:2px solid var(--primary); outline-offset:2px;
+    }
+    #screenPinToggle:disabled + .pool-switch-slider { opacity:.5; cursor:not-allowed; }
+
     .trip-end-panel {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
       border: 1px solid var(--border); border-radius: 17px; padding: 12px 14px;
@@ -3677,12 +3685,21 @@
   </div>
 
   <section class="surface rounded-xl p-4 shadow-soft border border-themed" aria-labelledby="screenPinSettingTitle">
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h3 id="screenPinSettingTitle" class="font-semibold text-main text-sm flex items-center gap-1.5"><span aria-hidden="true">🔒</span><span data-i18n="sp_setting_title">ล็อคทริปนี้</span></h3>
-        <p class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="sp_setting_hint">ถาม PIN ครั้งแรกที่เข้าทริปในแต่ละเครื่อง</p>
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-start gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-lg accent-bg-soft" aria-hidden="true">🔒</div>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-baseline gap-x-2">
+            <h3 id="screenPinSettingTitle" class="font-semibold text-main text-sm" data-i18n="sp_setting_title">ล็อคทริปนี้</h3>
+            <button type="button" id="screenPinControl" onclick="openScreenPinSettings()" class="accent-text text-[11px] font-semibold" data-i18n="sp_manage" hidden>จัดการ PIN</button>
+          </div>
+          <p id="screenPinSettingHint" class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="sp_setting_hint">ถาม PIN ครั้งแรกที่เข้าทริปในแต่ละเครื่อง</p>
+        </div>
       </div>
-      <button type="button" id="screenPinControl" onclick="openScreenPinSettings()" class="shrink-0 accent-bg-soft accent-text py-2 px-3 rounded-lg text-xs font-semibold">ตั้ง PIN</button>
+      <label class="pool-switch shrink-0">
+        <input type="checkbox" role="switch" id="screenPinToggle" onchange="toggleScreenPinSetting(this)" aria-labelledby="screenPinSettingTitle" aria-describedby="screenPinSettingHint" disabled>
+        <span class="pool-switch-slider"></span>
+      </label>
     </div>
   </section>
 
@@ -3881,6 +3898,8 @@
       sp_unavailable: "เบราว์เซอร์นี้ใช้ PIN ไม่ได้",
       sp_online: "ต่ออินเทอร์เน็ตก่อนเปลี่ยน PIN",
       sp_disable: "ปิด PIN ทริปนี้",
+      sp_disable_hint: "หลังปิด แอปจะไม่ถาม PIN เมื่อเข้าทริปนี้",
+      sp_disable_chat_hint: "แชทจะถูกซ่อนด้วย แต่ข้อความเดิมยังอยู่",
       sp_removed: "ปิด PIN แล้ว",
       sp_saved: "บันทึก PIN แล้ว",
       sp_update_error: "ยังไม่ยืนยันการเปลี่ยน PIN ลองเปิดทริปใหม่แล้วตรวจอีกครั้ง",
@@ -4134,6 +4153,8 @@
       sp_unavailable: "This browser cannot use a PIN",
       sp_online: "Connect to the internet before changing the PIN",
       sp_disable: "Remove trip PIN",
+      sp_disable_hint: "The app will no longer ask for a PIN when opening this trip.",
+      sp_disable_chat_hint: "Chat will be hidden, but existing messages will be kept.",
       sp_removed: "PIN removed",
       sp_saved: "PIN saved",
       sp_update_error: "PIN update not confirmed. Reopen the trip and check again.",
@@ -8932,12 +8953,15 @@ function settlementRowsSignature(rows) {
   }
   // In-app keypad shared by entry, PIN setup, confirmation and change.
   function screenPadPaint(panel) {
+    const removing=panel.step==='remove-confirm';
     const dotBox=sp('screenPinDots'), dots=Array.from({length:panel.len || 6},(_,i)=>{
       const dot=document.createElement('span');dot.className=i<panel.digits.length?'sp-dot filled':'sp-dot';return dot;
     });
     dotBox.replaceChildren(...dots);
+    dotBox.hidden=removing;
+    sp('screenPinKeys').hidden=removing;
     dotBox.setAttribute('aria-label',t('sp_dots',{n:panel.digits.length}));
-    sp('screenPinEnter').hidden=!!panel.len;
+    sp('screenPinEnter').hidden=removing || !!panel.len;
     sp('screenPinEnter').textContent=t(screenPinSetup===panel?'confirm':'sp_unlock');
     sp('screenPinEnter').disabled=!!panel.busy || panel.digits.length<4;
     sp('screenPinBackspace').disabled=!!panel.busy || !panel.digits;
@@ -8959,7 +8983,7 @@ function settlementRowsSignature(rows) {
   }
   function screenPadKey(which){
     const panel=screenPinSetup||screenPinGate;
-    if(!panel||panel.busy||sp('screenPinGate').hidden)return;
+    if(!panel||panel.busy||panel.step==='remove-confirm'||sp('screenPinGate').hidden)return;
     if(which==='delete'){
       panel.digits=panel.digits.slice(0,-1);
       screenPadPaint(panel);
@@ -9032,24 +9056,41 @@ function settlementRowsSignature(rows) {
   }
   function updateScreenPinControl() {
     const trip=screenTrip(appState), pin=screenPinRecord(trip?.screenPin);
-    sp('screenPinControl').disabled=!trip || !crypto?.subtle;
-    sp('screenPinControl').textContent=t(pin?'sp_manage':'sp_setup');
+    const unavailable=!trip || !crypto?.subtle;
+    const toggle=sp('screenPinToggle'), manage=sp('screenPinControl');
+    toggle.checked=!!pin;
+    toggle.disabled=unavailable;
+    manage.hidden=!pin;
+    manage.disabled=unavailable;
   }
-  function openScreenPinSettings() {
+  function toggleScreenPinSetting(toggle) {
+    const desired=toggle.checked;
+    updateScreenPinControl(); // Reflect confirmed state until PIN setup or removal succeeds.
+    if(toggle.disabled || desired===toggle.checked)return;
+    openScreenPinSettings(desired?'manage':'remove');
+  }
+  function openScreenPinSettings(intent='manage') {
     const trip=screenTrip(appState);
     if(!trip || !crypto?.subtle)return showToast(t('sp_unavailable'),'error');
     if(!isOnline())return showToast(t('sp_online'),'error');
     const prior=screenPinRecord(trip.screenPin);
-    const setup=screenPinSetup={id:String(trip.id),prior,hadChat:tripChatEnabled(trip),len:prior?prior.len:6,step:prior?'verify':'new',first:'',digits:'',busy:false};
+    if(intent==='remove' && !prior)return;
+    const setup=screenPinSetup={id:String(trip.id),prior,hadChat:tripChatEnabled(trip),intent,len:prior?prior.len:6,step:prior?'verify':'new',first:'',digits:'',busy:false};
     sp('screenPinGateName').textContent=trip.name||'';
     sp('screenPinBack').textContent=t('cancel');
     sp('screenPinRemove').hidden=true;
     sp('screenPinRemove').textContent=t(setup.hadChat?'sp_disable_with_chat':'sp_disable');
     screenPadOpen(setup,prior?'sp_current':'sp_new6',prior&&!prior.len?'sp_legacy_hint':'sp_note');
   }
+  function showScreenPinRemoval(s) {
+    s.step='remove-confirm';
+    sp('screenPinRemove').hidden=false;
+    screenPadRender(s,'sp_disable',s.hadChat?'sp_disable_chat_hint':'sp_disable_hint');
+    sp('screenPinTitle').focus({preventScroll:true});
+  }
   async function screenPadAdvanceSetup(){
     const s=screenPinSetup,error=sp('screenPinGateError');
-    if(!s||s.busy||!pinRegex.test(s.digits))return;
+    if(!s||s.busy||s.step==='remove-confirm'||!pinRegex.test(s.digits))return;
     const entered=s.digits;
     if(s.step==='verify'){
       s.busy=true;screenPadPaint(s);
@@ -9057,6 +9098,7 @@ function settlementRowsSignature(rows) {
         const match=await screenPinHash(entered,s.prior.salt)===s.prior.hash;
         if(screenPinSetup!==s)return;
         if(!match){screenPadRender(s,'sp_current',s.len?'sp_note':'sp_legacy_hint');error.textContent=t('sp_wrong');return;}
+        if(s.intent==='remove'){showScreenPinRemoval(s);return;}
         s.step='new';s.len=6;
         sp('screenPinRemove').hidden=false;
         screenPadRender(s,'sp_new6','sp_note');
@@ -9077,7 +9119,7 @@ function settlementRowsSignature(rows) {
   }
   async function saveScreenPadSetup(s,remove){
     if(!s||s.busy||screenPinSetup!==s||String(appState.activeTripId)!==s.id)return;
-    if(remove && (!s.prior||s.step!=='new'))return;
+    if(remove ? (!s.prior || !['new','remove-confirm'].includes(s.step)) : s.step==='remove-confirm')return;
     if(!isOnline()){s.digits='';screenPadPaint(s);sp('screenPinGateError').textContent=t('sp_online');return;}
     s.busy=true;s.saving=true;screenPadPaint(s);sp('screenPinRemove').disabled=true;
     try{
@@ -9095,7 +9137,9 @@ function settlementRowsSignature(rows) {
       showToast(t(remove?(s.hadChat?'sp_removed_with_chat':'sp_removed'):'sp_saved'),'success');
     }catch{
       if(screenPinSetup===s){
-        s.saving=false;s.first='';s.step='new';screenPadRender(s,'sp_new6','sp_note');
+        s.saving=false;s.first='';
+        if(s.step==='remove-confirm')showScreenPinRemoval(s);
+        else {s.step='new';screenPadRender(s,'sp_new6','sp_note');}
         sp('screenPinGateError').textContent=t('sp_update_error');
       }
     }finally{sp('screenPinRemove').disabled=false;}
