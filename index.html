@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.08">
+  <meta name="zplitz-build" content="v4.09">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -7784,6 +7784,22 @@ function settlementRowsSignature(rows) {
     }
   }
 
+  function returnToPoolSummary(tripId) {
+    if (String(appState.activeTripId) !== String(tripId)) return;
+    switchTab('view-summary', {scrollToTop:false});
+    requestAnimationFrame(() => {
+      if (String(appState.activeTripId) !== String(tripId) || !document.getElementById('view-summary')?.classList.contains('active')) return;
+      const card = document.getElementById('poolSummaryCard'), pane = document.getElementById('appContent');
+      if (!pane) return;
+      if (!card || card.classList.contains('hidden') || !card.getClientRects().length) {
+        pane.scrollTo({top:0,behavior:'instant'});
+        return;
+      }
+      const top = pane.scrollTop + card.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12;
+      pane.scrollTo({top:Math.max(0,top),behavior:'instant'});
+    });
+  }
+
   function submitTopupAll(perPerson) {
     const quote = formFxQuote();
     if (!(formFxBase(quote,perPerson) > 0) || !Number.isFinite(formFxBase(quote,perPerson))) return showToast(t('cur_err_rate'),'error');
@@ -7798,17 +7814,23 @@ function settlementRowsSignature(rows) {
 
     const tripId = appState.activeTripId;
     callBackend('addTopupAll', [tripId, perPerson, currency, exchangeRate, note], res => {
-      if (String(appState.activeTripId) === String(tripId)) playRecordChime();
       btn.disabled = false;
       btn.innerHTML = oldHTML;
       lucide.createIcons();
+      if (!res || res.error || String(appState.activeTripId) !== String(tripId) || String(res.activeTripId) !== String(tripId)) return;
+      // addTopupAll is not optimistic: the same object means the request is only queued.
+      const confirmed = res !== appState;
+      playRecordChime();
       try {
         appState = res;
         document.getElementById('topupPerPerson').value = '';
         const ni = document.getElementById('noteInput'); if (ni) ni.value = ''; setExpensePrepaidDraft(null);
         updateAllUI();
-        showToast(`เติมกองครบทุกคน (${appState.participants.length} คน)`, 'success');
-        switchTab('view-summary');
+        if (confirmed) showToast(`เติมกองครบทุกคน (${appState.participants.length} คน)`, 'success');
+        if (document.getElementById('view-add')?.classList.contains('active')) {
+          if (confirmed) returnToPoolSummary(tripId);
+          else switchTab('view-summary');
+        }
       } catch (e) {
         console.error(e);
         showToast('บันทึกแล้ว แต่ UI โหลดผิดพลาด: ' + e.message);
@@ -14127,15 +14149,18 @@ function settlementRowsSignature(rows) {
       startButtonTap(ctx);
     }).catch(() => {});
   }
-  // The two-note confirmation is reserved for accepted expense-form saves.
-  const RECORD_SAVE_CHIME = 'data:audio/wav;base64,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HAAcABoAFgARAAoAAAD2/+z/4//e/97/4v/r//j/BQARABsAIQAkACMAIAAaABMACwABAPb/6//g/9f/0f/Q/9T/3v/r//r/CQAWACAAJgAoACgAJQAhABsAEwAKAP//9P/p/+D/2v/Z/9z/4//t//j/AgALABEAFQAXABYAFQATAA8ACQACAPr/8v/r/+b/5f/n/+7/9/8BAAsAFAAZABwAHAAaABYAEAAKAAMA+v/x/+n/4f/c/9r/3f/j/+3/+f8EAA8AFwAdAB8AHwAeABsAFgAQAAkAAQD4//D/6P/j/+H/4//o/+//+P8AAAcADAAQABEAEQARAA8ADAAIAAMA/f/3//H/7f/r/+z/8f/3////BwAOABIAFQAVABQAEQANAAkAAwD9//b/8P/q/+X/5P/l/+n/8P/5/wIACgAQABUAFwAYABcAFAARAA0ACAACAPz/9f/v/+v/6f/q/+3/8v/4////BAAIAAsADQANAAwACwAJAAcAAwD///r/9v/y//H/8f/0//n//v8EAAkADQAPAA8ADwANAAoABwADAP//+v/1//H/7v/s/+z/7//0//n/AAAGAAsADgAQABEAEAAPAA0ACgAHAAMA/v/6//X/8v/x//H/8v/2//r//v8CAAUABwAIAAkACQAIAAcABQADAAAA/f/6//f/9v/2//j/+v/+/wIABQAIAAkACgAJAAgABwAFAAMAAAD9//r/9//1//T/9P/1//j/+////wMABgAIAAoACgAKAAkACAAGAAQAAgD///3/+v/4//f/9//4//r//P/+/wEAAwAEAAUABQAFAAQABAADAAIAAAD///3//P/7//v//P/9////AAACAAMABAAFAAQABAADAAIAAQAAAP///v/9//z/+//7//z//f/+////AQACAAMAAwADAAMAAwACAAIAAQABAAAA/////////v////////8AAAAAAAA=';
+  // Preserve the two-note save sound through delayed acknowledgments and interrupted audio.
   let recordChimeContext, recordChimeBuffer, recordChimeMedia, recordChimePrimed;
-  let recordChimeResume, recordChimeArmedUntil = 0;
+  let recordChimeMediaPrime, recordChimeMediaUnlocked=false, recordChimeSerial=0;
   function prepareRecordChime(unlock = false) {
     if (document.hidden) return null;
     const ctx = getZplitzAudioContext();
     if (!recordChimePrimed) {
       recordChimePrimed = true;
+      try {
+        const session = navigator.audioSession;
+        if (session?.type === 'auto') session.type = 'transient';
+      } catch {}
       try {
         recordChimeMedia = new Audio();
         recordChimeMedia.preload = 'auto';
@@ -14146,20 +14171,35 @@ function settlementRowsSignature(rows) {
     if (ctx && recordChimeContext !== ctx) {
       recordChimeContext = ctx;
       recordChimeBuffer = null;
-      recordChimeResume = null;
       try { recordChimeBuffer = decodeLocalClick(ctx, RECORD_SAVE_CHIME); } catch {}
     }
     if (unlock && ctx && ctx.state !== 'running') {
-      try { recordChimeResume = ctx.resume()?.catch(() => {}); } catch {}
-      recordChimeArmedUntil = performance.now() + 100;
+      try { ctx.resume()?.catch(() => {}); } catch {}
+    }
+    // Safari authorizes audio on a real tap, not when the network callback arrives.
+    // Warm the fallback muted, never playing an audible confirmation before the save.
+    const media = recordChimeMedia;
+    if (unlock && media && !recordChimeMediaUnlocked && !recordChimeMediaPrime) {
+      media.muted = true;
+      try {
+        recordChimeMediaPrime = Promise.resolve(media.play()).then(
+          () => { recordChimeMediaUnlocked = true; }, () => {}
+        ).finally(() => {
+          try { media.pause(); media.currentTime=0; } catch {}
+          media.muted = false;
+          recordChimeMediaPrime = null;
+        });
+      } catch { media.muted=false; }
     }
     return ctx;
   }
-  function playRecordChime() {
+  async function playRecordChime() {
     const ctx = prepareRecordChime();
     if (document.hidden) return;
+    const attempt = ++recordChimeSerial, wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+    const current = () => attempt === recordChimeSerial && !document.hidden;
     const start = () => {
-      if (ctx?.state !== 'running' || !recordChimeBuffer || document.hidden) return false;
+      if (!current() || ctx?.state !== 'running' || !recordChimeBuffer || recordChimeContext !== ctx) return false;
       try {
         const source = ctx.createBufferSource();
         source.buffer = recordChimeBuffer;
@@ -14169,26 +14209,36 @@ function settlementRowsSignature(rows) {
         return true;
       } catch { return false; }
     };
-    if (start()) return;
-    const media = recordChimeMedia;
-    if (media?.readyState >= 2) {
-      try {
-        if (media.currentTime > 0) media.currentTime = 0;
-        media.play()?.catch(() => {});
-        return;
-      } catch {}
+    const clock = ctx?.currentTime;
+    if (ctx && recordChimeBuffer) {
+      // A context can report running even while the iOS audio clock is paused.
+      if (ctx.state === 'running') await wait(36);
+      if (current() && !(ctx.currentTime > clock)) {
+        try { await Promise.race([Promise.resolve(ctx.resume()).catch(() => {}),wait(180)]); } catch {}
+        if (ctx.state === 'running' && !(ctx.currentTime > clock)) await wait(48);
+      }
+      if (ctx.currentTime > clock && start()) return;
     }
-    const deadline = recordChimeArmedUntil;
-    if (recordChimeResume && performance.now() < deadline) {
-      recordChimeResume.then(() => { if (performance.now() < deadline) start(); });
+    const media = recordChimeMedia;
+    if (!media || !current()) return;
+    if (recordChimeMediaPrime) await Promise.race([recordChimeMediaPrime,wait(180)]);
+    if (!current() || recordChimeMediaPrime) return;
+    try {
+      try { media.currentTime=0; } catch {}
+      await media.play();
+    } catch {
+      // If the fallback is denied, the context may have finished resuming in the meantime.
+      if (ctx?.currentTime > clock) start();
     }
   }
 
   function initAppButtonSound() {
+    document.addEventListener('visibilitychange',() => { if (document.hidden) recordChimeSerial++; });
     document.addEventListener('pointerdown', event => {
-      if (event.isTrusted && event.isPrimary && event.button === 0 && !document.hidden && appTapControl(event.target)) {
-        prepareButtonTap();
-      }
+      if (!event.isTrusted || !event.isPrimary || event.button !== 0 || document.hidden) return;
+      const control = appTapControl(event.target);
+      if (control?.id === 'btnSubmit') prepareRecordChime();
+      else if (control) prepareButtonTap();
     }, { capture:true, passive:true });
     document.addEventListener('click', event => {
       // Capture before handlers replace buttons, without stopping normal clicks or submit.
