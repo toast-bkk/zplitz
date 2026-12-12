@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.17">
+  <meta name="zplitz-build" content="v4.18">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2687,8 +2687,18 @@
     }
 
     #screenPinControl[hidden] { display:none !important; }
-    #screenPinControl { text-underline-offset:2px; }
-    #screenPinControl:hover { text-decoration:underline; }
+    #screenPinControl {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      width:calc(100% - 48px); margin-block-start:10px; margin-inline-start:48px; min-height:44px;
+      padding:7px 10px; border:1px solid var(--border); border-radius:10px;
+      background:var(--surface-2); color:var(--text); font-size:12px; font-weight:600;
+      text-align:start;
+    }
+    #screenPinControl svg { width:16px; height:16px; flex-shrink:0; color:var(--text-3); }
+    #screenPinControl:disabled { opacity:.55; }
+    @media (hover:hover) {
+      #screenPinControl:hover:not(:disabled) { background:var(--surface-3); }
+    }
     #screenPinControl:focus-visible, #screenPinToggle:focus-visible + .pool-switch-slider {
       outline:2px solid var(--primary); outline-offset:2px;
     }
@@ -3787,10 +3797,7 @@
       <div class="flex items-start gap-3 min-w-0">
         <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-lg accent-bg-soft" aria-hidden="true">🔒</div>
         <div class="min-w-0">
-          <div class="flex flex-wrap items-baseline gap-x-2">
-            <h3 id="screenPinSettingTitle" class="font-semibold text-main text-sm" data-i18n="sp_setting_title">ล็อคทริปนี้</h3>
-            <button type="button" id="screenPinControl" onclick="openScreenPinSettings()" class="accent-text text-[11px] font-semibold" data-i18n="sp_manage" hidden>จัดการ PIN</button>
-          </div>
+          <h3 id="screenPinSettingTitle" class="font-semibold text-main text-sm" data-i18n="sp_setting_title">ล็อคทริปนี้</h3>
           <p id="screenPinSettingHint" class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="sp_setting_hint">ถาม PIN ครั้งแรกที่เข้าทริปในแต่ละเครื่อง</p>
         </div>
       </div>
@@ -3799,6 +3806,10 @@
         <span class="pool-switch-slider"></span>
       </label>
     </div>
+    <button type="button" id="screenPinControl" onclick="openScreenPinSettings()" aria-haspopup="dialog" hidden>
+      <span data-i18n="sp_manage">จัดการ PIN</span>
+      <i data-lucide="chevron-right" aria-hidden="true"></i>
+    </button>
   </section>
 
   <section class="surface rounded-xl p-4 shadow-soft border border-themed" id="zchatSettings" aria-labelledby="zchatSettingsTitle">
@@ -9821,6 +9832,8 @@ function settlementRowsSignature(rows) {
       },180);
     };
     list.addEventListener('pointerdown',event=>{
+      // History handles fingers via Touch Events; pointer gestures remain for mouse and pen.
+      if(options.directTouch && event.pointerType==='touch')return;
       // A new intentional tap should not be dropped by an earlier swipe.
       suppress=null;
       if(event.pointerType!=='touch' && event.pointerType!=='pen' && !(options.mouse && event.pointerType==='mouse'))return;
@@ -13647,6 +13660,80 @@ function settlementRowsSignature(rows) {
     return row.parentElement===historyChatOpenShell
       ? historyChatOpenShell.querySelector('.history-chat-action').offsetWidth : 0;
   }
+  function installHistoryDirectTouch(list,canStart){
+    const cardAt=target=>target instanceof Element?target.closest('.history-chat-swipeable[data-hid]'):null;
+    let active=null, suppress=null;
+    const valid=s=>s.row.isConnected && String(appState.activeTripId)===s.trip && canStart();
+    const finish=(p=null)=>{
+      const s=active;
+      active=null;
+      if(!s?.claimed)return;
+      suppress={row:s.row,until:performance.now()+450};
+      if(p && valid(s)){
+        const dx=p.clientX-s.x, dy=Math.abs(p.clientY-s.y);
+        const distance=(s.rest?-1:1)*dx;
+        if(distance>=s.threshold && distance>=dy*1.15) setHistoryChatDrawer(s.row,!s.rest);
+      }
+      s.row.classList.remove('zchat-swiping');
+      s.row.style.removeProperty('--zchat-swipe-x');
+    };
+    const lockedSelection=row=>{
+      const sel=window.getSelection();
+      return sel?.isCollapsed===false && (row.contains(sel.anchorNode)||row.contains(sel.focusNode));
+    };
+    list.addEventListener('touchstart',event=>{
+      finish();
+      if(event.touches.length!==1)return;
+      suppress=null;
+      const row=cardAt(event.target), p=event.touches[0];
+      if(!row || !canStart() || p.clientX<=12 ||
+          event.target.closest('input,textarea,select,[contenteditable="true"]') || lockedSelection(row))return;
+      const rest=historyChatRest(row);
+      active={row,id:p.identifier,x:p.clientX,y:p.clientY,rest,claimed:false,trip:String(appState.activeTripId),
+        threshold:rest?25:Math.max(20,Math.min(31,window.innerWidth-p.clientX-7))};
+    },{passive:true});
+    // Native touch input for phones. Claim only the horizontal gesture, not
+    // touchstart, so page scrolling, pinch zoom, and ordinary taps remain native.
+    list.addEventListener('touchmove',event=>{
+      const s=active, p=event.touches[0];
+      if(!s)return;
+      if(event.touches.length!==1 || p.identifier!==s.id || !valid(s)){finish();return;}
+      const dx=p.clientX-s.x, dy=Math.abs(p.clientY-s.y), ax=Math.abs(dx);
+      if(!s.claimed){
+        if(dy>=8 && dy>=ax){
+          if(s.rest)setHistoryChatDrawer(s.row,false);
+          finish();return;
+        }
+        if(ax<5 || ax<dy*1.18)return;
+        if(!event.cancelable || (!s.rest && dx<0) || lockedSelection(s.row)){finish();return;}
+        const transform=getComputedStyle(s.row).transform;
+        s.origin=transform==='none'?s.rest:new DOMMatrixReadOnly(transform).m41;
+        s.travel=Math.max(86,Math.min(145,s.row.clientWidth*.38));
+        s.claimed=true;
+        s.row.classList.add('zchat-swiping');
+      }
+      if(event.cancelable)event.preventDefault();
+      const x=s.origin+dx;
+      const drag=x<=s.travel?Math.max(0,x):s.travel+Math.min(24,(x-s.travel)*.25);
+      s.row.style.setProperty('--zchat-swipe-x',drag+'px');
+    },{capture:true,passive:false});
+    list.addEventListener('touchend',event=>{
+      const s=active;
+      const p=s && Array.from(event.changedTouches).find(t=>t.identifier===s.id);
+      if(!p)return;
+      if(s.claimed && event.cancelable)event.preventDefault();
+      finish(p);
+    },{capture:true,passive:false});
+    list.addEventListener('touchcancel',()=>finish(),{passive:true});
+    list.addEventListener('click',event=>{
+      if(suppress && performance.now()<suppress.until && cardAt(event.target)===suppress.row && event.detail!==0){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        suppress=null;
+      }
+    },true);
+  }
+
   function installHistoryChatDrawer(list){
     if(!list || list.dataset.chatDrawerReady==='true')return;
     list.dataset.chatDrawerReady='true';
@@ -13665,10 +13752,12 @@ function settlementRowsSignature(rows) {
         closeHistoryChatDrawer();
       }
     });
+    const canSwipe=()=>isHistory() && tripChatAccess();
+    installHistoryDirectTouch(list,canSwipe);
     installZplitzRightSwipe(list,'.history-chat-swipeable[data-hid]',
-      ()=>isHistory() && tripChatAccess(),setHistoryChatDrawer,
+      canSwipe,setHistoryChatDrawer,
       'button,a,summary,input,textarea,select,[contenteditable]',
-      {rest:historyChatRest,mouse:true,drawer:true,onVertical:row=>setHistoryChatDrawer(row,false)});
+      {rest:historyChatRest,mouse:true,drawer:true,directTouch:true,onVertical:row=>setHistoryChatDrawer(row,false)});
     tc('appContent')?.addEventListener('scroll',event=>{
       if(!historyChatOpenShell || !isHistory() || Math.abs(event.currentTarget.scrollTop-historyChatOpenTop)<1)return;
       if(historyChatOpenShell.querySelector('.history-chat-action:focus-visible'))return;
