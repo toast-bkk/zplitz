@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.11">
+  <meta name="zplitz-build" content="v4.12">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -12683,7 +12683,7 @@ function settlementRowsSignature(rows) {
     try { localStorage.setItem(historyReviewKey(receipt.tripId), JSON.stringify(Object.fromEntries(marks))); } catch {}
   }
   function historyReviewStatus(row, marks, viewer = historyReviewViewer()) {
-    if (row.brokenMixed) return 'unavailable';
+    if (row.brokenMixed || row.type === 'Topup') return 'unavailable';
     const repayment = row.type === 'Repayment';
     if (repayment && !isRepaymentTo(row, viewer)) return 'unavailable';
     const saved = marks.get(String(row.id));
