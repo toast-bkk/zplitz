@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.00">
+  <meta name="zplitz-build" content="v4.01">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -773,7 +773,6 @@
     .zchat-help, .zchat-status { color:var(--text-2); font-size:11px; min-height:0; }
     .zchat-state-row:has(.zchat-status:empty):not(:has(button:not([hidden]))) { display:none; }
     .zchat-quiet-btn { flex-shrink:0; min-height:38px; padding:5px 9px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--primary); font-size:11px; font-weight:700; }
-    .zchat-setting-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:9px; }
     .zchat-list { flex:1 1 auto; min-height:50px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; display:flex; flex-direction:column; gap:9px; padding:4px 1px 9px; }
     .zchat-message { flex:0 0 auto; align-self:flex-start; max-width:84%; min-width:48px; background:var(--surface); border:1px solid var(--border); border-radius:15px 15px 15px 5px; padding:7px 10px 5px; }
     .zchat-message.mine { align-self:flex-end; background:var(--primary-soft); border-radius:15px 15px 5px 15px; }
@@ -3547,8 +3546,8 @@
   <section class="surface rounded-xl p-4 shadow-soft border border-themed" aria-labelledby="screenPinSettingTitle">
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <h3 id="screenPinSettingTitle" class="font-semibold text-main text-sm" data-i18n="sp_setting_title">PIN หน้าจอทริป</h3>
-        <p class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="sp_setting_hint">ถามเมื่อเข้าทริปครั้งแรกในแต่ละเครื่อง ไม่เปลี่ยนสิทธิ์ใน Firebase</p>
+        <h3 id="screenPinSettingTitle" class="font-semibold text-main text-sm flex items-center gap-1.5"><span aria-hidden="true">🔒</span><span data-i18n="sp_setting_title">ล็อคทริปนี้</span></h3>
+        <p class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="sp_setting_hint">ถาม PIN ครั้งแรกที่เข้าทริปในแต่ละเครื่อง</p>
       </div>
       <button type="button" id="screenPinControl" onclick="openScreenPinSettings()" class="shrink-0 accent-bg-soft accent-text py-2 px-3 rounded-lg text-xs font-semibold">ตั้ง PIN</button>
     </div>
@@ -3567,9 +3566,6 @@
         <input type="checkbox" id="zchatToggle" onchange="toggleTripChat()" aria-labelledby="zchatSettingsTitle">
         <span class="pool-switch-slider"></span>
       </label>
-    </div>
-    <div class="zchat-setting-actions">
-      <button id="zchatOpen" type="button" class="zchat-quiet-btn" onclick="switchTab('view-chat')" hidden data-i18n="zchat_open">เปิดห้องแชท</button>
     </div>
   </section>
 
@@ -3732,8 +3728,8 @@
       nav_record: 'บันทึก',
       mix_title:'กองกลาง + คนออกเพิ่ม', mix_amount:'จ่ายจากกองกลาง', mix_person:'ใครออกเพิ่ม', mix_details:'ยอดในบิลใช้สกุลเดียวกัน ส่วนกองหารทุกคนเหมือนเดิม ด้านล่างเลือกคนหารเฉพาะยอดที่ออกเพิ่ม', mix_offer:'กองไม่พอ? ให้เพื่อนออกเพิ่ม', mix_cancel:'ยกเลิกจ่ายร่วม',
       wheel_close_form: 'ปิดหน้าบันทึก', wheel_title: 'เลือกสิ่งที่จะบันทึก', wheel_expense: 'รายจ่ายกลุ่ม', wheel_repayment: 'คืนเงินส่วนตัว', wheel_topup: 'เติมกองกลาง', wheel_pool_off: 'ทริปนี้ยังไม่ได้เปิดกองกลาง เปิดได้ในตั้งค่า',
-      sp_setting_title: "PIN หน้าจอทริป",
-      sp_setting_hint: "ถามเมื่อเข้าทริปครั้งแรกในแต่ละเครื่อง ไม่เปลี่ยนสิทธิ์ใน Firebase",
+      sp_setting_title: "ล็อคทริปนี้",
+      sp_setting_hint: "ถาม PIN ครั้งแรกที่เข้าทริปในแต่ละเครื่อง",
       sp_setup: "ตั้ง PIN",
       sp_manage: "จัดการ PIN",
       sp_title: "ทริปนี้มี PIN",
@@ -3744,7 +3740,7 @@
       sp_format: "กรอก PIN 4–6 หลัก",
       sp_retry: "ลองใหม่อีกครั้งใน 20 วินาที",
       sp_wrong: "PIN ไม่ถูกต้อง",
-      sp_note: "ล็อกเฉพาะหน้าแอป ไม่ได้จำกัดการอ่านฐานข้อมูล อย่าใช้ PIN จากบัญชีอื่น",
+      sp_note: "PIN นี้ล็อกเฉพาะหน้าจอในแอป อย่าใช้ PIN เดียวกับบัญชีอื่น",
       sp_current: "PIN ปัจจุบัน",
       sp_new: "PIN ใหม่ 4–6 หลัก",
       sp_repeat: "ยืนยัน PIN ใหม่",
@@ -3761,7 +3757,6 @@
       zchat_link_hint: "PIN หน้าจอไม่ได้เปลี่ยนสิทธิ์การอ่านแชทในฐานข้อมูล",
       zchat_access_note: "ข้อความใช้สิทธิ์ฐานข้อมูลเดิม ไม่ได้เป็นห้องส่วนตัวที่ PIN ป้องกัน หลีกเลี่ยงการส่งรหัสผ่านหรือข้อมูลอ่อนไหวค่ะ",
       zchat_enable: "เปิดแชททริป",
-      zchat_open: "เปิดห้องแชท",
       zchat_name: "ชื่อที่ใช้ในแชท",
       zchat_placeholder: "พิมพ์ข้อความ...",
       zchat_send: "ส่ง",
@@ -3979,8 +3974,8 @@
       nav_record: 'Add',
       mix_title:'Pool + personal payment', mix_amount:'Paid from pool', mix_person:'Who paid the rest?', mix_details:'Use the bill currency. The pool portion is shared by everyone; choose who splits the rest below.', mix_offer:'Pool not enough? Split the payment', mix_cancel:'Cancel split',
       wheel_close_form: 'Close record form', wheel_title: 'Choose what to record', wheel_expense: 'Group expense', wheel_repayment: 'Personal repayment', wheel_topup: 'Top up pool', wheel_pool_off: 'The pool is off for this trip. Turn it on in Settings.',
-      sp_setting_title: "Trip screen PIN",
-      sp_setting_hint: "Ask on the first visit per device. This does not change Firebase access.",
+      sp_setting_title: "Lock this trip",
+      sp_setting_hint: "Ask for the PIN on each device’s first visit.",
       sp_setup: "Set PIN",
       sp_manage: "Manage PIN",
       sp_title: "This trip has a PIN",
@@ -3991,7 +3986,7 @@
       sp_format: "Enter 4–6 digits",
       sp_retry: "Try again in 20 seconds",
       sp_wrong: "Incorrect PIN",
-      sp_note: "This only locks the app screen, not the database. Do not reuse another account’s PIN.",
+      sp_note: "This PIN only locks the app screen. Don’t reuse a PIN from another account.",
       sp_current: "Current PIN",
       sp_new: "New PIN, 4–6 digits",
       sp_repeat: "Confirm new PIN",
@@ -4008,7 +4003,6 @@
       zchat_link_hint: "The screen PIN does not restrict database access.",
       zchat_access_note: "Messages follow the existing database permissions, not the screen PIN. Don’t share passwords or sensitive data here.",
       zchat_enable: "Enable trip chat",
-      zchat_open: "Open chat",
       zchat_name: "Chat name",
       zchat_placeholder: "Type a message…",
       zchat_send: "Send",
@@ -8799,7 +8793,6 @@ function settlementRowsSignature(rows) {
     if(top){top.classList.toggle('hidden',chat===plan);top.classList.toggle('active',!!tc('view-settings')?.classList.contains('active'));}
     const toggle=tc('zchatToggle');
     if(toggle){toggle.checked=chat;toggle.disabled=!tcTrip()||tripChatBusy;}
-    if(tc('zchatOpen'))tc('zchatOpen').hidden=!chat;
     if(!chat && tc('view-chat')?.classList.contains('active')) switchTab('view-summary');
     else syncTripChat();
   }
