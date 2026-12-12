@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.16">
+  <meta name="zplitz-build" content="v4.17">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -930,32 +930,48 @@
     .zchat-swipe-ready::before { background-color:var(--primary-soft); border-color:var(--primary); }
     @media (prefers-reduced-motion:reduce) { .zchat-swipe-return { transition:none; } }
 
-    .history-swipe-shell { position:relative; isolation:isolate; --history-chat-width:76px; }
-    .history-swipe-shell:has(.zchat-swiping), .history-swipe-shell:has(.zchat-swipe-return), .history-swipe-shell.is-open {
-      clip-path:inset(-5px 0 -5px -4px);
+    .history-swipe-shell { position:relative; isolation:isolate; --history-chat-width:58px; }
+    .history-swipe-shell:has(.zchat-swiping), .history-swipe-shell.is-open, .history-swipe-shell.is-closing {
+      overflow:clip; clip-path:inset(-6px 0 -6px -5px);
     }
-    .history-swipe-shell .history-chat-swipeable { z-index:1; }
+    .history-swipe-shell .history-chat-swipeable {
+      z-index:1; transform:translate3d(var(--zchat-swipe-x,var(--history-chat-rest,0px)),0,0);
+      transition:transform 210ms cubic-bezier(.2,.8,.3,1);
+    }
+    .history-swipe-shell.is-open { --history-chat-rest:var(--history-chat-width); }
+    .history-swipe-shell .history-chat-swipeable.zchat-swiping {
+      transition:none; will-change:transform;
+    }
     .history-swipe-shell .history-chat-swipeable.zchat-swiping::before { content:none; }
-    .history-swipe-shell .history-chat-swipeable.zchat-swiping,
-    .history-swipe-shell .history-chat-swipeable.zchat-swipe-return,
-    .history-swipe-shell.is-open .history-chat-swipeable { animation:none; }
-    .history-swipe-shell.is-open .history-chat-swipeable:not(.zchat-swiping):not(.zchat-swipe-return) {
-      transform:translateX(var(--history-chat-width));
+    .history-swipe-shell .history-chat-swipeable.zchat-swiping [data-copyable] {
+      user-select:none; -webkit-user-select:none;
     }
+    .history-swipe-shell .history-chat-swipeable.zchat-swiping,
+    .history-swipe-shell.is-open .history-chat-swipeable,
+    .history-swipe-shell.is-closing .history-chat-swipeable { animation:none; }
     .history-chat-action {
-      position:absolute; inset-block:0; inset-inline-start:0; width:var(--history-chat-width); z-index:0;
-      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px;
-      border-radius:16px 0 0 16px; background:var(--primary); color:var(--primary-text);
-      font-size:12px; font-weight:750; opacity:0; pointer-events:none;
-      clip-path:inset(50%); touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+      position:absolute; inset-inline-start:0; top:50%; transform:translateY(-50%);
+      width:var(--history-chat-width); height:62px; z-index:0;
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+      background:none; border-radius:12px; color:var(--text);
+      font-size:11px; font-weight:750; opacity:0; pointer-events:none;
+      touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+      transition:opacity 130ms ease-out;
+    }
+    .history-chat-action-icon {
+      width:36px; height:36px; display:grid; place-items:center; border-radius:50%;
+      background:var(--primary); color:var(--primary-text);
     }
     .history-swipe-shell:has(.zchat-swiping) > .history-chat-action,
-    .history-swipe-shell:has(.zchat-swipe-return) > .history-chat-action,
     .history-swipe-shell.is-open > .history-chat-action,
-    .history-chat-action:focus-visible { clip-path:none; opacity:1; }
-    .history-swipe-shell.is-open > .history-chat-action { pointer-events:auto; }
-    .history-chat-action:focus-visible { outline:2px solid var(--text); outline-offset:-5px; }
-    .history-chat-action:active { filter:brightness(.92); }
+    .history-chat-action:focus-visible { opacity:1; }
+    .history-swipe-shell.is-open:not(:has(.zchat-swiping)) > .history-chat-action { pointer-events:auto; }
+    .history-chat-action:focus-visible { outline:2px solid var(--primary); outline-offset:-3px; }
+    button.history-chat-action:active:not(:disabled) { transform:translateY(-50%); }
+    .history-chat-action:active .history-chat-action-icon { filter:brightness(.9); }
+    @media (prefers-reduced-motion:reduce) {
+      .history-swipe-shell .history-chat-swipeable, .history-chat-action { transition:none; }
+    }
 
     html:has(#view-chat.active, #view-add.active), #appContent:has(#view-chat.active, #view-add.active) { overscroll-behavior-y:none; }
 
@@ -9776,7 +9792,8 @@ function settlementRowsSignature(rows) {
   function installZplitzRightSwipe(list,selector,canStart,complete,ignore,options={}){
     if(!list || list.dataset.swipeReady==='true')return;
     list.dataset.swipeReady='true';
-    const activation=42, deadzone=9, dominance=1.25;
+    const drawer=options.drawer===true;
+    const activation=drawer?36:42, deadzone=drawer?7:9, dominance=drawer?1.35:1.25;
     let active=null, suppress=null;
     const rest=row=>options.rest?.(row)||0;
     const returns=new WeakMap();
@@ -9785,6 +9802,11 @@ function settlementRowsSignature(rows) {
       const s=active;
       active=null;
       if(!s)return;
+      if(drawer){
+        s.row.classList.remove('zchat-swiping');
+        s.row.style.removeProperty('--zchat-swipe-x');
+        return;
+      }
       s.row.classList.remove('zchat-swiping','zchat-swipe-ready');
       if(!s.claimed)return;
       s.row.classList.add('zchat-swipe-return');
@@ -9808,8 +9830,12 @@ function settlementRowsSignature(rows) {
       if(event.button!==0 || !row || !list.contains(row) || !canStart(row) || event.target.closest(ignore))return;
       const base=rest(row),direction=base>0?-1:1;
       const room=direction>0?window.innerWidth-event.clientX:event.clientX;
+      const at=performance.now();
+      const threshold=drawer
+        ? Math.max(23,Math.min(base>0?28:activation,room-8))
+        : Math.max(25,Math.min(activation,room-8));
       active={row,base,direction,tripId:String(appState.activeTripId),id:event.pointerId,x:event.clientX,y:event.clientY,
-        threshold:Math.max(25,Math.min(activation,room-8)),at:performance.now(),claimed:false};
+        threshold,at,claimed:false,samples:drawer?[[at,0]]:null};
     },{passive:true});
     list.addEventListener('pointermove',event=>{
       const s=active;
@@ -9819,18 +9845,35 @@ function settlementRowsSignature(rows) {
       if(!s.claimed){
         if(Math.abs(dx)<deadzone && dy<deadzone)return;
         const selected=window.getSelection();
-        if(dx*s.direction<deadzone || dx*s.direction<dy*dominance || performance.now()-s.at>450 ||
+        if(dx*s.direction<deadzone || dx*s.direction<dy*dominance || (!drawer && performance.now()-s.at>450) ||
             (selected?.isCollapsed===false && s.row.contains(selected.anchorNode))){
           if(dy>deadzone && dy>Math.abs(dx))options.onVertical?.(s.row);
           settle();return;
         }
         s.claimed=true;
+        if(drawer){
+          // Continue from the visible position if another swipe interrupts the snap.
+          const transform=getComputedStyle(s.row).transform;
+          s.origin=transform==='none'?s.base:new DOMMatrixReadOnly(transform).m41;
+          s.limit=s.row.parentElement.querySelector('.history-chat-action').offsetWidth;
+        }
         returns.delete(s.row);
         s.row.classList.remove('zchat-swipe-return');
         s.row.classList.add('zchat-swiping');
         try{s.row.setPointerCapture(s.id);}catch{}
       }
       const distance=Math.max(0,dx*s.direction);
+      if(drawer){
+        const now=performance.now();
+        s.samples.push([now,dx]);
+        while(s.samples.length>2 && s.samples[1][0]<now-85)s.samples.shift();
+        const x=s.origin+dx;
+        const visual=x>s.limit
+          ? s.limit+Math.min(8,(x-s.limit)*.2)
+          : Math.max(0,x);
+        s.row.style.setProperty('--zchat-swipe-x',visual+'px');
+        return;
+      }
       s.row.style.setProperty('--zchat-swipe-x',Math.max(0,Math.min(options.limit??62,s.base+dx*.83))+'px');
       s.row.classList.toggle('zchat-swipe-ready',distance>=s.threshold && distance>=dy*dominance);
     },{passive:true});
@@ -9840,7 +9883,16 @@ function settlementRowsSignature(rows) {
       const dx=event.clientX-s.x,dy=Math.abs(event.clientY-s.y);
       if(s.claimed)suppress={row:s.row,until:performance.now()+450};
       const distance=dx*s.direction;
-      const committed=s.claimed && distance>=s.threshold && distance>=dy*dominance && s.row.isConnected &&
+      let projected=distance;
+      if(drawer && s.claimed && distance>=23){
+        const now=performance.now();
+        const sample=s.samples.find(([at])=>now-at<=120 && now-at>=15);
+        if(sample && now-s.samples.at(-1)[0]<=75){
+          const toward=(dx-sample[1])*s.direction/(now-sample[0]);
+          projected+=Math.min(12,Math.max(0,toward-.28)*24);
+        }
+      }
+      const committed=s.claimed && distance>=0 && projected>=s.threshold && distance>=dy*dominance && s.row.isConnected &&
         s.tripId===String(appState.activeTripId) && canStart(s.row);
       if(committed && options.rest)complete(s.row,s.direction>0);
       settle();
@@ -13565,10 +13617,16 @@ function settlementRowsSignature(rows) {
     return tripChatBillEligible(row) && String(row.id) === id ? row : null;
   }
 
-  let historyChatOpenShell=null;
+  let historyChatOpenShell=null, historyChatOpenTop=0;
   function closeHistoryChatDrawer(){
-    historyChatOpenShell?.classList.remove('is-open');
+    const shell=historyChatOpenShell;
+    if(!shell)return;
     historyChatOpenShell=null;
+    shell.classList.add('is-closing');
+    shell.classList.remove('is-open');
+    // Clip the right edge until the card has slid fully back.
+    clearTimeout(shell.historySwipeClosing);
+    shell.historySwipeClosing=setTimeout(()=>shell.classList.remove('is-closing'),225);
   }
   function setHistoryChatDrawer(row,open){
     const shell=row?.parentElement;
@@ -13579,8 +13637,11 @@ function settlementRowsSignature(rows) {
     }
     if(historyChatOpenShell===shell)return;
     closeHistoryChatDrawer();
+    clearTimeout(shell.historySwipeClosing);
+    shell.classList.remove('is-closing');
     shell.classList.add('is-open');
     historyChatOpenShell=shell;
+    historyChatOpenTop=tc('appContent')?.scrollTop ?? 0;
   }
   function historyChatRest(row){
     return row.parentElement===historyChatOpenShell
@@ -13599,6 +13660,21 @@ function settlementRowsSignature(rows) {
         setHistoryChatDrawer(el.parentElement.querySelector('.history-chat-swipeable'),true);
       }
     });
+    list.addEventListener('focusout',event=>{
+      if(event.target.matches?.('.history-chat-action') && event.target.parentElement===historyChatOpenShell){
+        closeHistoryChatDrawer();
+      }
+    });
+    installZplitzRightSwipe(list,'.history-chat-swipeable[data-hid]',
+      ()=>isHistory() && tripChatAccess(),setHistoryChatDrawer,
+      'button,a,summary,input,textarea,select,[contenteditable]',
+      {rest:historyChatRest,mouse:true,drawer:true,onVertical:row=>setHistoryChatDrawer(row,false)});
+    tc('appContent')?.addEventListener('scroll',event=>{
+      if(!historyChatOpenShell || !isHistory() || Math.abs(event.currentTarget.scrollTop-historyChatOpenTop)<1)return;
+      if(historyChatOpenShell.querySelector('.history-chat-action:focus-visible'))return;
+      closeHistoryChatDrawer();
+    },{passive:true});
+    // Handle tap-away after the swipe's synthetic click has been suppressed.
     list.addEventListener('click',event=>{
       const card=event.target.closest?.('.history-chat-swipeable');
       if(!card || card.parentElement!==historyChatOpenShell || event.detail===0)return;
@@ -13612,17 +13688,14 @@ function settlementRowsSignature(rows) {
       closeHistoryChatDrawer();
       event.preventDefault();
     });
-    installZplitzRightSwipe(list,'.history-chat-swipeable[data-hid]',
-      ()=>isHistory() && tripChatAccess(),setHistoryChatDrawer,
-      'button,a,summary,input,textarea,select,[contenteditable]',
-      {rest:historyChatRest,mouse:true,limit:76,onVertical:row=>setHistoryChatDrawer(row,false)});
   }
 
   function historyBillChatAction(){
     const label=escapeHtml(mixedText('คุยเรื่องรายการนี้','Discuss this expense'));
     return `<button type="button" class="history-chat-action zp-static-control" aria-label="${label}" title="${label}"
       onclick="discussHistoryBill(this.parentElement.querySelector('.history-chat-swipeable'))">
-      <i data-lucide="message-circle" class="h-5 w-5" aria-hidden="true"></i><span>${mixedText('แชท','Chat')}</span></button>`;
+      <span class="history-chat-action-icon" aria-hidden="true"><i data-lucide="message-circle" class="h-4 w-4"></i></span>
+      <span>${mixedText('แชท','Chat')}</span></button>`;
   }
 
   function discussHistoryBill(row) {
@@ -14645,7 +14718,9 @@ function settlementRowsSignature(rows) {
 
     scroller.addEventListener('touchmove', e => {
       if (!ptrPulling) return;
-      if (e.touches.length !== 1) { cancelPull(); return; }
+      if (e.touches.length !== 1 || (historyPull && e.target.closest?.('.history-chat-swipeable.zchat-swiping'))) {
+        cancelPull(); return;
+      }
       ptrCurrentY = e.touches[0].clientY;
       const distance = ptrCurrentY - ptrStartY;
       if ((historyPull && !historyClaimed) || e.target.closest?.('.history-chat-swipeable')) {
