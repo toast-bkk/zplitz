@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.05">
+  <meta name="zplitz-build" content="v4.06">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -757,9 +757,15 @@
       height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 6px;
       padding: 14px 14px 7px; box-sizing: border-box; animation: none;
     }
+    /* Anchor both parts to Safari's visible area when it pans to the chat input. */
+    html.zp-native-keyboard:has(#view-chat.active) body > .app-header {
+      position:fixed; inset-inline:0; top:var(--vv-top,0px); z-index:45;
+      background:var(--surface); -webkit-backdrop-filter:none; backdrop-filter:none;
+    }
     html.zp-native-keyboard #view-chat.active {
-      position:fixed; inset-inline:0; top:var(--zchat-key-top, var(--vv-top,0));
-      height:var(--zchat-key-height, var(--vv-height,100dvh));
+      position:fixed; inset-inline:0;
+      top:calc(var(--vv-top,0px) + var(--zchat-header-height,56px));
+      height:max(0px,calc(var(--vv-height,100dvh) - var(--zchat-header-height,56px)));
       min-height:0; overflow:hidden; z-index:44; background:var(--bg);
       padding-bottom:8px;
     }
@@ -854,6 +860,7 @@
     .nav-item.active { color: var(--primary); }
     .nav-item:active { transform: scale(0.92); }
     .nav-icon-wrap {
+      position: relative;
       padding: 5px 12px;
       border-radius: 12px;
       transition: background 0.2s, transform 0.2s;
@@ -861,6 +868,15 @@
       align-items: center;
       justify-content: center;
     }
+    .nav-count-badge {
+      position:absolute; z-index:1; inset-inline-end:0; top:-3px;
+      display:grid; place-items:center; min-width:17px; height:17px; padding:0 3px;
+      border-radius:999px; background:#c92e3c; color:#fff;
+      font-size:9px; font-weight:800; line-height:1; letter-spacing:0; margin:0;
+      box-shadow:0 0 0 1.5px var(--bg); font-variant-numeric:tabular-nums;
+      pointer-events:none; box-sizing:border-box;
+    }
+    .nav-count-badge[hidden] { display:none !important; }
     .nav-item.active .nav-icon-wrap {
       background: var(--primary-soft);
     }
@@ -3695,7 +3711,7 @@
     </div>
 
     <button onclick="switchTab('view-history')" class="nav-item flex flex-col items-center" data-target="view-history">
-      <div class="nav-icon-wrap"><i data-lucide="history"></i></div>
+      <div class="nav-icon-wrap"><i data-lucide="history"></i><b class="nav-count-badge" id="navHistoryBadge" aria-hidden="true" hidden></b></div>
       <span data-i18n="nav_history">ประวัติ</span>
     </button>
     <button onclick="switchTab('view-settings')" class="nav-item flex flex-col items-center" data-target="view-settings">
@@ -3703,7 +3719,7 @@
       <span data-i18n="nav_settings">ตั้งค่า</span>
     </button>
     <button type="button" id="navChat" onclick="switchTab('view-chat')" class="nav-item flex flex-col items-center" data-target="view-chat" hidden>
-      <div class="nav-icon-wrap"><i data-lucide="message-circle"></i></div>
+      <div class="nav-icon-wrap"><i data-lucide="message-circle"></i><b class="nav-count-badge" id="navChatBadge" aria-hidden="true" hidden></b></div>
       <span data-i18n="nav_chat">แชท</span>
     </button>
     <!-- เปิดแผนการเดินทาง: ปุ่มนี้มาแทนที่ปุ่มตั้งค่า (ตั้งค่าย้ายไปแถบบน) -->
@@ -3770,6 +3786,10 @@
       zchat_offline: "ออฟไลน์ ยังส่งข้อความไม่ได้",
       zchat_connection: "เชื่อมต่อแชทไม่ได้ ลองอีกครั้ง",
       zchat_empty: "ยังไม่มีข้อความในห้องนี้",
+      zchat_new_alert: "มีข้อความแชทใหม่ {n} ข้อความ",
+      zchat_open: "เปิดแชท",
+      nav_chat_unread: "แชท มีข้อความใหม่ {n} ข้อความ",
+      nav_history_pending: "ประวัติ มี {n} รายการที่ต้องดู",
       zchat_send_error: "ยังยืนยันการส่งไม่ได้ ข้อความยังอยู่ ลองส่งใหม่ได้",
       sp_dots: "ใส่แล้ว {n} หลัก",
       sp_new6: "ตั้ง PIN ใหม่ 6 หลัก",
@@ -4019,6 +4039,10 @@
       zchat_offline: "You’re offline and can’t send messages",
       zchat_connection: "Can’t connect to chat. Try again.",
       zchat_empty: "No messages yet",
+      zchat_new_alert: "New chat messages: {n}",
+      zchat_open: "Open chat",
+      nav_chat_unread: "Chat, unread messages: {n}",
+      nav_history_pending: "History, items to review: {n}",
       zchat_send_error: "Delivery not confirmed. Your draft is still here.",
       sp_dots: "{n} digits entered",
       sp_new6: "Set a new 6-digit PIN",
@@ -5175,6 +5199,7 @@
       };
     }
     toast._timer = setTimeout(() => dismissToast(toast), 5000);
+    return toast;
   }
 
   function escapeHtml(s) {
@@ -8804,9 +8829,19 @@ function settlementRowsSignature(rows) {
     }finally{sp('screenPinRemove').disabled=false;}
   }
 
+  function paintNavBadge(id,count,label,withCount){
+    const badge=document.getElementById(id);
+    if(!badge)return;
+    badge.hidden=!count;
+    const number=count>99?'99+':count?String(count):'';
+    if(badge.textContent!==number)badge.textContent=number;
+    const button=badge.closest('button'), text=count?t(withCount,{n:count}):t(label);
+    if(button && button.getAttribute('aria-label')!==text)button.setAttribute('aria-label',text);
+  }
+
   // Messages follow the existing trip database visibility. No second room code.
   let tripChatWatch=null, tripChatDraftId='', tripChatPhase='', tripChatBusy=false;
-  const tripChatDrafts=new Map(), tripChatPending=new Map();
+  const tripChatDrafts=new Map(), tripChatPending=new Map(), tripChatSeenMemory=new Map();
   const tc=id=>document.getElementById(id);
   const tcName=x=>String(x||'').replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,80);
   const tcTrip=()=>screenTrip(appState);
@@ -8888,7 +8923,73 @@ function settlementRowsSignature(rows) {
   function stopTripChat(){
     const w=tripChatWatch;tripChatWatch=null;
     if(w?.query && w.cb)w.query.off('value',w.cb);
+    if(w?.noticeTimer)clearTimeout(w.noticeTimer);
+    if(w?.noticeToast)dismissToast(w.noticeToast);
+    paintNavBadge('navChatBadge',0,'nav_chat','nav_chat_unread');
     tc('zchatList')?.replaceChildren();
+  }
+  function tripChatAccess(trip=tcTrip()){
+    return !!trip && tripChatEnabled(trip) && screenUnlocked(trip) && !screenPinGate;
+  }
+  function tripChatTabOpen(){return !!tc('view-chat')?.classList.contains('active');}
+  function tripChatForeground(){
+    return !document.hidden && !screenPinSetup && !tc('onboarding')?.classList.contains('show');
+  }
+  function tripChatReadKey(id,member){
+    const viewer=member?'member:'+(tripChatMemberId(member)||('name:'+member)):'guest';
+    return 'zplitz_chat_seen:'+encodeURIComponent(id)+':'+encodeURIComponent(viewer);
+  }
+  function tripChatReadIds(key){
+    try {
+      const data=JSON.parse(localStorage.getItem(key)||'null');
+      if(Array.isArray(data))return new Set(data.filter(x=>typeof x==='string').slice(-160));
+    }catch{}
+    return tripChatSeenMemory.get(key)||new Set();
+  }
+  function markTripChatRead(key,seen,rows){
+    const keys=[...new Set([...seen,...rows.map(m=>m.key)])].slice(-160);
+    if(keys.length===seen.size && keys.every(id=>seen.has(id)))return;
+    tripChatSeenMemory.set(key,new Set(keys));
+    try{localStorage.setItem(key,JSON.stringify(keys));}catch{}
+  }
+  function tripChatRowOk(m){
+    return typeof m?.text==='string' && !!m.text.trim() && m.text.length<=1000 && typeof m.uid==='string';
+  }
+  function clearTripChatNotice(w){
+    if(w.noticeTimer)clearTimeout(w.noticeTimer);
+    if(w.noticeToast)dismissToast(w.noticeToast);
+    w.noticeTimer=null;w.noticeToast=null;w.noticeKeys?.clear();
+  }
+  function paintTripChatActivity(w,arrived=null){
+    const trip=tcTrip();
+    if(!w || w!==tripChatWatch || !w.rows || w.id!==String(trip?.id) || !tripChatAccess(trip))return;
+    const member=tripChatMember(), key=tripChatReadKey(w.id,member);
+    const viewed=tripChatTabOpen() && tripChatForeground();
+    const seen=tripChatReadIds(key),mine=tripChatMine(member);
+    const unread=w.rows.filter(m=>!seen.has(m.key) && !(member?mine(m):m.uid===w.uid));
+    paintNavBadge('navChatBadge',viewed?0:unread.length,'nav_chat','nav_chat_unread');
+    if(viewed){
+      if(w.shownRows!==w.rows || w.shownMember!==member){
+        renderTripChat(w.rows);
+        w.shownRows=w.rows;w.shownMember=member;
+      }
+      markTripChatRead(key,seen,w.rows);
+      clearTripChatNotice(w);
+      return;
+    }
+    if(!arrived?.size || !tripChatForeground())return;
+    const pending=(w.noticeKeys??=new Set());
+    for(const m of unread)if(arrived.has(m.key))pending.add(m.key);
+    if(!pending.size || w.noticeTimer)return;
+    w.noticeTimer=setTimeout(()=>{
+      w.noticeTimer=null;
+      const count=pending.size;pending.clear();
+      if(tripChatWatch!==w || !tripChatAccess() || !tripChatForeground() || tripChatTabOpen() || tripChatMember()!==member)return;
+      if(w.noticeToast)dismissToast(w.noticeToast);
+      w.noticeToast=showToastWithAction(t('zchat_new_alert',{n:count}),t('zchat_open'),()=>{
+        if(tripChatWatch===w && tripChatAccess())switchTab('view-chat');
+      });
+    },350);
   }
   function tripChatSetPhase(key){
     tripChatPhase=key;
@@ -8896,20 +8997,32 @@ function settlementRowsSignature(rows) {
     tc('zchatRetry').hidden=key!=='connection';
     paintTripChatIdentity();
   }
+  let tripChatKeyboardWasOpen=false, tripChatKeepLatestUntil=0, tripChatMeasureFrame=0;
   function tripChatMeasure(){
-    if(!tc('view-chat')?.classList.contains('active'))return;
-    const view=tc('view-chat'),vv=window.visualViewport;
-    const offset=Math.max(0,vv?.offsetTop||0),edge=offset+(vv?.height||window.innerHeight);
-    const top=Math.min(edge-1,Math.max(offset,tc('appContent').getBoundingClientRect().top));
-    view.style.setProperty('--zchat-key-top',top+'px');
-    view.style.setProperty('--zchat-key-height',Math.max(0,edge-top)+'px');
+    const root=document.documentElement;
+    const open=tripChatTabOpen() && root.classList.contains('zp-native-keyboard');
+    if(open){
+      const height=document.querySelector('body > .app-header')?.offsetHeight;
+      if(height)root.style.setProperty('--zchat-header-height',height+'px');
+      if(!tripChatKeyboardWasOpen)tripChatKeepLatestUntil=Date.now()+600;
+      if(Date.now()<tripChatKeepLatestUntil && !tripChatMeasureFrame){
+        tripChatMeasureFrame=requestAnimationFrame(()=>{
+          tripChatMeasureFrame=0;
+          const list=tc('zchatList');
+          if(list&&tripChatTabOpen()&&root.classList.contains('zp-native-keyboard')&&Date.now()<tripChatKeepLatestUntil){
+            list.scrollTop=list.scrollHeight;
+          }
+        });
+      }
+    }
+    tripChatKeyboardWasOpen=open;
   }
   function renderTripChat(rows){
     const list=tc('zchatList'),top=list.scrollTop,bottom=list.scrollHeight-top-list.clientHeight<88,frag=document.createDocumentFragment();
     const mine=tripChatMine(tripChatMember());
     const date=new Intl.DateTimeFormat(getLang(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
     for(const m of rows){
-      if(typeof m?.text!=='string'||!m.text.trim()||m.text.length>1000 || typeof m.uid!=='string')continue;
+      if(!tripChatRowOk(m))continue;
       const div=document.createElement('article');div.dataset.screenPinLiteral='';div.className='zchat-message'+(mine(m)?' mine':'');
       const who=document.createElement('p');who.className='zchat-message-name';who.textContent=tcName(m.name)||t('zchat_guest');
       const txt=document.createElement('p');txt.className='zchat-message-text';txt.textContent=m.text;
@@ -8922,31 +9035,46 @@ function settlementRowsSignature(rows) {
   }
   async function syncTripChat(force=false){
     const trip=tcTrip(), id=String(trip?.id||'');
-    if(!tc('view-chat')?.classList.contains('active')||!tripChatEnabled(trip)||!screenUnlocked(trip)||screenPinGate){
-      if(tripChatWatch)stopTripChat();return;
+    if(!tripChatAccess(trip)){
+      if(tripChatWatch)stopTripChat();
+      return;
     }
-    if(tripChatDraftId!==id){
-      if(tripChatDraftId)tripChatDrafts.set(tripChatDraftId,tc('zchatDraft').value);
-      tripChatDraftId=id;tc('zchatDraft').value=tripChatDrafts.get(id)||'';
+    if(tripChatTabOpen()){
+      if(tripChatDraftId!==id){
+        if(tripChatDraftId)tripChatDrafts.set(tripChatDraftId,tc('zchatDraft').value);
+        tripChatDraftId=id;tc('zchatDraft').value=tripChatDrafts.get(id)||'';
+      }
+      tc('zchatTripName').textContent=trip.name;
+      tc('zchatDraft').ariaLabel=t('zchat_placeholder');
+      tripChatMeasure();
     }
-    paintTripChatIdentity();
-    tc('zchatTripName').textContent=trip.name;
-    tc('zchatDraft').ariaLabel=t('zchat_placeholder');
-    tripChatMeasure();
-    if(!force&&tripChatWatch?.id===id){tripChatSetPhase(isOnline()?tripChatPhase:'offline');return;}
+    if(!force&&tripChatWatch?.id===id){
+      if(!isOnline())tripChatSetPhase('offline');
+      else if(tripChatPhase==='offline' && tripChatWatch.ref)tripChatSetPhase(tripChatWatch.rows?'':'loading');
+      else paintTripChatIdentity();
+      paintTripChatActivity(tripChatWatch);
+      return;
+    }
+    // Observe just the current unlocked trip, even on another tab. Never attach for a locked trip.
     stopTripChat();
     if(!isOnline())return tripChatSetPhase('offline');
     const w=tripChatWatch={id,busy:false};
     tripChatSetPhase('loading');
     try{
       const {ref,uid}=await FB.tripChatRef(id);
-      if(tripChatWatch!==w)return;
+      if(tripChatWatch!==w || !tripChatAccess() || String(tcTrip()?.id)!==id)return;
       w.ref=ref;w.uid=uid;w.query=ref.orderByKey().limitToLast(80);
       w.cb=snap=>{
-        if(tripChatWatch!==w || !tripChatEnabled(tcTrip()) || !screenUnlocked(tcTrip()) || screenPinGate)return;
-        const rows=[];snap.forEach(c=>{rows.push(c.val());});
+        if(tripChatWatch!==w || !tripChatAccess() || String(tcTrip()?.id)!==id)return;
+        const rows=[];snap.forEach(c=>{
+          const m=c.val();
+          if(tripChatRowOk(m)&&typeof c.key==='string')rows.push({...m,key:c.key});
+        });
+        const old=w.rows && new Set(w.rows.map(m=>m.key));
+        const arrived=old && new Set(rows.map(m=>m.key).filter(key=>!old.has(key)));
         w.rows=rows;
-        tripChatSetPhase(isOnline()?'':'offline');renderTripChat(rows);
+        tripChatSetPhase(isOnline()?'':'offline');
+        paintTripChatActivity(w,arrived);
       };
       w.query.on('value',w.cb,()=>{if(tripChatWatch===w)tripChatSetPhase('connection');});
     }catch{if(tripChatWatch===w)tripChatSetPhase('connection');}
@@ -8974,8 +9102,16 @@ function settlementRowsSignature(rows) {
     finally{w.busy=false;if(tripChatWatch===w)tripChatSetPhase(tripChatPhase);}
   }
   function initTripChat(){
-    addEventListener('online',()=>syncTripChat(true));
+    addEventListener('online',()=>syncTripChat(!tripChatWatch?.ref || tripChatPhase==='connection'));
     addEventListener('offline',()=>{if(tripChatWatch)tripChatSetPhase('offline');});
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden)syncTripChat();
+      else if(tripChatWatch)clearTripChatNotice(tripChatWatch);
+    });
+    addEventListener('storage',e=>{
+      const w=tripChatWatch;
+      if(w && (e.key===null || e.key===meKey() || e.key===tripChatReadKey(w.id,tripChatMember())))paintTripChatActivity(w);
+    });
     addEventListener('resize',tripChatMeasure);
     visualViewport?.addEventListener('resize',tripChatMeasure);
     visualViewport?.addEventListener('scroll',tripChatMeasure);
@@ -9787,8 +9923,8 @@ function settlementRowsSignature(rows) {
     renderMyBalance();
     updateHistoryUI();
     paintTripChatIdentity();
-    const chat=tripChatWatch;
-    if(chat?.id===String(appState.activeTripId) && chat.rows && tripChatEnabled(tcTrip()) && screenUnlocked(tcTrip()) && !screenPinGate) renderTripChat(chat.rows);
+    if(tripChatWatch)clearTripChatNotice(tripChatWatch);
+    paintTripChatActivity(tripChatWatch);
   }
   function pickMe(i) {
     const p = (appState.participants || [])[i];
@@ -12353,12 +12489,13 @@ function settlementRowsSignature(rows) {
   }
   function renderHistoryReviewSummary(bills, marks, viewer = historyReviewViewer()) {
     const summary = document.getElementById('historyReviewSummary');
-    if (!summary) return;
     const counts = {changed: 0, flagged: 0, new: 0};
     for (const bill of bills) {
       const state = historyReviewStatus(bill, marks, viewer);
-      if (state !== 'seen' && state !== 'unavailable') counts[state]++;
+      if (Object.hasOwn(counts,state)) counts[state]++;
     }
+    paintNavBadge('navHistoryBadge',appState.activeTripId?counts.new+counts.flagged+counts.changed:0,'nav_history','nav_history_pending');
+    if (!summary) return;
     const en = getLang() === 'en';
     const labels = en
       ? {changed: 'Edited', flagged: 'Needs checking', new: 'Not seen'}
