@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.87">
+  <meta name="zplitz-build" content="v3.88">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -2342,7 +2342,17 @@
     .trip-end-kicker { font-size: 11px; font-weight: 700; color: var(--text-2); }
     .trip-end-heading { color: var(--text); font-size: 16px; font-weight: 800; }
     .trip-end-caption { color: var(--text-2); font-size: 12px; margin-top: 2px; }
-    .trip-end-share { color: var(--text); font-size: 12px; font-weight: 700; padding: 5px 0; min-height: 36px; text-decoration: underline; }
+    .trip-end-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 10px; margin-top: 7px; }
+    .trip-end-report {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 8px; min-height: 34px; border: 1px solid var(--border);
+      border-radius: 9px; background: var(--surface); color: var(--text);
+      font-size: 11px; font-weight: 700; white-space: nowrap; touch-action: manipulation;
+    }
+    .trip-end-report > svg { width: 15px; height: 15px; flex: none; color: var(--primary); }
+    .trip-end-report[aria-busy="true"] { opacity: .6; }
+    .trip-end-share { color: var(--text-2); font-size: 11px; font-weight: 700; padding: 4px 2px; min-height: 34px; text-decoration: underline; }
+    .trip-end-actions > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     .trip-end-stamp {
       flex: none; display: grid; align-content: center; justify-items: center; gap: 2px;
       width: 67px; height: 67px; border: 2px solid var(--success); outline: 1px dashed var(--success);
@@ -3405,7 +3415,7 @@
         <span class="font-medium text-main flex-1 text-left" data-i18n="settings_theme">ธีม / โหมดมืด</span>
         <span class="text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="themeBadge">Light</span>
       </button>
-      <button id="exportImgBtn" onclick="exportTripImage()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+      <button type="button" id="exportImgBtn" onclick="exportTripImage(this)" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
         <i data-lucide="image-down" class="h-4 w-4 text-soft shrink-0"></i>
         <span class="font-medium text-main flex-1 text-left" data-i18n="settings_export_img">บันทึกสรุปทริปเป็นรูป</span>
         <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
@@ -9979,7 +9989,13 @@ function settlementRowsSignature(rows) {
         <div class="trip-end-kicker">${en ? 'Trip wrap-up' : 'สรุปจบทริป'}</div>
         <h3 class="trip-end-heading">${heading}</h3>
         <p class="trip-end-caption">${caption}</p>
-        ${done ? `<button type="button" class="trip-end-share" onclick="openTripEndMemento()">${en ? 'Share card' : 'แชร์การ์ด'}</button>` : ''}
+        <div class="trip-end-actions">
+          <button type="button" class="trip-end-report" onclick="exportTripImage(this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-4 4 4-4 4 4M6 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/></svg>
+            ${en ? 'Share trip summary' : 'แชร์สรุปทริป'}
+          </button>
+          ${done ? `<button type="button" class="trip-end-share" onclick="openTripEndMemento()">${en ? 'Share wrap-up card' : 'แชร์การ์ดจบทริป'}</button>` : ''}
+        </div>
       </div>
       ${done ? `<div class="trip-end-stamp${animate ? ' trip-end-stamp-new' : ''}" aria-hidden="true"><span>✓</span>${en ? 'SETTLED' : 'จบทริป'}</div>` : ''}
     </section>`;
@@ -10816,12 +10832,16 @@ function settlementRowsSignature(rows) {
   }
 
   // ============ EXPORT สรุปทริปเป็นรูป JPG ============
-  async function exportTripImage() {
-    if (!appState || !appState.activeTripId) {
-      return showToast(getLang() === 'en' ? 'No active trip' : 'ยังไม่ได้เลือกทริป', 'error');
-    }
-    const btn = document.getElementById('exportImgBtn');
-    if (btn) btn.classList.add('checking-update'); // หมุนไอคอน (reuse animation เดิม)
+  let tripImageExportBusy = false;
+  async function exportTripImage(btn = document.getElementById('exportImgBtn')) {
+    const tripId = appState?.activeTripId;
+    if (!tripId) return showToast(getLang() === 'en' ? 'No active trip' : 'ยังไม่ได้เลือกทริป', 'error');
+    if (tripImageExportBusy) return;
+    tripImageExportBusy = true;
+    btn?.setAttribute('aria-busy', 'true');
+    btn?.classList.add('checking-update');
+    const sameTrip = () => appState?.activeTripId === tripId;
+    const tripChanged = () => showToast(getLang() === 'en' ? 'The trip changed. Open the summary again.' : 'ทริปเปลี่ยนแล้ว กรุณากดแชร์สรุปอีกครั้ง', 'info');
     showToast(getLang() === 'en' ? 'Generating image...' : 'กำลังสร้างรูป...', 'info');
 
     try {
@@ -10842,8 +10862,10 @@ function settlementRowsSignature(rows) {
           ]);
         } catch (e) { /* ใช้ฟอนต์ที่มี */ }
       }
+      if (!sameTrip()) return tripChanged();
       const blobs = await buildTripImageBlobs();
-      const trip = appState.trips.find(t => t.id === appState.activeTripId);
+      if (!sameTrip()) return tripChanged();
+      const trip = appState.trips.find(t => t.id === tripId);
       const safeName = (trip && trip.name ? trip.name : 'trip').replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
       const files = blobs.map((b, i) => new File([b],
         `Zplitz-${safeName}${blobs.length > 1 ? '-' + (i + 1) + 'of' + blobs.length : ''}.jpg`, { type: 'image/jpeg' }));
@@ -10852,14 +10874,15 @@ function settlementRowsSignature(rows) {
       if (navigator.canShare && navigator.canShare({ files })) {
         try {
           await navigator.share({ files, title: trip ? trip.name : 'Zplitz' });
-          if (btn) btn.classList.remove('checking-update');
           return;
         } catch (shareErr) {
-          if (shareErr && shareErr.name === 'AbortError') { if (btn) btn.classList.remove('checking-update'); return; }
+          if (shareErr?.name === 'AbortError') return;
+          if (!sameTrip()) return tripChanged();
         }
       }
       // fallback: download ตรงๆ (ทีละไฟล์)
       for (let i = 0; i < files.length; i++) {
+        if (!sameTrip()) return tripChanged();
         const url = URL.createObjectURL(files[i]);
         const a = document.createElement('a');
         a.href = url; a.download = files[i].name;
@@ -10872,7 +10895,9 @@ function settlementRowsSignature(rows) {
       console.error('export image failed', e);
       showToast(getLang() === 'en' ? 'Could not generate image' : 'สร้างรูปไม่สำเร็จ', 'error');
     } finally {
-      if (btn) btn.classList.remove('checking-update');
+      tripImageExportBusy = false;
+      btn?.removeAttribute('aria-busy');
+      btn?.classList.remove('checking-update');
     }
   }
 
