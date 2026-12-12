@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.06">
+  <meta name="zplitz-build" content="v4.07">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -84,7 +84,29 @@
         (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
       const textFields = 'textarea, input:not([type]), input:is([type="text"],[type="search"],[type="tel"],[type="url"],[type="email"],[type="password"],[type="number"]), [contenteditable]';
       let restingHeight = 0, previousWidth = window.innerWidth, keyboardOpen = false;
+      let inlineDocked = false, revealFrame = 0;
       const heightsByWidth = new Map();
+      const inlinePage = '#appContent > .page-view.active:not(#view-chat)';
+      function revealInlineField() {
+        revealFrame = 0;
+        if (!root.classList.contains('zp-inline-keyboard')) return;
+        const field = document.activeElement?.closest?.(textFields);
+        if (!field?.closest(inlinePage) || field.inputMode === 'none') return;
+        const pane = document.getElementById('appContent');
+        const bounds = pane.getBoundingClientRect();
+        const rect = field.getBoundingClientRect();
+        const top = bounds.top + 10;
+        let bottom = bounds.bottom - 12;
+        const calc = document.getElementById('calcStrip');
+        if (calc?.classList.contains('show')) {
+          const bar = calc.getBoundingClientRect();
+          if (bar.height > 0 && bar.top > top && bar.top < bottom) bottom = bar.top - 8;
+        }
+        if (bottom <= top) return;
+        const delta = rect.height > bottom - top || rect.top < top ? rect.top - top
+          : rect.bottom > bottom ? rect.bottom - bottom : 0;
+        if (Math.abs(delta) > 2) pane.scrollTo({top:pane.scrollTop + delta,behavior:'instant'});
+      }
       function update() {
         const visible = vv?.height || window.innerHeight;
         const layout = window.innerHeight;
@@ -112,6 +134,15 @@
         const threshold = Math.max(100,Math.min(140,full * .17));
         keyboardOpen = normalScale && full - visible > threshold && (!!editing || keyboardOpen);
         root.classList.toggle('zp-native-keyboard',keyboardOpen);
+        const page = document.querySelector(inlinePage);
+        if (!keyboardOpen || !page) inlineDocked = false;
+        else if (editing) inlineDocked = page.contains(field);
+        if (inlineDocked) {
+          const header = document.querySelector('body > .app-header');
+          if (header?.offsetHeight) root.style.setProperty('--zp-inline-header-height',header.offsetHeight+'px');
+        }
+        root.classList.toggle('zp-inline-keyboard',inlineDocked);
+        if (inlineDocked && editing && !revealFrame) revealFrame = requestAnimationFrame(revealInlineField);
       }
       vv?.addEventListener('resize', update);
       vv?.addEventListener('scroll', update);
@@ -758,9 +789,16 @@
       padding: 14px 14px 7px; box-sizing: border-box; animation: none;
     }
     /* Anchor both parts to Safari's visible area when it pans to the chat input. */
-    html.zp-native-keyboard:has(#view-chat.active) body > .app-header {
+    html.zp-native-keyboard:is(.zp-inline-keyboard, :has(#view-chat.active)) body > .app-header {
       position:fixed; inset-inline:0; top:var(--vv-top,0px); z-index:45;
       background:var(--surface); -webkit-backdrop-filter:none; backdrop-filter:none;
+    }
+    html.zp-native-keyboard.zp-inline-keyboard #appContent {
+      position:fixed; inset-inline:0;
+      top:calc(var(--vv-top,0px) + var(--zp-inline-header-height,56px));
+      height:max(0px,calc(var(--vv-height,100dvh) - var(--zp-inline-header-height,56px)));
+      scroll-behavior:auto;
+      scroll-padding-block:10px 12px;
     }
     html.zp-native-keyboard #view-chat.active {
       position:fixed; inset-inline:0;
@@ -14594,7 +14632,9 @@ function settlementRowsSignature(rows) {
         const top = scroller.scrollTop;
         const diff = Math.abs(top - _calcScrollTop);
         _calcScrollTop = top;
-        if (diff > 4) blurActiveInput();
+        // Safari and the viewport handler can scroll inline fields into view during docking.
+        // Intentional swipes still dismiss via touchmove below.
+        if (diff > 4 && !document.documentElement.classList.contains('zp-inline-keyboard')) blurActiveInput();
       }, { passive: true });
     }
 
