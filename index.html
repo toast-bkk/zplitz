@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.99">
+  <meta name="zplitz-build" content="v4.00">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -715,24 +715,34 @@
       padding-bottom: max(6px, calc(env(safe-area-inset-bottom) * 0.5));
     }
 
-    #screenPinGate[hidden], #screenPinOther[hidden] { display:none !important; }
+    #screenPinGate[hidden], #screenPinGate [hidden] { display:none !important; }
     body.screen-pin-locked > :not(#screenPinGate):not(script):not(style) { display:none !important; }
     #screenPinGate {
       position:fixed; inset:0; z-index:13000; display:flex; align-items:center; justify-content:center;
       padding:max(15px,env(safe-area-inset-top)) 16px max(15px,env(safe-area-inset-bottom));
       background:var(--bg); color:var(--text); overflow-y:auto; box-sizing:border-box;
     }
-    html.zp-native-keyboard #screenPinGate { height:var(--vv-height,100%); bottom:auto; top:var(--vv-top,0); }
-    .sp-panel { width:100%; max-width:340px; margin:auto; text-align:center; padding:22px; border-radius:20px; border:1px solid var(--border); background:var(--surface); box-shadow:var(--shadow); }
+    .sp-panel { width:100%; max-width:332px; margin:auto; text-align:center; padding:14px 12px; box-sizing:border-box; }
     .sp-mark { margin:0 auto 9px; width:44px; height:44px; border-radius:13px; display:grid; place-items:center; color:var(--primary); background:var(--primary-soft); }
     #screenPinTitle { font-size:21px; font-weight:800; }
+    #screenPinTitle:focus { outline:none; }
     #screenPinGateName { margin-top:2px; font-weight:700; overflow-wrap:anywhere; }
     .sp-caption { margin:5px 0 13px; font-size:12px; color:var(--text-2); }
-    #screenPinEntry, #screenPinOther { box-sizing:border-box; width:100%; min-height:44px; padding:8px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); }
-    #screenPinEntry { text-align:center; letter-spacing:.12em; }
-    #screenPinGateError { min-height:18px; margin:3px 0; color:var(--danger); font-size:11px; }
-    #screenPinEnter { width:100%; min-height:44px; padding:8px; font-weight:700; border-radius:10px; }
-    #screenPinOther { margin-top:10px; font-size:13px !important; }
+    .sp-dots { min-height:16px; display:flex; align-items:center; justify-content:center; gap:14px; }
+    .sp-dot { width:12px; height:12px; box-sizing:border-box; border:1.5px solid var(--primary); border-radius:50%; }
+    .sp-dot.filled { background:var(--primary); }
+    #screenPinGateError { min-height:19px; margin:6px 0 10px; color:var(--danger); font-size:11px; }
+    .sp-key-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 13px; max-width:254px; margin:0 auto; justify-items:center; }
+    .sp-key { display:grid; place-items:center; width:clamp(54px,17vw,68px); aspect-ratio:1; background:var(--surface-2); color:var(--text); border-radius:50%; font-size:24px; font-weight:550; touch-action:manipulation; }
+    .sp-key:active { background:var(--primary-soft); color:var(--primary); }
+    .sp-key:disabled { opacity:.52; }
+    .sp-key.sp-delete { font-size:17px; background:transparent; color:var(--text-2); }
+    #screenPinEnter { margin:12px auto 0; width:min(100%,254px); min-height:44px; padding:8px; font-weight:700; border-radius:10px; }
+    #screenPinEnter:disabled { opacity:.5; }
+    .sp-actions { display:flex; justify-content:center; gap:18px; margin-top:13px; font-size:13px; font-weight:750; color:var(--primary); }
+    .sp-actions button { min-height:44px; padding:6px 4px; }
+    .sp-actions .sp-remove { color:var(--danger); }
+    @media (max-height:580px) { .sp-key { width:52px; } .sp-key-grid { max-width:225px; gap:7px 12px; } .sp-mark{display:none;} }
     #zchatNavGrid { grid-template-columns: repeat(5,minmax(0,1fr)); }
     #zchatNavGrid[data-wide="true"] { grid-template-columns: repeat(7,minmax(0,1fr)); }
     #zchatNavGrid > .nav-item[hidden], #view-chat [hidden], #zchatSettings [hidden] { display: none !important; }
@@ -748,8 +758,14 @@
       padding: 14px 14px 7px; box-sizing: border-box; animation: none;
     }
     html.zp-native-keyboard #view-chat.active {
-      height: min(100%, max(200px, calc(var(--vv-height, 100dvh) - var(--zchat-visible-top, 75px))));
+      position:fixed; inset-inline:0; top:var(--zchat-key-top, var(--vv-top,0));
+      height:var(--zchat-key-height, var(--vv-height,100dvh));
+      min-height:0; overflow:hidden; z-index:44; background:var(--bg);
+      padding-bottom:8px;
     }
+    html.zp-native-keyboard #view-chat .zchat-list { min-height:0; }
+    html.zp-native-keyboard #view-chat .zchat-help { display:none; }
+    #zchatChooseName { justify-self:start; }
     .zchat-head, .zchat-state-row, .zchat-composer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .zchat-heading { min-width:0; }
     .zchat-heading h2 { font-size: 19px; font-weight: 800; line-height: 1.25; }
@@ -2777,15 +2793,30 @@
 <div id="screenPinGate" role="dialog" aria-modal="true" aria-labelledby="screenPinTitle" hidden>
   <section class="sp-panel">
     <div class="sp-mark" aria-hidden="true"><i data-lucide="lock-keyhole"></i></div>
-    <h2 id="screenPinTitle" data-i18n="sp_title">ทริปนี้มี PIN</h2>
+    <h2 id="screenPinTitle" tabindex="-1" data-i18n="sp_title">ทริปนี้มี PIN</h2>
     <p id="screenPinGateName" data-screen-pin-literal></p>
-    <p class="sp-caption" data-i18n="sp_remember_hint">ใส่ครั้งเดียวในเครื่องนี้ แอปจะจำไว้ให้</p>
-    <form onsubmit="submitScreenPin(event)">
-      <input type="password" inputmode="numeric" autocomplete="off" id="screenPinEntry" minlength="4" maxlength="6" aria-label="PIN ของทริป" data-i18n-placeholder="sp_entry" placeholder="PIN ของทริป" required>
-      <p id="screenPinGateError" aria-live="polite"></p>
-      <button type="submit" id="screenPinEnter" class="btn-primary" data-i18n="sp_unlock">เข้าทริป</button>
-    </form>
-    <select id="screenPinOther" aria-label="เลือกทริปอื่น" hidden></select>
+    <p id="screenPinHint" class="sp-caption"></p>
+    <div id="screenPinDots" class="sp-dots"></div>
+    <p id="screenPinGateError" aria-live="polite"></p>
+    <div id="screenPinKeys" class="sp-key-grid" role="group" aria-label="PIN keypad">
+      <button type="button" class="sp-key" data-sp-key="1" onclick="screenPadKey('1')">1</button>
+      <button type="button" class="sp-key" data-sp-key="2" onclick="screenPadKey('2')">2</button>
+      <button type="button" class="sp-key" data-sp-key="3" onclick="screenPadKey('3')">3</button>
+      <button type="button" class="sp-key" data-sp-key="4" onclick="screenPadKey('4')">4</button>
+      <button type="button" class="sp-key" data-sp-key="5" onclick="screenPadKey('5')">5</button>
+      <button type="button" class="sp-key" data-sp-key="6" onclick="screenPadKey('6')">6</button>
+      <button type="button" class="sp-key" data-sp-key="7" onclick="screenPadKey('7')">7</button>
+      <button type="button" class="sp-key" data-sp-key="8" onclick="screenPadKey('8')">8</button>
+      <button type="button" class="sp-key" data-sp-key="9" onclick="screenPadKey('9')">9</button>
+      <div aria-hidden="true"></div>
+      <button type="button" class="sp-key" data-sp-key="0" onclick="screenPadKey('0')">0</button>
+      <button type="button" class="sp-key sp-delete" id="screenPinBackspace" onclick="screenPadKey('delete')" aria-label="Backspace"><i data-lucide="delete"></i></button>
+    </div>
+    <button type="button" id="screenPinEnter" class="btn-primary" onclick="submitScreenPin()" data-i18n="sp_unlock" hidden>เข้าทริป</button>
+    <div class="sp-actions">
+      <button type="button" id="screenPinBack" onclick="screenPadCancel()">เลือกทริปอื่น</button>
+      <button type="button" id="screenPinRemove" class="sp-remove" onclick="saveScreenPadSetup(screenPinSetup,true)" data-i18n="sp_disable" hidden>ปิด PIN ทริปนี้</button>
+    </div>
   </section>
 </div>
 
@@ -3406,7 +3437,7 @@
   </div>
   <div id="zchatList" class="zchat-list" role="log" aria-live="polite" aria-label="ข้อความในห้อง"></div>
   <form id="zchatForm" class="zchat-form" onsubmit="sendZChat(event)">
-    <input type="text" id="zchatName" class="input-themed zchat-name" maxlength="36" autocomplete="off" data-i18n-placeholder="zchat_name" placeholder="ชื่อที่ใช้ในแชท" aria-label="ชื่อที่ใช้ในแชท" hidden>
+    <button type="button" id="zchatChooseName" class="zchat-quiet-btn" onclick="openMePicker({forChat:true})" data-i18n="zc_choose_name" hidden>เลือกชื่อของคุณ</button>
     <div class="zchat-composer">
       <textarea id="zchatDraft" class="input-themed zchat-draft" rows="1" maxlength="1000" data-i18n-placeholder="zchat_placeholder" placeholder="พิมพ์ข้อความ..." aria-label="ข้อความ"></textarea>
       <button id="zchatSend" type="submit" class="btn-primary zchat-send" data-i18n="zchat_send">ส่ง</button>
@@ -3744,6 +3775,14 @@
       zchat_connection: "เชื่อมต่อแชทไม่ได้ ลองอีกครั้ง",
       zchat_empty: "ยังไม่มีข้อความในห้องนี้",
       zchat_send_error: "ยังยืนยันการส่งไม่ได้ ข้อความยังอยู่ ลองส่งใหม่ได้",
+      sp_dots: "ใส่แล้ว {n} หลัก",
+      sp_new6: "ตั้ง PIN ใหม่ 6 หลัก",
+      sp_again: "ใส่ PIN เดิมอีกครั้งเพื่อยืนยัน",
+      sp_legacy_hint: "ใส่ PIN เดิม 4–6 หลัก แล้วกดเข้าทริป",
+      sp_choose_first: "เลือกทริปที่ต้องการเข้าก่อนค่ะ",
+      zc_choose_name: "เลือกชื่อของคุณ",
+      zc_choose_hint: "ใช้ชื่อเดียวกับที่เลือกในหน้ายอดของฉัน",
+      zc_add_member: "เพิ่มชื่อในรายชื่อเพื่อนของทริปก่อนส่งข้อความ",
       nav_summary: 'สรุป',
       nav_history: 'ประวัติ',
       nav_friends: 'เพื่อน',
@@ -3983,6 +4022,14 @@
       zchat_connection: "Can’t connect to chat. Try again.",
       zchat_empty: "No messages yet",
       zchat_send_error: "Delivery not confirmed. Your draft is still here.",
+      sp_dots: "{n} digits entered",
+      sp_new6: "Set a new 6-digit PIN",
+      sp_again: "Enter the same PIN again to confirm",
+      sp_legacy_hint: "Enter the existing 4–6 digit PIN, then tap Open trip",
+      sp_choose_first: "Select a trip first",
+      zc_choose_name: "Choose your name",
+      zc_choose_hint: "Use the same name as in My balance",
+      zc_add_member: "Add a member to the trip before sending a message",
       nav_summary: 'Summary',
       nav_history: 'History',
       nav_friends: 'Friends',
@@ -4589,9 +4636,9 @@
   function renderObTripPicker(selectedId) {
     const box = document.getElementById('obTripPicker');
     if (!box) return;
-    const trips = (appState && appState.trips) || [];
+    const trips = screenPickerTrips || (appState && appState.trips) || [];
     // ใช้ selectedId ที่ส่งมา (เลือกทันที) ก่อน ถ้าไม่มีค่อยใช้ค่าจริงจาก state
-    const activeId = selectedId != null ? selectedId : (appState && appState.activeTripId);
+    const activeId = selectedId != null ? selectedId : screenPickerTrips ? null : (appState && appState.activeTripId);
     const rows = trips.map(tr => `
       <button onclick="obSelectTrip('${tr.id}')" class="w-full flex items-center gap-2.5 p-3 rounded-xl surface-2 border border-themed text-left ${String(tr.id) === String(activeId) ? 'ob-trip-active' : ''}">
         <i data-lucide="map-pin" class="h-4 w-4 accent-text shrink-0"></i>
@@ -4624,7 +4671,9 @@
     // อัปเดตไฮไลต์ทันที (optimistic) แล้วค่อยโหลดข้อมูลเบื้องหลัง
     renderObTripPicker(id);
     if (String(id) !== String(appState.activeTripId)) {
-      loadInitialData(id);
+      loadInitialData(id, {pickedScreenTrip:!!screenPickerTrips});
+    } else if(screenPickerTrips) {
+      loadInitialData(id,{pickedScreenTrip:true});
     }
   }
 
@@ -4666,6 +4715,11 @@
   }
 
   // เปิดหน้าเลือกทริปแบบสไลด์เดียว (ใช้หลังลบทริป) — ไม่มีสไลด์สอน/ตั้งค่า
+  function openScreenTripPicker(trips) {
+    screenPickerTrips=trips;
+    openTripPicker();
+  }
+
   function openTripPicker() {
     const ob = document.getElementById('onboarding');
     if (!ob) return;
@@ -4730,6 +4784,7 @@
   }
 
   function onboardingNext() {
+    if(screenPickerTrips){showToast(t('sp_choose_first'),'info');return;}
     const track = document.getElementById('obTrack');
     if (_obIndex >= OB_SLIDES.length - 1) {
       // ยังไม่มีทริปเลย → ห้ามปิดหน้านี้ ให้สร้างทริปก่อน
@@ -4743,6 +4798,7 @@
   }
 
   function finishOnboarding() {
+    screenPickerTrips=null;
     localStorage.setItem('trip_onboarded', '1');
     const ob = document.getElementById('onboarding');
     if (!ob) return;
@@ -6581,8 +6637,8 @@ function settlementRowsSignature(rows) {
   }
 
   function loadInitialData(requestedTripId = null, opts = {}) {
-    const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false } = opts;
-    if(screenPinGate && !fromScreenPin && silent) return;
+    const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false, firstScreenTrip=false, pickedScreenTrip=false } = opts;
+    if((screenPinGate || screenPinSetup || screenPickerTrips) && !fromScreenPin && !pickedScreenTrip && silent) return;
     const request=++screenTripRequest;
     // แสดงหน้าโหลดเต็มจอ (ใช้ตอนเปลี่ยนทริป) ระหว่างรอข้อมูล
     if (showLoading && typeof showAppLoading === 'function') {
@@ -6608,8 +6664,17 @@ function settlementRowsSignature(rows) {
         if (typeof hideAppLoading === 'function') hideAppLoading();
         return;
       }
+      const active=screenTrip(res);
+      if(firstScreenTrip && res.trips?.length && (!targetTrip || !screenUnlocked(active))){
+        openScreenTripPicker(res.trips);
+        if(showLoading)hideAppLoading();
+        hideSplashScreen();
+        return;
+      }
       const apply=()=>{
       if(request!==screenTripRequest)return;
+      const wasPicking=!!screenPickerTrips && (pickedScreenTrip || fromScreenPin);
+      if(wasPicking)screenPickerTrips=null;
       if(screenPinGate)closeScreenPinGate();
       appState = res;
       if (res.activeTripId) {
@@ -6618,6 +6683,7 @@ function settlementRowsSignature(rows) {
         localStorage.removeItem('trip_last_id');
       }
       updateAllUI();
+      if(wasPicking)finishOnboarding();
       // ไม่มีทริปเลย → เปิดหน้าสร้างทริปทันที "ก่อน" splash จาง จะได้ไม่เห็นหน้าสรุปแว้บ
       // (ครั้งแรกสุดใช้สไลด์สร้างทริปในออนบอร์ดดิ้งอยู่แล้ว)
       if (res.trips && res.trips.length === 0 && localStorage.getItem('trip_onboarded') === '1') {
@@ -6646,7 +6712,7 @@ function settlementRowsSignature(rows) {
     const wait = Math.max(0, minDuration - elapsed);
     setTimeout(() => {
       // แสดงวิธีใช้งานครั้งแรก (เฉพาะถ้ายังไม่เคยดู) — เปิดก่อน splash จาง จะได้ไม่เห็นหน้าแอปข้างหลังแว้บ
-      startOnboarding(false);
+      if(!screenPickerTrips)startOnboarding(false);
       splash.classList.add('fade-out');
       // ลบ DOM หลัง transition จบ เพื่อไม่ให้กิน memory
       setTimeout(() => splash.remove(), 600);
@@ -8499,7 +8565,7 @@ function settlementRowsSignature(rows) {
   }
 
   // A shared screen prompt, not a database access policy.
-  let screenPinGate = null, screenTripRequest = 0;
+  let screenPinGate = null, screenPinSetup=null, screenPickerTrips=null, screenTripRequest = 0;
   const screenGrantKey = id => 'zplitz_screen_pin_v1:' + id;
   const screenGrants = new Map();
   const sp = id => document.getElementById(id);
@@ -8508,7 +8574,7 @@ function settlementRowsSignature(rows) {
   function screenPinRecord(v) {
     return v?.v===1 && typeof v.salt==='string' && /^[a-f0-9]{32}$/.test(v.salt) &&
       typeof v.hash==='string' && /^[a-f0-9]{64}$/.test(v.hash)
-      ? {v:1,salt:v.salt,hash:v.hash} : null;
+      ? {v:1,salt:v.salt,hash:v.hash,...(v.len===6?{len:6}:{})} : null;
   }
   const screenTrip = (state,id=state?.activeTripId) => (state?.trips || []).find(z=>String(z.id)===String(id));
   const screenHex = v => Array.from(new Uint8Array(v),n=>n.toString(16).padStart(2,'0')).join('');
@@ -8527,67 +8593,105 @@ function settlementRowsSignature(rows) {
     if(salt)screenGrants.set(id,salt);else screenGrants.delete(id);
     try { if(salt) localStorage.setItem(screenGrantKey(id),salt);else localStorage.removeItem(screenGrantKey(id)); } catch {}
   }
+  // In-app keypad shared by entry, PIN setup, confirmation and change.
+  function screenPadPaint(panel) {
+    const dotBox=sp('screenPinDots'), dots=Array.from({length:panel.len || 6},(_,i)=>{
+      const dot=document.createElement('span');dot.className=i<panel.digits.length?'sp-dot filled':'sp-dot';return dot;
+    });
+    dotBox.replaceChildren(...dots);
+    dotBox.setAttribute('aria-label',t('sp_dots',{n:panel.digits.length}));
+    sp('screenPinEnter').hidden=!!panel.len;
+    sp('screenPinEnter').textContent=t(screenPinSetup===panel?'confirm':'sp_unlock');
+    sp('screenPinEnter').disabled=!!panel.busy || panel.digits.length<4;
+    sp('screenPinBackspace').disabled=!!panel.busy || !panel.digits;
+    for(const b of sp('screenPinKeys').querySelectorAll('[data-sp-key]')) b.disabled=!!panel.busy;
+  }
+  function screenPadRender(panel,title,hint){
+    panel.digits='';panel.busy=false;
+    sp('screenPinTitle').textContent=t(title);
+    sp('screenPinHint').textContent=t(hint);
+    sp('screenPinGateError').textContent='';
+    screenPadPaint(panel);
+  }
+  function screenPadOpen(panel,title,hint){
+    sp('screenPinGate').hidden=false;
+    document.body.classList.add('screen-pin-locked');
+    try {document.activeElement?.blur();hideCalcStrip();}catch{}
+    screenPadRender(panel,title,hint);
+    sp('screenPinTitle').focus({preventScroll:true});
+  }
+  function screenPadKey(which){
+    const panel=screenPinSetup||screenPinGate;
+    if(!panel||panel.busy||sp('screenPinGate').hidden)return;
+    if(which==='delete'){
+      panel.digits=panel.digits.slice(0,-1);
+      screenPadPaint(panel);
+      return;
+    }
+    if(!/^\d$/.test(which) || panel.digits.length>=(panel.len||6))return;
+    panel.digits+=which;
+    sp('screenPinGateError').textContent='';
+    screenPadPaint(panel);
+    if(panel.len&&panel.digits.length===panel.len) submitScreenPin();
+  }
+  function screenPadCancel(){
+    if(screenPinSetup){
+      if(!screenPinSetup.saving)closeScreenPinGate();
+      return;
+    }
+    const gate=screenPinGate;
+    if(!gate)return;
+    const options=gate.trips||[];
+    if(!options.length)return;
+    closeScreenPinGate();
+    openScreenTripPicker(options);
+  }
   function closeScreenPinGate() {
-    screenPinGate=null;
+    if(screenPinGate)screenPinGate.digits='';
+    if(screenPinSetup){screenPinSetup.digits='';screenPinSetup.first='';}
+    screenPinGate=null;screenPinSetup=null;
     sp('screenPinGate').hidden=true;
-    sp('screenPinEntry').value='';
     document.body.classList.remove('screen-pin-locked');
   }
   function showScreenPinGate(trip,resume,trips=[],refreshResume=false) {
-    if(!trip || screenUnlocked(trip)) return false;
+    if(!trip || screenUnlocked(trip))return false;
     const pin=screenPinRecord(trip.screenPin);
-    if(!pin) return false;
+    if(!pin)return false;
     const id=String(trip.id);
     if(screenPinGate?.id===id && screenPinGate.pin.salt===pin.salt){
       if(refreshResume)screenPinGate.resume=resume;
       return true;
     }
-    const gate=screenPinGate={id,pin,resume,tries:0,until:0,busy:false};
-    const entry=sp('screenPinEntry');
-    sp('screenPinGateName').textContent=trip.name || '';
-    sp('screenPinGateError').textContent='';
-    sp('screenPinEnter').disabled=false;
-    sp('screenPinGate').hidden=false;
-    document.body.classList.add('screen-pin-locked');
-    entry.value='';
-    try { hideCalcStrip(); } catch {}
-    const select=sp('screenPinOther');
-    select.replaceChildren(new Option(t('sp_pick_other'),''));
-    (trips || []).filter(x=>String(x.id)!==id).forEach(x=>select.add(new Option(x.name,String(x.id))));
-    select.hidden=select.options.length<2;
-    select.onchange=()=>{
-      if(screenPinGate!==gate || !select.value) return;
-      const next=(trips || []).find(x=>String(x.id)===select.value);
-      if(!next) return;
-      if(!screenUnlocked(next)){
-        showScreenPinGate(next,()=>loadInitialData(next.id,{showLoading:true}),trips);
-      }else{
-        // Leave the opaque gate up until a current allowed response is ready.
-        loadInitialData(next.id,{showLoading:true,fromScreenPin:true});
-      }
-    };
+    const gate=screenPinGate={id,pin,resume,trips,len:pin.len,tries:0,until:0,busy:false,digits:''};
+    sp('screenPinGateName').textContent=trip.name||'';
+    sp('screenPinBack').textContent=t('sp_pick_other');
+    sp('screenPinRemove').hidden=true;
+    screenPadOpen(gate,'sp_title',pin.len?'sp_remember_hint':'sp_legacy_hint');
     return true;
   }
   async function submitScreenPin(event) {
-    event.preventDefault();
-    const gate=screenPinGate,input=sp('screenPinEntry');
-    if(!gate || gate.busy) return;
-    const pin=input.value.trim(), error=sp('screenPinGateError');
-    if(!pinRegex.test(pin)) {error.textContent=t('sp_format');return;}
-    if(Date.now()<gate.until) {error.textContent=t('sp_retry');return;}
-    gate.busy=true;sp('screenPinEnter').disabled=true;error.textContent='';
-    try {
-      if(await screenPinHash(pin,gate.pin.salt)!==gate.pin.hash) {
-        if(screenPinGate!==gate) return;
-        gate.tries++;if(gate.tries>=5){gate.tries=0;gate.until=Date.now()+20000;}
+    event?.preventDefault();
+    if(screenPinSetup)return screenPadAdvanceSetup();
+    const gate=screenPinGate,error=sp('screenPinGateError');
+    if(!gate||gate.busy)return;
+    if(!pinRegex.test(gate.digits))return;
+    if(Date.now()<gate.until){gate.digits='';screenPadPaint(gate);error.textContent=t('sp_retry');return;}
+    const pin=gate.digits;
+    gate.busy=true;screenPadPaint(gate);error.textContent='';
+    try{
+      if(await screenPinHash(pin,gate.pin.salt)!==gate.pin.hash){
+        if(screenPinGate!==gate)return;
+        gate.tries++;
+        if(gate.tries>=5){gate.tries=0;gate.until=Date.now()+20000;}
         error.textContent=t(gate.until>Date.now()?'sp_retry':'sp_wrong');
-        input.value='';return;
+        return;
       }
-      if(screenPinGate!==gate) return;
+      if(screenPinGate!==gate)return;
       screenRemember(gate.id,gate.pin.salt);
-      input.blur();closeScreenPinGate();gate.resume();
-    } catch {if(screenPinGate===gate)error.textContent=t('sp_unavailable');}
-    finally {if(screenPinGate===gate){gate.busy=false;sp('screenPinEnter').disabled=false;}}
+      closeScreenPinGate();
+      gate.resume();
+    }catch{if(screenPinGate===gate)error.textContent=t('sp_unavailable');}
+    finally{if(screenPinGate===gate){gate.busy=false;gate.digits='';screenPadPaint(gate);}}
   }
   function updateScreenPinControl() {
     const trip=screenTrip(appState), pin=screenPinRecord(trip?.screenPin);
@@ -8597,50 +8701,84 @@ function settlementRowsSignature(rows) {
   function openScreenPinSettings() {
     const trip=screenTrip(appState);
     if(!trip || !crypto?.subtle)return showToast(t('sp_unavailable'),'error');
-    const id=String(trip.id), prior=screenPinRecord(trip.screenPin);
-    sp('inputModalTitle').textContent=t(prior?'sp_manage':'sp_setup');
-    const body=sp('inputModalBody');body.replaceChildren();
-    const hint=document.createElement('p');hint.className='text-soft text-xs mb-3';hint.textContent=t('sp_note');body.append(hint);
-    const make=(name)=>{const f=document.createElement('input');f.type='password';f.inputMode='numeric';f.maxLength=6;f.autocomplete='off';f.className='w-full py-2 px-3 input-themed rounded-lg mb-2';f.placeholder=t(name);f.setAttribute('aria-label',f.placeholder);body.append(f);return f;};
-    const current=prior?make('sp_current'):null, next=make('sp_new'), confirm=make('sp_repeat');
-    const submit=sp('inputModalSubmit');
-    let busy=false,removeBtn;
-    async function save(remove=false){
-      if(busy || String(appState.activeTripId)!==id)return;
-      if(!isOnline())return showToast(t('sp_online'),'error');
-      const old=current?.value.trim(), n=next.value.trim();
-      if(!remove && (!pinRegex.test(n) || confirm.value.trim()!==n)) return showToast(t('sp_match'),'error');
-      if(prior && !pinRegex.test(old)) return showToast(t('sp_current'),'error');
-      busy=true;submit.disabled=true;if(removeBtn)removeBtn.disabled=true;
+    if(!isOnline())return showToast(t('sp_online'),'error');
+    const prior=screenPinRecord(trip.screenPin);
+    const setup=screenPinSetup={id:String(trip.id),prior,len:prior?prior.len:6,step:prior?'verify':'new',first:'',digits:'',busy:false};
+    sp('screenPinGateName').textContent=trip.name||'';
+    sp('screenPinBack').textContent=t('cancel');
+    sp('screenPinRemove').hidden=true;
+    screenPadOpen(setup,prior?'sp_current':'sp_new6',prior&&!prior.len?'sp_legacy_hint':'sp_note');
+  }
+  async function screenPadAdvanceSetup(){
+    const s=screenPinSetup,error=sp('screenPinGateError');
+    if(!s||s.busy||!pinRegex.test(s.digits))return;
+    const entered=s.digits;
+    if(s.step==='verify'){
+      s.busy=true;screenPadPaint(s);
       try{
-        if(prior && await screenPinHash(old,prior.salt)!==prior.hash)return showToast(t('sp_wrong'),'error');
-        if(String(appState.activeTripId)!==id)return;
-        let record=null;
-        if(!remove){const salt=screenHex(crypto.getRandomValues(new Uint8Array(16)));record={v:1,salt,hash:await screenPinHash(n,salt)};}
-        const res=await fetchAPI('setTripScreenPin',[id,prior?.salt||null,record]);
-        screenRemember(id,record?.salt||null);
-        if(String(appState.activeTripId)!==id)return;
-        body.replaceChildren();
-        closeModal('inputModal');
-        appState=res;updateAllUI();
-        showToast(t(remove?'sp_removed':'sp_saved'),'success');
-      }catch{showToast(t('sp_update_error'),'error');}
-      finally{busy=false;submit.disabled=false;if(removeBtn)removeBtn.disabled=false;}
+        const match=await screenPinHash(entered,s.prior.salt)===s.prior.hash;
+        if(screenPinSetup!==s)return;
+        if(!match){screenPadRender(s,'sp_current',s.len?'sp_note':'sp_legacy_hint');error.textContent=t('sp_wrong');return;}
+        s.step='new';s.len=6;
+        sp('screenPinRemove').hidden=false;
+        screenPadRender(s,'sp_new6','sp_note');
+      }catch{if(screenPinSetup===s){screenPadRender(s,'sp_current','sp_note');error.textContent=t('sp_unavailable');}}
+      return;
     }
-    if(prior){removeBtn=document.createElement('button');removeBtn.type='button';removeBtn.className='text-sm text-soft py-2 underline';removeBtn.textContent=t('sp_disable');removeBtn.onclick=()=>save(true);body.append(removeBtn);}
-    submit.onclick=()=>save(false);
-    toggleModal('inputModal',true);
+    if(s.step==='new'){
+      if(entered.length!==6)return;
+      s.first=entered;s.step='confirm';
+      sp('screenPinRemove').hidden=true;screenPadRender(s,'sp_repeat','sp_again');
+      return;
+    }
+    if(entered!==s.first){
+      s.first='';s.step='new';screenPadRender(s,'sp_new6','sp_note');error.textContent=t('sp_match');
+      return;
+    }
+    await saveScreenPadSetup(s,false);
+  }
+  async function saveScreenPadSetup(s,remove){
+    if(!s||s.busy||screenPinSetup!==s||String(appState.activeTripId)!==s.id)return;
+    if(remove && (!s.prior||s.step!=='new'))return;
+    if(!isOnline()){s.digits='';screenPadPaint(s);sp('screenPinGateError').textContent=t('sp_online');return;}
+    s.busy=true;s.saving=true;screenPadPaint(s);sp('screenPinRemove').disabled=true;
+    try{
+      let pin=null;
+      if(!remove){
+        const salt=screenHex(crypto.getRandomValues(new Uint8Array(16)));
+        pin={v:1,salt,len:6,hash:await screenPinHash(s.first,salt)};
+      }
+      const res=await fetchAPI('setTripScreenPin',[s.id,s.prior?.salt||null,pin]);
+      if(screenPinSetup!==s)return;
+      screenRemember(s.id,pin?.salt||null);
+      closeScreenPinGate();
+      if(String(appState.activeTripId)!==s.id)return;
+      appState=res;updateAllUI();
+      showToast(t(remove?'sp_removed':'sp_saved'),'success');
+    }catch{
+      if(screenPinSetup===s){
+        s.saving=false;s.first='';s.step='new';screenPadRender(s,'sp_new6','sp_note');
+        sp('screenPinGateError').textContent=t('sp_update_error');
+      }
+    }finally{sp('screenPinRemove').disabled=false;}
   }
 
   // Messages follow the existing trip database visibility. No second room code.
   let tripChatWatch=null, tripChatDraftId='', tripChatPhase='', tripChatBusy=false;
   const tripChatDrafts=new Map(), tripChatPending=new Map();
   const tc=id=>document.getElementById(id);
-  const tcName=x=>String(x||'').replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,36);
+  const tcName=x=>String(x||'').replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,80);
   const tcTrip=()=>screenTrip(appState);
-  const tcNickKey=id=>'zplitz_trip_chat_nick_v2:'+id;
-  function tcNick(id){try{return tcName(localStorage.getItem(tcNickKey(id)));}catch{return '';}}
-  function tcSaveNick(id,nick){try{localStorage.setItem(tcNickKey(id),nick);}catch{}}
+  function tripChatMember(){
+    let me='';try{me=localStorage.getItem(meKey())||'';}catch{}
+    return (appState.participants||[]).includes(me)?me:null;
+  }
+  function paintTripChatIdentity(){
+    const who=tripChatMember(),btn=tc('zchatChooseName');
+    if(!btn)return;
+    btn.hidden=!!who;
+    tc('zchatSend').disabled=!who || !!tripChatPhase || !tripChatWatch?.ref || !!tripChatWatch?.busy;
+  }
   function tripChatOrder(chat,plan){
     const a=['view-summary','view-settle'];
     return chat&&plan?[...a,'view-history','view-add','view-chat','view-plan','view-settings']:
@@ -8693,13 +8831,15 @@ function settlementRowsSignature(rows) {
     tripChatPhase=key;
     tc('zchatStatus').textContent=key?t('zchat_'+key):'';
     tc('zchatRetry').hidden=key!=='connection';
-    tc('zchatSend').disabled=!!key || !tripChatWatch?.ref || !!tripChatWatch?.busy;
-    if(tc('zchatName').hidden===false && key==='') tc('zchatName').ariaLabel=t('zchat_name');
+    paintTripChatIdentity();
   }
   function tripChatMeasure(){
     if(!tc('view-chat')?.classList.contains('active'))return;
-    const top=tc('appContent').getBoundingClientRect().top-(window.visualViewport?.offsetTop||0);
-    tc('view-chat').style.setProperty('--zchat-visible-top',Math.max(0,top)+'px');
+    const view=tc('view-chat'),vv=window.visualViewport;
+    const offset=Math.max(0,vv?.offsetTop||0),edge=offset+(vv?.height||window.innerHeight);
+    const top=Math.min(edge-1,Math.max(offset,tc('appContent').getBoundingClientRect().top));
+    view.style.setProperty('--zchat-key-top',top+'px');
+    view.style.setProperty('--zchat-key-height',Math.max(0,edge-top)+'px');
   }
   function renderTripChat(rows,self){
     const list=tc('zchatList'),bottom=list.scrollHeight-list.scrollTop-list.clientHeight<88,frag=document.createDocumentFragment();
@@ -8723,9 +8863,9 @@ function settlementRowsSignature(rows) {
     }
     if(tripChatDraftId!==id){
       if(tripChatDraftId)tripChatDrafts.set(tripChatDraftId,tc('zchatDraft').value);
-      tripChatDraftId=id;tc('zchatDraft').value=tripChatDrafts.get(id)||'';tc('zchatName').value=tcNick(id);
+      tripChatDraftId=id;tc('zchatDraft').value=tripChatDrafts.get(id)||'';
     }
-    tc('zchatName').hidden=!!tcNick(id);
+    paintTripChatIdentity();
     tc('zchatTripName').textContent=trip.name;
     tc('zchatDraft').ariaLabel=t('zchat_placeholder');
     tripChatMeasure();
@@ -8750,8 +8890,9 @@ function settlementRowsSignature(rows) {
     event.preventDefault();
     const w=tripChatWatch, input=tc('zchatDraft'), text=input.value.trim();
     if(!w?.ref||w.busy||tripChatPhase||!text||text.length>1000||w.id!==String(appState.activeTripId)||screenPinGate||!screenUnlocked(tcTrip())||!tcTrip()?.hasChat)return;
-    const name=tcNick(w.id)||tcName(tc('zchatName').value);
-    if(!name){showToast(t('zchat_need_name'),'error');return tc('zchatName').focus();}
+    const member=tripChatMember();
+    if(!member)return openMePicker({forChat:true});
+    const name=tcName(participantText(member));
     let draft=tripChatPending.get(w.id);
     if(!draft || draft.data.text!==text || draft.data.name!==name) {
       draft={ref:w.ref.push(),data:{text,name,uid:w.uid,at:firebase.database.ServerValue.TIMESTAMP}};
@@ -8761,10 +8902,8 @@ function settlementRowsSignature(rows) {
     try{
       await FB.writeTripChat(draft.ref,draft.data);
       if(tripChatPending.get(w.id)===draft)tripChatPending.delete(w.id);
-      tcSaveNick(w.id,name);
       if(tripChatWatch!==w)return;
       if(input.value.trim()===text)input.value='';
-      tc('zchatName').hidden=true;
       tc('zchatList').scrollTop=tc('zchatList').scrollHeight;
     }catch{if(tripChatWatch===w)showToast(t('zchat_send_error'),'error');}
     finally{w.busy=false;if(tripChatWatch===w)tripChatSetPhase(tripChatPhase);}
@@ -9582,21 +9721,23 @@ function settlementRowsSignature(rows) {
     try { localStorage.setItem(meKey(), name); } catch (e) {}
     renderMyBalance();
     updateHistoryUI();
+    paintTripChatIdentity();
   }
   function pickMe(i) {
     const p = (appState.participants || [])[i];
     if (p !== undefined) setMe(p);
   }
-  function openMePicker() {
+  function openMePicker(opts={}) {
     const en = getLang() === 'en';
     const people = appState.participants || [];
+    if(opts.forChat && !people.length)return showToast(t('zc_add_member'),'info');
     let me = null; try { me = localStorage.getItem(meKey()); } catch (e) {}
     askChoice({
       icon: '👤',
       title: en ? 'Who are you?' : 'คุณคือใคร?',
-      msg: en ? 'Pick your name to see your balance' : 'เลือกชื่อของคุณเพื่อดูยอดของคุณ',
+      msg: opts.forChat ? t('zc_choose_hint') : (en ? 'Pick your name to see your balance' : 'เลือกชื่อของคุณเพื่อดูยอดของคุณ'),
       buttons: people.map(p => ({ label: participantText(p), kind: p === me ? 'primary' : 'plain', onClick: () => setMe(p) }))
-        .concat([{ label: en ? 'Not in this trip' : 'ไม่ได้อยู่ในทริปนี้', kind: 'plain', onClick: () => setMe('__none__') }])
+        .concat(opts.forChat ? [{label:t('cancel'),kind:'plain'}] : [{ label: en ? 'Not in this trip' : 'ไม่ได้อยู่ในทริปนี้', kind: 'plain', onClick: () => setMe('__none__') }])
     });
   }
 
@@ -14262,6 +14403,7 @@ function settlementRowsSignature(rows) {
 
     document.addEventListener('touchmove', (e) => {
       const active = document.activeElement;
+      if (e.target instanceof Element && e.target.closest('#view-chat')) return;
       if (isAmountPadVisible() && e.target instanceof Element && e.target.closest('#calcStrip')) return;
       // ทำงานเฉพาะเมื่อมี input/textarea focus อยู่ (keyboard เปิด)
       if (!active || (active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA')) return;
@@ -14340,6 +14482,10 @@ function settlementRowsSignature(rows) {
     initCalcStrip();
     initAppButtonSound();
     initTripChat();
+    document.addEventListener('keydown',e=>{
+      if(sp('screenPinGate').hidden || e.altKey || e.ctrlKey || e.metaKey)return;
+      if(/^\d$/.test(e.key) || e.key==='Backspace'){e.preventDefault();screenPadKey(e.key==='Backspace'?'delete':e.key);}
+    });
 
     // Live sync: มีคนอื่นแก้ข้อมูลทริปนี้ → โหลดใหม่เงียบๆ (รอถ้าผู้ใช้กำลังกรอกฟอร์ม/เปิด dialog)
     FB.onRemoteChange(() => {
@@ -14354,7 +14500,7 @@ function settlementRowsSignature(rows) {
       if (appState && appState.activeTripId) loadInitialData(appState.activeTripId, { skipSkeletons: true, silent: true });
     });
     window._splashStartTime = Date.now();
-    loadInitialData();
+    loadInitialData(null,{firstScreenTrip:true});
     // Safety: ถ้าโหลด > 15 วินาที ให้ซ่อน splash อยู่ดี (กันค้าง)
     setTimeout(() => hideSplashScreen(), 15000);
 
