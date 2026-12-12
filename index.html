@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.98">
+  <meta name="zplitz-build" content="v3.99">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -3461,19 +3461,14 @@
       <span data-i18n="settings_trip">ทริป</span>
     </h3>
     <div class="space-y-1.5">
-      <button onclick="openNewTripModal()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="plus-circle" class="h-4 w-4 accent-text shrink-0"></i>
-        <span class="font-medium text-main flex-1 text-left" data-i18n="new_trip">ทริปใหม่</span>
+      <button onclick="openTripPicker()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+        <i data-lucide="arrow-left-right" class="h-4 w-4 text-soft shrink-0"></i>
+        <span class="font-medium text-main flex-1 text-left" data-i18n="settings_switch_trip">เลือกหรือสร้างทริป</span>
         <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
       </button>
       <button onclick="renameTripPrompt()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
         <i data-lucide="edit-3" class="h-4 w-4 text-soft shrink-0"></i>
         <span class="font-medium text-main flex-1 text-left" data-i18n="rename_trip">เปลี่ยนชื่อทริป</span>
-        <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
-      </button>
-      <button onclick="openTripPicker()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="archive-restore" class="h-4 w-4 text-soft shrink-0"></i>
-        <span class="font-medium text-main flex-1 text-left" data-i18n="trash_trips">ทริปที่ลบแล้ว (กู้คืนได้ 7 วัน)</span>
         <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
       </button>
       <button onclick="deleteTripPrompt()" class="w-full flex items-center gap-3 p-2.5 rounded-lg danger-bg-soft text-sm">
@@ -3785,6 +3780,10 @@
       ob_t5_desc: 'เปิดใช้ในหน้าตั้งค่า ลงขันเงินกองกลางก่อนทริป แล้วจ่ายจากกองนี้ เหมาะกับทริปที่ออกเงินรวมกัน',
       ob_a2hs_title: 'เพิ่มไปยังหน้าจอโฮม',
       ob_trip_title: 'เริ่มทริปแรกของคุณ',
+      settings_switch_trip: 'เลือกหรือสร้างทริป',
+      ob_trip_picker_title: 'เลือกทริป',
+      ob_trip_picker_desc: 'เลือกทริปที่ต้องการเปิด หรือสร้างทริปใหม่',
+      ob_trip_picker_enter: 'เปิดทริป',
       ob_trip_desc: 'เลือกทริปที่มีอยู่ หรือสร้างทริปใหม่เพื่อเริ่มบันทึกค่าใช้จ่าย',
       ob_trip_new: 'สร้างทริปใหม่',
       ob_prefs_title: 'ตั้งค่าก่อนเริ่ม',
@@ -4020,6 +4019,10 @@
       ob_t5_desc: 'Turn it on in Settings to pool money before the trip and pay from it — great for groups that chip in together.',
       ob_a2hs_title: 'Add to Home Screen',
       ob_trip_title: 'Start your first trip',
+      settings_switch_trip: 'Choose or create a trip',
+      ob_trip_picker_title: 'Choose a trip',
+      ob_trip_picker_desc: 'Choose a trip to open, or create a new one.',
+      ob_trip_picker_enter: 'Open trip',
       ob_trip_desc: 'Pick an existing trip or create a new one to start logging expenses.',
       ob_trip_new: 'Create new trip',
       ob_prefs_title: 'Set up before you start',
@@ -4564,10 +4567,11 @@
         </div>`;
       }
       if (s.type === 'trip') {
+        const pickExisting = s.picker || !!appState?.trips?.length || !!appState?.trash?.length;
         return `<div class="ob-slide">
           <div class="ob-icon">🧳</div>
-          <div class="ob-title">${t('ob_trip_title')}</div>
-          <div class="ob-desc">${t('ob_trip_desc')}</div>
+          <div class="ob-title">${t(pickExisting?'ob_trip_picker_title':'ob_trip_title')}</div>
+          <div class="ob-desc">${t(pickExisting?'ob_trip_picker_desc':'ob_trip_desc')}</div>
           <div id="obTripPicker" class="w-full max-w-[320px] mt-4 space-y-2"></div>
         </div>`;
       }
@@ -4665,7 +4669,7 @@
   function openTripPicker() {
     const ob = document.getElementById('onboarding');
     if (!ob) return;
-    OB_SLIDES = [{ type: 'trip' }];
+    OB_SLIDES = [{ type: 'trip', picker:true }];
     _obIndex = 0;
     renderOnboarding();
     ob.classList.add('show');
@@ -4685,7 +4689,7 @@
     const isLast = _obIndex === OB_SLIDES.length - 1;
     const txt = document.getElementById('obNextText');
     const icon = document.getElementById('obNextIcon');
-    if (txt) txt.innerText = isLast ? t('ob_start') : t('ob_next');
+    if (txt) txt.innerText = isLast ? t(OB_SLIDES[_obIndex]?.picker?'ob_trip_picker_enter':'ob_start') : t('ob_next');
     if (icon) {
       icon.setAttribute('data-lucide', isLast ? 'check' : 'arrow-right');
       if (window.lucide) lucide.createIcons();
