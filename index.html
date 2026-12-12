@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.91">
+  <meta name="zplitz-build" content="v3.92">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -388,6 +388,7 @@
       background-image: var(--app-grain), var(--app-edge-tint);
       background-size: 40px 40px, 100% 100%, 100% 100%;
       background-repeat: repeat, no-repeat, no-repeat;
+      background-attachment: local, local, local;
     }
     @media (forced-colors: active) { #appContent { background-image: none; } }
     /* Extra scroll room only while the in-page phone keypad covers the bottom. */
