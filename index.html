@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.12">
+  <meta name="zplitz-build" content="v4.13">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -830,6 +830,30 @@
     .zchat-draft { resize:none; min-height:44px; max-height:115px; }
     .zchat-send { flex:0 0 auto; min-height:44px; padding:6px 13px; border-radius:10px; font-weight:700; }
     .zchat-send:disabled { opacity:.55; cursor:default; }
+    .zchat-message-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .zchat-message-name { min-width:0; }
+    .zchat-reply, .zchat-card-remove { flex:none; display:grid; place-items:center; background:transparent; border:0; color:var(--text-2); border-radius:8px; cursor:pointer; }
+    .zchat-reply { width:31px; height:31px; margin:-5px -6px -3px 0; }
+    .zchat-reply:hover, .zchat-card-remove:hover { background:var(--surface); color:var(--primary); }
+    .zchat-reply svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+    .zchat-message-focus { outline:2px solid var(--primary); outline-offset:-2px; }
+    .zchat-card { display:grid; gap:4px; width:100%; min-width:0; text-align:start; padding:7px 9px; margin:3px 0 2px; border:1px solid var(--border); border-radius:9px; background:var(--bg); color:var(--text); }
+    button.zchat-card { cursor:pointer; border-inline-start:3px solid var(--primary); }
+    .zchat-card-label { display:block; color:var(--primary); font-weight:750; font-size:11px; overflow-wrap:anywhere; }
+    .zchat-bill-line, .zchat-transfer-line { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:2px 9px; }
+    .zchat-card-main { font-size:13px; font-weight:650; min-width:0; overflow-wrap:anywhere; }
+    .zchat-card-amount { white-space:nowrap; font-size:12px; font-weight:750; }
+    .zchat-card-action { font-size:10px; color:var(--text-2); }
+    .zchat-card-excerpt { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; font-size:12px; color:var(--text-2); }
+    .zchat-transfer-lines { margin:0; padding:0; list-style:none; }
+    .zchat-transfer-line { padding:4px 0; border-top:1px solid var(--border); font-size:12px; }
+    .zchat-transfer-who { min-width:0; overflow-wrap:anywhere; }
+    .zchat-transfer-kind { display:block; color:var(--text-2); font-size:10px; }
+    .zchat-transfer-more summary { color:var(--primary); cursor:pointer; font-size:11px; padding:4px 0; }
+    .zchat-card-draft { display:flex; align-items:flex-start; gap:4px; min-width:0; }
+    .zchat-card-draft .zchat-card { margin:0; max-height:min(110px,25dvh); overflow:auto; }
+    .zchat-card-remove { width:34px; height:34px; font-size:21px; }
+    html.zp-native-keyboard .zchat-card-draft .zchat-card { max-height:min(76px,16dvh); }
 
     /* ===== Page View ===== */
     .page-view {
@@ -1488,6 +1512,28 @@
     }
     .history-review-count:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
     .history-review-card.history-review-target { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .history-bill-menu { position:relative; flex:0 0 auto; align-self:flex-start; }
+    .history-bill-menu summary {
+      list-style:none; display:grid; place-items:center; padding:0; width:32px; min-height:32px;
+      color:var(--text-2); border-radius:8px; cursor:pointer; touch-action:manipulation;
+    }
+    .history-bill-menu summary::-webkit-details-marker { display:none; }
+    .history-bill-menu summary:hover,
+    .history-bill-menu[open] summary { color:var(--primary); background:var(--surface-2); }
+    .history-bill-menu :is(summary,button):focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
+    .history-review-card:has(.history-bill-menu[open]) { position:relative; z-index:2; }
+    .history-bill-menu-panel {
+      position:absolute; inset-inline-end:0; inset-block-start:calc(100% + 3px); min-width:max-content;
+      padding:4px; border:1px solid var(--border); border-radius:11px;
+      background:var(--surface); color:var(--text); box-shadow:var(--shadow);
+    }
+    .history-bill-menu-panel button {
+      display:flex; align-items:center; gap:7px; min-height:44px; padding:6px 9px;
+      text-align:start; font-size:12px; font-weight:650; border-radius:7px; color:inherit;
+    }
+    .history-bill-menu-panel button:hover,
+    .history-bill-menu-panel button:active { background:var(--primary-soft); }
+
     .history-review-count::before {
       content: ''; width: 5px; height: 5px; flex: none; border-radius: 50%;
       background: var(--history-count-dot);
@@ -2635,6 +2681,19 @@
     }
     .settlement-lock-toggle:disabled { opacity: .55; }
     .settlement-lock-toggle:focus-visible { outline: 2px solid var(--primary); }
+
+    .settlement-chat-share {
+      margin-inline-start: auto; display: flex; align-items: center; gap: 6px;
+      min-height: 44px; max-width: 100%; padding: 4px 8px; border-radius: 8px;
+      color: var(--text-2); background: transparent; font-size: 12px; font-weight: 700;
+    }
+    .settlement-chat-share svg { width: 15px; height: 15px; flex: none; }
+    .settlement-chat-share[hidden] { display: none; }
+    .settlement-chat-share[aria-disabled="true"] { opacity: .60; }
+    .settlement-chat-share:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+    @media (hover: hover) {
+      .settlement-chat-share:hover:not([aria-disabled="true"]) { color: var(--text); background: var(--surface-2); }
+    }
     .settlement-group {
       display: grid; gap: 8px; padding: 10px; border-radius: 14px;
       border: 1px solid var(--border); min-width: 0;
@@ -3480,6 +3539,10 @@
       </div>
     </div>
     <p id="settlementLockHint" class="text-xs text-soft mb-2" hidden></p>
+    <button type="button" id="settlementChatShare" class="settlement-chat-share"
+      onclick="shareSettlementToTripChat()" hidden>
+      <i data-lucide="message-circle" aria-hidden="true"></i><span>แชร์เข้าแชท</span>
+    </button>
     <div id="resultsList" class="space-y-3"></div>
   </div>
 
@@ -3506,6 +3569,7 @@
   <div id="zchatList" class="zchat-list" role="log" aria-live="polite" aria-label="ข้อความในห้อง"></div>
   <form id="zchatForm" class="zchat-form" onsubmit="sendZChat(event)">
     <button type="button" id="zchatChooseName" class="zchat-quiet-btn" onclick="openMePicker({forChat:true})" data-i18n="zc_choose_name" hidden>เลือกชื่อของคุณ</button>
+    <div id="zchatCardDraft" class="zchat-card-draft" tabindex="-1" hidden></div>
     <div class="zchat-composer">
       <textarea id="zchatDraft" class="input-themed zchat-draft" rows="1" maxlength="1000" data-i18n-placeholder="zchat_placeholder" placeholder="พิมพ์ข้อความ..." aria-label="ข้อความ"></textarea>
       <button id="zchatSend" type="submit" class="btn-primary zchat-send" data-i18n="zchat_send">ส่ง</button>
@@ -9054,6 +9118,149 @@ function settlementRowsSignature(rows) {
   const tcName=x=>String(x||'').replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,80);
   const tcTrip=()=>screenTrip(appState);
   const tripChatEnabled=trip=>trip?.hasChat===true&&!!screenPinRecord(trip.screenPin);
+  const tripChatCardDrafts=new Map();
+  const zchatCopy=(th,en)=>getLang()==='en'?en:th;
+  const zchatKey=value=>typeof value==='string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+  const zchatExcerpt=value=>typeof value==='string'
+    ? Array.from(value.replace(/[\s\x00-\x1f\x7f]+/g,' ').trim()).slice(0,140).join('') : '';
+  function normalizeTripChatCard(value){
+    if(!value || typeof value!=='object')return null;
+    if(value.kind==='bill' && zchatKey(value.id) && !value.id.startsWith('off_'))return {kind:'bill',id:value.id};
+    if(value.kind==='reply' && zchatKey(value.id)){
+      const quote=zchatExcerpt(value.quote);
+      if(quote)return {kind:'reply',id:value.id,name:typeof value.name==='string'?tcName(value.name):'',quote};
+    }
+    if(value.kind!=='settlement' || !Array.isArray(value.rows) || !value.rows.length || value.rows.length>40)return null;
+    const rows=[];
+    for(const row of value.rows){
+      const name=n=>typeof n==='string' && n.length<=160 && n.trim() && !/[\x00-\x1f\x7f]/.test(n);
+      if(!row || !name(row.from) || !name(row.to) || row.from===row.to ||
+        !Number.isSafeInteger(row.cents) || row.cents<=0 ||
+        (row.bucket!=null && row.bucket!=='locked' && row.bucket!=='current'))return null;
+      rows.push({from:row.from,to:row.to,cents:row.cents,...(row.bucket?{bucket:row.bucket}:{})});
+    }
+    return {kind:'settlement',rows};
+  }
+  function tripChatCardTitle(card){
+    if(card.kind==='bill')return zchatCopy('รายการรายจ่าย','Expense');
+    if(card.kind==='reply')return zchatCopy('ตอบกลับ','Reply');
+    return zchatCopy('สรุปยอดโอน','Trip transfers');
+  }
+  function tripChatEl(tag,cls,txt){
+    const e=document.createElement(tag);
+    if(cls)e.className=cls;
+    if(txt!=null)e.textContent=txt;
+    return e;
+  }
+  function zchatReplyIcon(){
+    const ns='http://www.w3.org/2000/svg';
+    const svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('aria-hidden','true');
+    const path=document.createElementNS(ns,'path');
+    path.setAttribute('d','M10 9H7l3-3M7 9l3 3m-3-3h7a4 4 0 0 1 0 8h-3');
+    svg.append(path);
+    return svg;
+  }
+  function jumpToTripChatMessage(id){
+    if(!tripChatTabOpen() || !tripChatAccess())return;
+    const list=tc('zchatList');
+    const target=Array.from(list?.children||[]).find(row=>row.dataset.chatMessage===id);
+    if(!target)return;
+    const v=list.getBoundingClientRect(),r=target.getBoundingClientRect();
+    const offset=Math.max(0,(list.clientHeight-r.height)/2);
+    tripChatKeepLatestUntil=0;
+    target.classList.add('zchat-message-focus');
+    setTimeout(()=>target.classList.remove('zchat-message-focus'),1400);
+    target.tabIndex=-1;
+    target.focus({preventScroll:true});
+    list.scrollTo({top:Math.max(0,list.scrollTop+r.top-v.top-offset),
+      behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+  function renderTripChatCard(card,{draft=false,keys}={}){
+    const kind=card.kind,title=tripChatCardTitle(card);
+    const bill=kind==='bill'?findTripChatBill(card.id):null;
+    const canOpen=!draft && ((kind==='bill' && !!bill) || (kind==='reply' && keys?.has(card.id)));
+    const box=tripChatEl(canOpen?'button':'div','zchat-card zchat-card--'+kind);
+    if(canOpen){
+      box.type='button';
+      box.addEventListener('click',()=>kind==='bill'?openTripChatBill(card.id):jumpToTripChatMessage(card.id));
+    }
+    const head=tripChatEl('span','zchat-card-label',title);
+    box.append(head);
+    if(kind==='bill'){
+      const label=bill ? String(bill.item||title) : zchatCopy('ไม่พบรายการนี้ในทริป','This expense is unavailable');
+      const amount=bill ? (bill.currency==='THB'?baht(bill.amount)
+        :fmt(bill.amount)+' '+String(bill.currency||'')) : '';
+      const detail=tripChatEl('span','zchat-bill-line');
+      detail.append(tripChatEl('span','zchat-card-main',label));
+      if(amount)detail.append(tripChatEl('span','zchat-card-amount',amount));
+      box.append(detail);
+      if(canOpen)box.append(tripChatEl('span','zchat-card-action',zchatCopy('ดูในประวัติ ›','Open in History ›')));
+    }else if(kind==='reply'){
+      if(card.name)head.textContent=title+' · '+card.name;
+      box.append(tripChatEl('span','zchat-card-excerpt',card.quote));
+    }else{
+      head.textContent=title+' · '+card.rows.length+' '+zchatCopy('รายการ','transfers');
+      const entries=card.rows.map(row=>{
+        const line=tripChatEl('li','zchat-transfer-line');
+        const who=tripChatEl('span','zchat-transfer-who',participantText(row.from)+' → '+participantText(row.to));
+        if(row.bucket)who.append(tripChatEl('small','zchat-transfer-kind',row.bucket==='locked'
+          ?zchatCopy('ยอดล็อก','Locked'):zchatCopy('ยอดใหม่','New balance')));
+        line.append(who,tripChatEl('span','zchat-card-amount',baht(row.cents/100)));
+        return line;
+      });
+      const first=tripChatEl('ul','zchat-transfer-lines'),limit=draft?2:3;
+      first.append(...entries.slice(0,limit));
+      box.append(first);
+      if(entries.length>limit){
+        const more=tripChatEl('details','zchat-transfer-more'), rest=tripChatEl('ul','zchat-transfer-lines');
+        rest.append(...entries.slice(limit));
+        more.append(tripChatEl('summary','',zchatCopy('ดูอีก '+(entries.length-limit)+' รายการ','Show '+(entries.length-limit)+' more')),rest);
+        box.append(more);
+      }
+      if(!draft)box.append(tripChatEl('span','zchat-card-action',zchatCopy('ยอด ณ เวลาที่ส่ง','Balances when sent')));
+    }
+    return box;
+  }
+  function paintTripChatCardDraft(){
+    const holder=tc('zchatCardDraft');
+    if(!holder)return;
+    const card=tripChatCardDrafts.get(tripChatDraftId);
+    holder.hidden=!card;
+    if(!card){holder.replaceChildren();return;}
+    const preview=renderTripChatCard(card,{draft:true});
+    const button=tripChatEl('button','zchat-card-remove','×');
+    button.type='button';
+    button.title=button.ariaLabel=zchatCopy('เอาการ์ดออก','Remove attachment');
+    button.addEventListener('click',()=>{
+      tripChatCardDrafts.delete(tripChatDraftId);
+      paintTripChatCardDraft();
+      paintTripChatIdentity();
+    });
+    holder.replaceChildren(preview,button);
+  }
+  function stageTripChatCard(value){
+    if(!tripChatAccess())return false;
+    const id=String(appState.activeTripId||'');
+    const card=normalizeTripChatCard(value);
+    if(!id || !card || (card.kind==='bill' && !findTripChatBill(card.id)))return false;
+    tripChatCardDrafts.set(id,card);
+    if(!tripChatTabOpen())switchTab('view-chat');
+    paintTripChatCardDraft();
+    paintTripChatIdentity();
+    // Opening a draft never sends. Keep current text and leave keyboard closed
+    // until the user asks to type; this also avoids extra Safari viewport jumps.
+    const focus=tc('zchatCardDraft');
+    if(focus && !focus.hidden)focus.focus({preventScroll:true});
+    return true;
+  }
+  function startTripChatReply(message){
+    if(!tripChatTabOpen() || !tripChatAccess() || !tripChatWatch?.rows?.some(row=>row.key===message.key))return;
+    const prior=normalizeTripChatCard(message.card);
+    const quote=message.cardOnly===true && prior ? tripChatCardTitle(prior) : message.text;
+    stageTripChatCard({kind:'reply',id:message.key,name:tcName(message.name),quote});
+  }
   function tripChatMember(){
     let me='';try{me=localStorage.getItem(meKey())||'';}catch{}
     return (appState.participants||[]).includes(me)?me:null;
@@ -9079,7 +9286,9 @@ function settlementRowsSignature(rows) {
     const who=tripChatMember(),btn=tc('zchatChooseName');
     if(!btn)return;
     btn.hidden=!!who;
-    tc('zchatSend').disabled=!who || !!tripChatPhase || !tripChatWatch?.ref || !!tripChatWatch?.busy;
+    const card=tripChatCardDrafts.get(tripChatDraftId);
+    const needReplyText=card?.kind==='reply' && !tc('zchatDraft')?.value.trim();
+    tc('zchatSend').disabled=!who || !!tripChatPhase || !tripChatWatch?.ref || !!tripChatWatch?.busy || needReplyText;
   }
   function tripChatOrder(chat,plan){
     const a=['view-summary','view-settle'];
@@ -9177,9 +9386,10 @@ function settlementRowsSignature(rows) {
     const unread=w.rows.filter(m=>!seen.has(m.key) && !(member?mine(m):m.uid===w.uid));
     paintNavBadge('navChatBadge',viewed?0:unread.length,'nav_chat','nav_chat_unread');
     if(viewed){
-      if(w.shownRows!==w.rows || w.shownMember!==member){
+      if(w.shownRows!==w.rows || w.shownMember!==member || w.shownLang!==getLang() ||
+          (w.shownHistory!==appState.history && w.rows.some(m=>m.card?.kind==='bill'))){
         renderTripChat(w.rows);
-        w.shownRows=w.rows;w.shownMember=member;
+        w.shownRows=w.rows;w.shownMember=member;w.shownLang=getLang();w.shownHistory=appState.history;
       }
       markTripChatRead(key,seen,w.rows);
       clearTripChatNotice(w);
@@ -9227,16 +9437,30 @@ function settlementRowsSignature(rows) {
   }
   function renderTripChat(rows){
     const list=tc('zchatList'),top=list.scrollTop,bottom=list.scrollHeight-top-list.clientHeight<88,frag=document.createDocumentFragment();
-    const mine=tripChatMine(tripChatMember());
+    const mine=tripChatMine(tripChatMember()), keys=new Set(rows.map(m=>m.key));
     const date=new Intl.DateTimeFormat(getLang(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
     for(const m of rows){
       if(!tripChatRowOk(m))continue;
       const div=document.createElement('article');div.dataset.screenPinLiteral='';div.className='zchat-message'+(mine(m)?' mine':'');
       const who=document.createElement('p');who.className='zchat-message-name';who.textContent=tcName(m.name)||t('zchat_guest');
-      const txt=document.createElement('p');txt.className='zchat-message-text';txt.textContent=m.text;
+      div.dataset.chatMessage=m.key;
+      const head=tripChatEl('div','zchat-message-head');
+      head.append(who);
+      if(zchatKey(m.key)){
+        const reply=tripChatEl('button','zchat-reply');
+        reply.type='button';
+        reply.title=reply.ariaLabel=zchatCopy('ตอบกลับข้อความนี้','Reply to this message');
+        reply.append(zchatReplyIcon());
+        reply.addEventListener('click',()=>startTripChatReply(m));
+        head.append(reply);
+      }
+      div.append(head);
+      const card=normalizeTripChatCard(m.card);
+      if(card)div.append(renderTripChatCard(card,{keys}));
+      if(!card || m.cardOnly!==true)div.append(tripChatEl('p','zchat-message-text',m.text));
       const at=document.createElement('time');at.className='zchat-time';
       const n=Number(m.at);if(n>0&&n<8640000000000000)at.textContent=date.format(n);
-      div.append(who,txt,at);frag.append(div);
+      div.append(at);frag.append(div);
     }
     if(!frag.childNodes.length){const e=document.createElement('p');e.className='zchat-placeholder';e.textContent=t('zchat_empty');frag.append(e);}
     list.replaceChildren(frag);list.scrollTop=bottom?list.scrollHeight:top;
@@ -9251,6 +9475,7 @@ function settlementRowsSignature(rows) {
       if(tripChatDraftId!==id){
         if(tripChatDraftId)tripChatDrafts.set(tripChatDraftId,tc('zchatDraft').value);
         tripChatDraftId=id;tc('zchatDraft').value=tripChatDrafts.get(id)||'';
+        paintTripChatCardDraft();
       }
       tc('zchatTripName').textContent=trip.name;
       tc('zchatDraft').ariaLabel=t('zchat_placeholder');
@@ -9289,27 +9514,53 @@ function settlementRowsSignature(rows) {
   }
   async function sendZChat(event){
     event.preventDefault();
-    const w=tripChatWatch, input=tc('zchatDraft'), text=input.value.trim();
-    if(!w?.ref||w.busy||tripChatPhase||!text||text.length>1000||w.id!==String(appState.activeTripId)||screenPinGate||!screenUnlocked(tcTrip())||!tripChatEnabled(tcTrip()))return;
+    const w=tripChatWatch, input=tc('zchatDraft'), typed=input.value.trim();
+    if(!w?.ref || w.busy || tripChatPhase || typed.length>1000 || !tripChatTabOpen() || !tripChatAccess() ||
+        w.id!==String(appState.activeTripId) || w.id!==tripChatDraftId)return;
+    const card=tripChatCardDrafts.get(w.id);
+    if(!typed && (!card || card.kind==='reply'))return;
     const member=tripChatMember();
     if(!member)return openMePicker({forChat:true});
-    const name=tcName(participantText(member)), memberId=tripChatMemberId(member);
+    if(card?.kind==='bill' && !findTripChatBill(card.id)){
+      paintTripChatCardDraft();
+      return showToast(zchatCopy('ไม่พบรายการนี้แล้ว เอาการ์ดออกก่อนส่ง','This expense is unavailable. Remove its card before sending.'),'info');
+    }
+    const signature=JSON.stringify(card??null);
+    if(card?.kind==='settlement'){
+      const current=normalizeTripChatCard(tripChatSettlementSnapshot());
+      if(!current || JSON.stringify(current)!==signature)return showToast(zchatCopy(
+        'ยอดอาจเปลี่ยนหรือยังซิงก์ไม่ครบ กลับไปหน้าเคลียร์แล้วแนบสรุปใหม่',
+        'Balances may have changed or are still syncing. Reattach the summary from Settle.'),'info');
+    }
+    const text=typed || tripChatCardTitle(card);
+    const cardOnly=!typed, name=tcName(participantText(member)), memberId=tripChatMemberId(member);
     let draft=tripChatPending.get(w.id);
-    if(!draft || draft.member!==member || draft.data.text!==text || draft.data.name!==name || (draft.data.memberId??null)!==memberId) {
-      draft={member,ref:w.ref.push(),data:{text,name,uid:w.uid,at:firebase.database.ServerValue.TIMESTAMP,...(memberId?{memberId}:{})}};
+    if(!draft || draft.member!==member || draft.data.text!==text || draft.data.name!==name ||
+        (draft.data.memberId??null)!==memberId || (draft.data.cardOnly===true)!==cardOnly ||
+        JSON.stringify(draft.data.card??null)!==signature){
+      draft={member,ref:w.ref.push(),data:{text,name,uid:w.uid,at:firebase.database.ServerValue.TIMESTAMP,
+        ...(memberId?{memberId}:{}),...(card?{card}:{}),...(cardOnly?{cardOnly:true}:{})}};
       tripChatPending.set(w.id,draft);
     }
     w.busy=true;tripChatSetPhase(tripChatPhase);
     try{
       await FB.writeTripChat(draft.ref,draft.data);
       if(tripChatPending.get(w.id)===draft)tripChatPending.delete(w.id);
-      if(tripChatWatch!==w)return;
-      if(input.value.trim()===text)input.value='';
-      tc('zchatList').scrollTop=tc('zchatList').scrollHeight;
+      if(tripChatCardDrafts.get(w.id)===card){
+        tripChatCardDrafts.delete(w.id);
+        if(tripChatDraftId===w.id){
+          if(input.value.trim()===typed)input.value='';
+          paintTripChatCardDraft();
+        }else if((tripChatDrafts.get(w.id)||'').trim()===typed){
+          tripChatDrafts.delete(w.id);
+        }
+      }
+      if(tripChatWatch===w && tripChatTabOpen())tc('zchatList').scrollTop=tc('zchatList').scrollHeight;
     }catch{if(tripChatWatch===w)showToast(t('zchat_send_error'),'error');}
     finally{w.busy=false;if(tripChatWatch===w)tripChatSetPhase(tripChatPhase);}
   }
   function initTripChat(){
+    tc('zchatDraft')?.addEventListener('input',paintTripChatIdentity);
     addEventListener('online',()=>syncTripChat(!tripChatWatch?.ref || tripChatPhase==='connection'));
     addEventListener('offline',()=>{if(tripChatWatch)tripChatSetPhase('offline');});
     document.addEventListener('visibilitychange',()=>{
@@ -11458,7 +11709,9 @@ function settlementRowsSignature(rows) {
     else hint.textContent='';
     // Covers a manual repayment or deletion synced by another device.
     const lockId=appState.settlementLock?.id;
-    const hasLockedRows=locked && visibleSettlementRows().some(row=>row.bucket==='locked');
+    const rows=visibleSettlementRows();
+    renderSettlementChatShare(rows);
+    const hasLockedRows=locked && rows.some(row=>row.bucket==='locked');
     if (hasLockedRows && settlementLockActionReady()) settlementAutoCloseAttempt.delete(lockId);
     if (locked && !hasLockedRows && !button.disabled && !settlementAutoCloseAttempt.has(lockId) &&
         document.getElementById('view-settle')?.classList.contains('active')) {
@@ -12571,6 +12824,50 @@ function settlementRowsSignature(rows) {
     });
   }
 
+  const CHAT_SETTLEMENT_ROW_LIMIT = 40;
+
+  function tripChatSettlementRow(row) {
+    const cents = settlementLockCents(row.amount);
+    if (!cents || typeof row.from !== 'string' || typeof row.to !== 'string' ||
+        !row.from.trim() || !row.to.trim() || row.from === row.to) return null;
+    const bucket = row.bucket;
+    return { from:row.from, to:row.to, cents, ...(bucket === 'locked' || bucket === 'current' ? {bucket} : {}) };
+  }
+  function tripChatSettlementReady() {
+    return tripChatAccess() && !settlementLockBusy && settlementLockActionReady();
+  }
+  function tripChatSettlementSnapshot() {
+    if (!tripChatSettlementReady()) return null;
+    // Project the very same remaining transfers shown on the Clearing page.
+    // Never reconstruct amounts from the ledger or reinclude settled rows here.
+    const rows = visibleSettlementRows().map(tripChatSettlementRow).filter(Boolean);
+    return rows.length && rows.length <= CHAT_SETTLEMENT_ROW_LIMIT ? { kind:'settlement', rows } : null;
+  }
+  function renderSettlementChatShare(rows) {
+    const button = document.getElementById('settlementChatShare');
+    if (!button) return;
+    button.hidden = !tripChatAccess() || !rows.some(tripChatSettlementRow);
+    if (button.hidden) return;
+    button.querySelector('span').textContent = getLang() === 'en' ? 'Share to chat' : 'แชร์เข้าแชท';
+    button.setAttribute('aria-disabled', String(!tripChatSettlementReady()));
+  }
+  function shareSettlementToTripChat() {
+    if (!tripChatAccess()) return;
+    const en = getLang() === 'en';
+    if (!tripChatSettlementReady()) return settlementLockNotice(en
+      ? 'Wait for this trip to finish syncing before sharing.'
+      : 'รอซิงก์ยอดทริปให้เรียบร้อยก่อนแชร์');
+    const card = tripChatSettlementSnapshot();
+    if (!card) {
+      const count = visibleSettlementRows().map(tripChatSettlementRow).filter(Boolean).length;
+      return settlementLockNotice(count > CHAT_SETTLEMENT_ROW_LIMIT
+        ? (en ? 'This summary has more than 40 transfers. Use Copy to share the full list.'
+              : 'มีมากกว่า 40 ยอดโอน ใช้ปุ่มคัดลอกเพื่อแชร์รายการทั้งหมด')
+        : (en ? 'No outstanding transfers to share.' : 'ไม่มียอดค้างให้แชร์'));
+    }
+    stageTripChatCard(card);
+  }
+
   function copySettlements() {
     const rows=visibleSettlementRows();
     if (appState.settlementLock && !settlementLockActionReady()) return settlementLockNotice(getLang()==='en'?'Sync this trip before copying.':'กรุณาซิงก์ยอดก่อนคัดลอก');
@@ -12942,6 +13239,79 @@ function settlementRowsSignature(rows) {
     lucide.createIcons();
   }
 
+  function tripChatBillEligible(row) {
+    if (!row || (row.type || 'Expense') !== 'Expense' || row._pending || row.brokenMixed) return false;
+    const id = String(row.id ?? '');
+    return /^[A-Za-z0-9_-]{1,100}$/.test(id) && !id.startsWith('off_');
+  }
+
+  function findTripChatBill(id) {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(id) || id.startsWith('off_')) return null;
+    const row = findHistoryBill(id);
+    // A mixed payment's raw pool leg isn't a separate History card.
+    return tripChatBillEligible(row) && String(row.id) === id ? row : null;
+  }
+
+  function historyBillMenu(row) {
+    if (!tripChatBillEligible(row) || !tripChatAccess()) return '';
+    return `<details class="history-bill-menu zp-static-control">
+      <summary aria-label="${mixedText('ตัวเลือกรายการ','Expense options')}"><i data-lucide="ellipsis" class="w-4 h-4" aria-hidden="true"></i></summary>
+      <div class="history-bill-menu-panel">
+        <button type="button" onclick="discussHistoryBill(this)"><i data-lucide="message-circle" class="w-4 h-4 accent-text" aria-hidden="true"></i>${mixedText('คุยเรื่องรายการนี้','Discuss this expense')}</button>
+      </div>
+    </details>`;
+  }
+
+  function discussHistoryBill(button) {
+    const row = button.closest('#historyList [data-hid]');
+    button.closest('details')?.removeAttribute('open');
+    if (!row || !document.getElementById('view-history')?.classList.contains('active') || !tripChatAccess()) return;
+    const id = row.dataset.hid;
+    if (!findTripChatBill(id)) return showToast(mixedText('ไม่พบรายการนี้ในประวัติ','This expense is no longer in History.'),'info');
+    stageTripChatCard({kind:'bill',id});
+  }
+
+  document.addEventListener('click', event => {
+    document.querySelectorAll('#historyList .history-bill-menu[open]').forEach(menu => {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const menu = document.querySelector('#view-history.active .history-bill-menu[open]');
+    if (!menu) return;
+    event.preventDefault();
+    menu.open = false;
+    menu.querySelector('summary')?.focus({preventScroll:true});
+  });
+
+  function openTripChatBill(id) {
+    if (!tripChatTabOpen() || !tripChatAccess()) return;
+    const record = findTripChatBill(id);
+    if (!record) return showToast(mixedText('ไม่พบรายการนี้ในประวัติ','This expense is no longer in History.'),'info');
+    const tripId = appState.activeTripId;
+    const list = document.getElementById('historyList');
+    const findRow = () => Array.from(list?.querySelectorAll('.history-review-card[data-hid]') || [])
+      .find(row => row.dataset.hid === id);
+    document.querySelector('#view-chat textarea:focus')?.blur();
+    switchTab('view-history',{scrollToTop:false});
+    if (historyFilter !== 'all' && historyFilter !== record.category) {
+      historyFilter = 'all';
+      renderHistoryFilters();
+    }
+    updateHistoryUI();
+    const search = document.getElementById('historySearch');
+    if (!findRow() && search?.value) {
+      search.value = '';
+      updateHistoryUI();
+    }
+    requestAnimationFrame(() => {
+      if (String(appState.activeTripId) !== String(tripId) || !tripChatAccess() ||
+          !document.getElementById('view-history')?.classList.contains('active')) return;
+      scrollToHistoryReviewRow(findRow());
+    });
+  }
+
   // แสดงชื่อ payer ให้สวย — ถ้าเป็น __POOL__ ให้แสดง "🏦 กองกลาง"
   function displayPayerName(name) {
     if (name === '__POOL__') return '🏦 ' + (getLang() === 'en' ? 'Pool' : 'กองกลาง');
@@ -13024,6 +13394,7 @@ function settlementRowsSignature(rows) {
             <div class="text-right shrink-0">
               <span class="font-bold ${amountClass} text-sm whitespace-nowrap">${amountStr}</span>
             </div>
+            ${historyBillMenu(h)}
           </div>
           <div class="text-xs text-soft flex items-center gap-1 flex-wrap">
             <i data-lucide="user" class="h-3 w-3"></i>
