@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.92">
+  <meta name="zplitz-build" content="v3.93">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -375,6 +375,21 @@
         radial-gradient(ellipse 83% 57% at -14% 13%, rgba(153,62,41,.28), transparent 70%),
         radial-gradient(ellipse 82% 60% at 113% 96%, rgba(140,56,46,.29), transparent 73%);
     }
+    .record-currency-slot { flex: 0 0 clamp(86px, 33%, 136px); position: relative; min-width: 0; }
+    .record-currency-face {
+      display: flex; gap: 5px; align-items: center; justify-content: space-between;
+      min-height: 44px; height: 100%; padding: 6px 8px; color: var(--text);
+      font-size: 13px; font-weight: 750; white-space: nowrap; border-radius: 8px;
+    }
+    .record-currency-code { flex: 1 1 auto; text-align: center; }
+    .record-currency-face svg { flex: none; width: 12px; height: 12px; color: var(--text-2); }
+    .record-currency-native {
+      position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
+    }
+    .record-currency-slot:focus-within .record-currency-face { border-color: var(--primary); }
+    #amountSection.record-topup-currency .record-currency-slot { flex: 1 1 auto; }
+    #amountSection.record-topup-currency #recordAmountField { display: none; }
+    #exchangeRate[aria-invalid="true"] { border-color: var(--danger); }
     /* ===== Scroll container — เลื่อนได้เฉพาะตรงนี้ ===== */
     #appContent {
       flex: 1 1 auto;
@@ -2949,10 +2964,15 @@
     <div id="amountSection" class="relative">
       <label for="amount" class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider" data-i18n="amount">จำนวนเงิน</label>
       <div class="flex gap-2 items-stretch">
-        <div class="w-1/3">
-          <select id="currency" onchange="handleCurrencyChange()" class="w-full h-full py-2 px-3 input-themed rounded-lg font-medium"></select>
+        <div class="record-currency-slot">
+          <div class="record-currency-face input-themed" aria-hidden="true">
+            <span id="recordCurrencyFlag">🇹🇭</span>
+            <span id="recordCurrencyCode" class="record-currency-code">THB</span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="m4 6 4 4 4-4"/></svg>
+          </div>
+          <select id="currency" onchange="handleCurrencyChange()" class="record-currency-native" aria-label="สกุลเงิน"></select>
         </div>
-        <div class="flex-1">
+        <div id="recordAmountField" class="flex-1 min-w-0">
           <input type="text" id="amount" inputmode="decimal"
                  onkeyup="calculateSplit()" oninput="onAmountInput(this)"
                  onfocus="onAmountFocus(this)" onblur="onAmountBlur(this)"
@@ -2987,11 +3007,12 @@
       </div>
       <div class="flex items-center gap-2">
         <span id="ratePrefix" class="text-xs font-medium whitespace-nowrap text-soft">1 THB =</span>
-        <input type="number" id="exchangeRate" inputmode="decimal" data-zp-number-pad
+        <input type="number" id="exchangeRate" inputmode="decimal" data-zp-number-pad step="any" min="0"
                onkeyup="calculateSplit()" oninput="calculateSplit()"
-               class="w-full py-1.5 px-2 input-themed rounded-md text-center font-medium text-sm" value="1">
+               aria-describedby="recordRateHint" class="flex-1 min-w-0 py-1.5 px-2 input-themed rounded-md text-center font-medium text-sm" value="1">
         <span id="rateSuffix" class="text-xs font-medium whitespace-nowrap text-soft">VND</span>
       </div>
+      <p id="recordRateHint" class="text-[10px] text-soft mt-1.5"></p>
     </div>
 
     <!-- แถวที่ 3: จ่ายโดย + เมื่อไร -->
@@ -3596,7 +3617,7 @@
       topup_hint: 'เติมเงินเข้ากองกลาง — เลือกผู้ที่เติมในช่อง "ใครจ่าย" ด้านบน ระบบจะบันทึกว่าคนนั้นใส่เงินเข้ากองเท่าไหร่',
       topup_mode_single: 'คนเดียวเติม',
       topup_mode_all: 'ทุกคน คนละ',
-      topup_per_person: 'ทุกคน เติมคนละ (บาท)',
+      topup_per_person: 'ทุกคน เติมคนละ (บาท)', record_currency_label: 'สกุลเงิน',
       note_placeholder: 'โน้ตเพิ่มเติม (ไม่บังคับ)',
       // Validation
       need_friend: 'กรุณาเพิ่มเพื่อนก่อน',
@@ -3668,12 +3689,12 @@
       cur_code_placeholder: 'รหัสสกุลเงิน เช่น EUR, CNY, MYR',
       big_money: 'เงินค่ามาก (USD, EUR)',
       small_money: 'เงินค่าน้อย (VND, KRW)',
-      currency_hint: 'เช่น 1 USD = 36 THB ใช้ "เงินค่ามาก" ส่วน 1 THB = 700 VND ใช้ "เงินค่าน้อย"',
+      currency_hint: 'เรทที่ตั้งไว้ใช้กับรายการใหม่ ไม่ใช่เรทสด และไม่แก้รายการเก่า',
       cur_code_label: 'รหัสสกุลเงิน',
       cur_rate_label: 'อัตราแลกเปลี่ยน',
       cur_type_label: 'ประเภท',
       cur_err_code: 'รหัสสกุลเงินไม่ถูกต้อง (ตัวอักษร 2-6 ตัว)',
-      cur_err_rate: 'กรุณากรอกอัตราที่ถูกต้อง',
+      cur_err_rate: 'กรุณากรอกเรทแลกเปลี่ยนมากกว่า 0',
       cur_err_exists: '{code} เป็นสกุลเงินที่มีอยู่แล้ว',
       cur_added: 'เพิ่ม {code} แล้ว',
       // Confirm
@@ -3787,7 +3808,7 @@
       topup_hint: 'Top up the shared pool — pick who topped up in "Paid by" above. The system will record their contribution.',
       topup_mode_single: 'One person',
       topup_mode_all: 'Each person',
-      topup_per_person: 'Each contributes (THB)',
+      topup_per_person: 'Each contributes (THB)', record_currency_label: 'Currency',
       note_placeholder: 'Add a note (optional)',
       need_friend: 'Please add a friend first',
       need_amount: 'Please enter amount',
@@ -3852,12 +3873,12 @@
       cur_code_placeholder: 'Currency code, e.g. EUR, CNY, MYR',
       big_money: 'Major (USD, EUR)',
       small_money: 'Minor (VND, KRW)',
-      currency_hint: 'e.g. 1 USD = 36 THB → "Major", 1 THB = 700 VND → "Minor"',
+      currency_hint: 'Saved rates apply to new entries. This is not live pricing and does not change old entries.',
       cur_code_label: 'Currency code',
       cur_rate_label: 'Exchange rate',
       cur_type_label: 'Type',
       cur_err_code: 'Invalid currency code (2-6 letters)',
-      cur_err_rate: 'Please enter a valid rate',
+      cur_err_rate: 'Enter an exchange rate greater than 0',
       cur_err_exists: '{code} already exists',
       cur_added: '{code} added',
       confirm_delete: 'Delete?',
@@ -4525,6 +4546,62 @@
 
   // Merged: default + rate-overrides + custom (from localStorage)
   let currencySettings = { ...defaultCurrencies };
+  let formCurrencyCode = 'THB', formCurrencyOrigin = null, formOriginalSplit = null;
+
+  function fxPositiveRate(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 && Number.isFinite(1 / n) ? n : null;
+  }
+  // Keep the long-standing on-disk quote directions for older clients.
+  function fxLedgerType(code) { return code === 'VND' || code === 'KRW' ? 'divide' : 'multiply'; }
+  function fxRateInDirection(value, from, to) {
+    const rate = fxPositiveRate(value);
+    return rate === null ? null : from === to ? rate : fxPositiveRate(1 / rate);
+  }
+  function clearRecordCurrencyOrigin() { formCurrencyOrigin = null; formOriginalSplit = null; }
+
+  function formFxQuote() {
+    const currency = document.getElementById('currency')?.value || 'THB';
+    if (currency === 'THB') return {currency, rate:1, direction:'multiply', wireRate:1};
+    const origin = formCurrencyOrigin?.currency === currency ? formCurrencyOrigin : null;
+    const direction = origin?.direction || currencySettings[currency]?.type || fxLedgerType(currency);
+    const rate = fxPositiveRate(document.getElementById('exchangeRate')?.value);
+    const wireRate = rate === null ? null
+      : origin && origin.rate === rate && origin.originalDirection === fxLedgerType(currency)
+        ? origin.originalRate : fxRateInDirection(rate, direction, fxLedgerType(currency));
+    return {currency, rate, direction, wireRate, origin};
+  }
+  function originalFxStillMatches(quote, amount) {
+    const o = quote.origin;
+    return !!o && o.keepBase && quote.rate !== null && quote.rate === o.rate && amount === o.amount;
+  }
+  function formFxBase(quote, amount) {
+    if (quote.wireRate === null || !Number.isFinite(amount)) return NaN;
+    if (originalFxStillMatches(quote, amount) && Number.isFinite(quote.origin.baseAmount)) return quote.origin.baseAmount;
+    return baseAmountFor(amount, quote.currency, quote.wireRate);
+  }
+  function applyHistoricalFormQuote(rec, keepBase) {
+    const currency = typeof rec.currency === 'string' && /^[A-Z]{2,6}$/.test(rec.currency) ? rec.currency : 'THB';
+    const originalDirection = rec.mixedRateType || fxLedgerType(currency);
+    const direction = rec.mixedBillId ? originalDirection : currencySettings[currency]?.type || originalDirection;
+    const originalRate = currency === 'THB' ? 1 : fxPositiveRate(rec.exchangeRate);
+    const rate = fxRateInDirection(originalRate, originalDirection, direction);
+    formCurrencyOrigin = {currency, direction, rate, originalRate, originalDirection,
+      amount:Number(rec.amount), baseAmount:Number(rec.baseAmount), keepBase};
+    populateCurrencyDropdown();
+    document.getElementById('currency').value = currency;
+    handleCurrencyChange();
+  }
+  function currentSplitSignature(type, payer) {
+    const read = id => document.getElementById(id)?.value || '';
+    if (type === 'Repayment') return JSON.stringify([type, payer, read('repaymentTarget')]);
+    if (payer === '__POOL__') return JSON.stringify([type,payer,appState.participants]);
+    const mode = read('currentSplitMode');
+    const picks = mode === 'equal' ? [...document.querySelectorAll('.involved-chk:checked')].map(e=>e.value)
+      : mode === 'share' ? appState.participants.map(p=>[p,getShareMultiplier(p)])
+        : [...document.querySelectorAll('.custom-amount-input')].map(e=>[e.dataset.name,e.value]);
+    return JSON.stringify([type,payer,mode,picks]);
+  }
 
   function loadCustomCurrencies() {
     try {
@@ -4535,14 +4612,16 @@
       for (const code in defaultCurrencies) {
         merged[code] = { ...defaultCurrencies[code] };
         // Apply rate override if exists (only rate; type/prefix/suffix stay default)
-        if (overrides[code] != null && code !== 'THB') {
-          merged[code].rate = parseFloat(overrides[code]);
+        if (fxPositiveRate(overrides[code]) !== null && code !== 'THB') {
+          merged[code].rate = fxPositiveRate(overrides[code]);
           merged[code].overridden = true;
         }
       }
       // Merge in custom currencies
       for (const code in custom) {
-        merged[code] = { ...custom[code], custom: true };
+        if (code === 'THB' || !/^[A-Z]{2,6}$/.test(code) || fxPositiveRate(custom[code]?.rate) === null) continue;
+        const type = custom[code].type === 'divide' ? 'divide' : 'multiply';
+        merged[code] = {rate:fxPositiveRate(custom[code].rate),type,custom:true};
       }
       currencySettings = merged;
     } catch (e) {
@@ -5097,7 +5176,7 @@ function settlementRowsSignature(rows) {
       amount = parseFloat(amount) || 0;
       rate = parseFloat(rate) || 1;
       if (currency === 'THB') return amount;
-      if (['VND', 'KRW'].indexOf(currency) >= 0) return amount / rate;
+      if (fxLedgerType(currency) === 'divide') return amount / rate;
       return amount * rate;
     }
     function expenseFields(data, category) {
@@ -5445,6 +5524,7 @@ function settlementRowsSignature(rows) {
       if (old) {
         const category = data.type === 'Repayment' ? 'Repayment' : data.category;
         const f = expenseFields(data, category);
+        f.baseAmount = baseAmountFor(f.amount, f.currency, f.exchangeRate, old);
         f.reviewRev = data._reviewRev || (data._reviewRev = newTempId());
         const updates = {};
         Object.keys(f).forEach(k => updates[path + '/' + k] = f[k]);
@@ -5947,11 +6027,13 @@ function settlementRowsSignature(rows) {
     } catch (e) { console.warn('persist cache failed', e); }
   }
 
-  function baseAmountFor(amt, cur, rate) {
+  function baseAmountFor(amt, cur, rate, before = null) {
     amt = parseFloat(amt) || 0; rate = parseFloat(rate) || 1;
-    const s = currencySettings[cur];
-    if (cur !== 'THB' && s) return s.type === 'multiply' ? amt * rate : amt / rate;
-    return amt;
+    if (cur !== 'THB' && before && (before.currency || 'THB') === cur && Number(before.amount) === amt &&
+        (cur === 'THB' || Number(before.exchangeRate) === rate) &&
+        before.baseAmount != null && Number.isFinite(Number(before.baseAmount))) return Number(before.baseAmount);
+    if (cur === 'THB') return amt;
+    return fxLedgerType(cur) === 'divide' ? amt / rate : amt * rate;
   }
   const NON_SPEND = ['Repayment', 'Topup', 'Refund'];
 
@@ -5990,7 +6072,7 @@ function settlementRowsSignature(rows) {
         const amt = parseFloat(d.amount) || 0;
         const rate = parseFloat(d.exchangeRate) || 1;
         const cur = d.currency || 'THB';
-        const newBase = baseAmountFor(amt, cur, rate);
+        const newBase = baseAmountFor(amt, cur, rate, h);
         // ปรับ totalSpent: ถอนของเก่า ใส่ของใหม่ (เฉพาะรายจ่ายจริง)
         if (!NON_SPEND.includes(h.type)) appState.totalSpent = (appState.totalSpent || 0) - (h.baseAmount || 0);
         h.item = d.item != null ? d.item : h.item;
@@ -6485,8 +6567,10 @@ function settlementRowsSignature(rows) {
 
     // ไม่ restore last payer แล้ว — บังคับให้ user เลือกใหม่ทุกครั้ง กันลงผิด
     const lastCurrency = localStorage.getItem('trip_currency');
-    if (lastCurrency && currencySettings[lastCurrency]) {
-      document.getElementById('currency').value = lastCurrency;
+    const activeForm = document.getElementById('view-add')?.classList.contains('active');
+    if (activeForm) handleCurrencyChange({keepRate:true});
+    else {
+      if (lastCurrency && Object.hasOwn(currencySettings, lastCurrency)) document.getElementById('currency').value = lastCurrency;
       handleCurrencyChange();
     }
 
@@ -6622,6 +6706,7 @@ function settlementRowsSignature(rows) {
     if (inEdit && tabId !== 'view-add') {
       const editingIdEl = document.getElementById('editingId');
       if (editingIdEl) editingIdEl.value = '';
+      clearRecordCurrencyOrigin();
       document.body.classList.remove('edit-mode');
       clearMixedDraft();
       const banner = document.getElementById('editModeBanner');
@@ -6710,6 +6795,13 @@ function settlementRowsSignature(rows) {
       return showToast(mixedText('บิลนี้เป็นรายจ่ายกลุ่มแบบจ่ายร่วม','This bill is a mixed-payment group expense.'));
     }
     document.getElementById('expenseType').value = type;
+    document.getElementById('amountSection')?.classList.toggle('record-topup-currency',type === 'Topup');
+    const amountLabel = document.querySelector('#amountSection label');
+    if (amountLabel) {
+      amountLabel.dataset.i18n = type === 'Topup' ? 'record_currency_label' : 'amount';
+      amountLabel.textContent = type === 'Topup' ? (getLang() === 'en' ? 'Currency' : 'สกุลเงิน') : t('amount');
+      amountLabel.htmlFor = type === 'Topup' ? 'currency' : 'amount';
+    }
     if (type !== 'Expense') {
       mixedEnabled = false;
       document.getElementById('mixedPoolPayment').classList.add('hidden');
@@ -6764,7 +6856,7 @@ function settlementRowsSignature(rows) {
       document.getElementById('repaymentSection').classList.add('hidden');
       document.getElementById('topupSection')?.classList.remove('hidden');
       document.getElementById('payerSection')?.classList.add('hidden');
-      document.getElementById('amountSection')?.classList.add('hidden');
+      document.getElementById('amountSection')?.classList.remove('hidden');
       document.getElementById('noteSection')?.classList.remove('hidden');
       document.getElementById('poolPayerNote')?.classList.add('hidden');
       updateTopupAllPreview();
@@ -6790,8 +6882,9 @@ function settlementRowsSignature(rows) {
   }
   function mixedBillInput() {
     const currency = document.getElementById('currency')?.value || 'THB';
-    const rate = Number(document.getElementById('exchangeRate')?.value || 1);
-    const rateType = currencySettings[currency]?.type === 'divide' ? 'divide' : 'multiply';
+    const quote = formFxQuote();
+    const rate = quote.rate;
+    const rateType = quote.direction;
     const factor = currency === 'THB' ? 1 : rateType === 'divide' ? 1 / rate : rate;
     const gross = mixedNumeric('amount');
     const remaining = Math.max(0,(Number(appState?.pool?.remaining) || 0) + (mixedEdit?.poolBase || 0));
@@ -6885,17 +6978,22 @@ function settlementRowsSignature(rows) {
   }
 
   function updateTopupAllPreview() {
-    const per = parseFloat(document.getElementById('topupPerPerson').value) || 0;
-    const n = appState && appState.participants ? appState.participants.length : 0;
+    const per = Number(document.getElementById('topupPerPerson')?.value);
+    const n = appState?.participants?.length || 0;
     const preview = document.getElementById('topupAllPreview');
     if (!preview) return;
-    if (per > 0 && n > 0) {
-      const total = per * n;
-      preview.innerHTML = `<span class="accent-text font-semibold">${n} คน × ${baht(per)} = รวม ${baht(total)}</span>`;
+    const quote = formFxQuote();
+    const perBase = formFxBase(quote, per);
+    const label = document.querySelector('[data-i18n="topup_per_person"]');
+    if (label) label.textContent = getLang() === 'en' ? `Each contributes (${quote.currency})` : `ทุกคน เติมคนละ (${quote.currency})`;
+    paintFormFxPreview(quote, perBase * n);
+    if (per > 0 && n > 0 && Number.isFinite(perBase)) {
+      const item = quote.currency === 'THB' ? baht(per) : `${fmt(per)} ${escapeHtml(quote.currency)}`;
+      preview.innerHTML = `<span class="accent-text font-semibold">${n} × ${item} = ${baht(perBase*n)}</span>`;
     } else if (n === 0) {
-      preview.innerHTML = `<span class="text-soft">เพิ่มเพื่อนก่อน</span>`;
+      preview.textContent = getLang() === 'en' ? 'Add people first' : 'เพิ่มเพื่อนก่อน';
     } else {
-      preview.innerHTML = '';
+      preview.textContent = '';
     }
   }
 
@@ -6945,39 +7043,49 @@ function settlementRowsSignature(rows) {
     if (!sel) return;
     const current = sel.value || 'THB';
     const en = getLang() === 'en';
-    sel.innerHTML = Object.keys(currencySettings).map(code =>
-      `<option value="${code}">${currencyLabel(code)}</option>`
-    ).join('') + `<option value="__ADD_CURRENCY__">${en ? '➕ Add currency…' : '➕ เพิ่มเติม…'}</option>`;
-    sel.value = currencySettings[current] ? current : 'THB';
+    const codes = new Set(Object.keys(currencySettings));
+    if (formCurrencyOrigin) codes.add(formCurrencyOrigin.currency);
+    sel.replaceChildren(...[...codes].map(code => {
+      const meta=CURRENCY_META[code];
+      const text=meta ? `${meta.flag} ${code} · ${en ? meta.en : meta.th}` : code;
+      return new Option(text,code);
+    }),new Option(en ? '➕ Add currency…' : '➕ เพิ่มเติม…','__ADD_CURRENCY__'));
+    sel.value = codes.has(current) ? current : 'THB';
   }
 
-  function handleCurrencyChange() {
+  function handleCurrencyChange({keepRate = false} = {}) {
     const sel = document.getElementById('currency');
-    const cur = sel.value;
-    // เลือก "เพิ่มเติม…" → เปิด modal เพิ่มสกุลเงิน แล้วรีเซ็ตกลับค่าเดิม
-    if (cur === '__ADD_CURRENCY__') {
-      sel.value = 'THB';
-      handleCurrencyChange();
-      if (typeof openNewCurrencyModal === 'function') openNewCurrencyModal();
+    if (!sel) return;
+    if (sel.value === '__ADD_CURRENCY__') {
+      sel.value = [...sel.options].some(o => o.value === formCurrencyCode) ? formCurrencyCode : 'THB';
+      handleCurrencyChange({keepRate:true});
+      openNewCurrencyModal();
       return;
     }
+    const code = sel.value || 'THB';
+    const changed = code !== formCurrencyCode;
+    if (formCurrencyOrigin && formCurrencyOrigin.currency !== code) clearRecordCurrencyOrigin();
+    formCurrencyCode = code;
+    const meta = CURRENCY_META[code];
+    const flag = document.getElementById('recordCurrencyFlag');
+    flag.textContent = meta?.flag || '';
+    flag.hidden = !meta?.flag;
+    document.getElementById('recordCurrencyCode').textContent = code;
+    sel.setAttribute('aria-label', getLang() === 'en' ? `Currency: ${code}` : `สกุลเงิน: ${code}`);
     const div = document.getElementById('exchangeRateDiv');
-    if (cur === 'THB') {
-      div.classList.add('hidden');
-      document.getElementById('exchangeRate').value = '1';
-    } else {
-      div.classList.remove('hidden');
-      const s = currencySettings[cur];
-      if (s) {
-        document.getElementById('exchangeRate').value = s.rate;
-        document.getElementById('ratePrefix').innerText = s.prefix;
-        document.getElementById('rateSuffix').innerText = s.suffix;
-      }
+    const rate = document.getElementById('exchangeRate');
+    div.classList.toggle('hidden', code === 'THB');
+    if (code === 'THB') rate.value = '1';
+    else {
+      if (!keepRate || changed) rate.value = formCurrencyOrigin
+        ? formCurrencyOrigin.rate ?? '' : currencySettings[code]?.rate ?? '';
+      const direction = formFxQuote().direction;
+      document.getElementById('ratePrefix').textContent = direction === 'divide' ? '1 THB =' : `1 ${code} =`;
+      document.getElementById('rateSuffix').textContent = direction === 'divide' ? code : 'THB';
     }
     calculateSplit();
   }
 
-  // Alias for backward compat
   function toggleExchangeRate() { handleCurrencyChange(); }
 
   // ============ TIP (deprecated — kept as no-op for backward compat) ============
@@ -7079,29 +7187,33 @@ function settlementRowsSignature(rows) {
 
   function getTipPercent() { return 0; /* deprecated */ }
 
+  function paintFormFxPreview(quote, base) {
+    const rate = document.getElementById('exchangeRate');
+    if (!rate) return;
+    if (quote.currency === 'THB') {
+      rate.removeAttribute('aria-invalid');
+      return;
+    }
+    const valid = quote.wireRate !== null && Number.isFinite(base);
+    if (valid) rate.removeAttribute('aria-invalid');
+    else rate.setAttribute('aria-invalid','true');
+    document.getElementById('convertedBaseAmount').textContent = valid ? '≈ ' + baht(base,2) : '—';
+    const hint = document.getElementById('recordRateHint');
+    hint.textContent = !valid ? t('cur_err_rate') : quote.origin
+      ? (getLang() === 'en' ? 'Uses the saved rate unless you change it.' : 'ใช้เรทเดิมของรายการจนกว่าคุณจะแก้')
+      : (getLang() === 'en' ? 'Editable rate for this entry, not a live quote.' : 'เรทสำหรับรายการนี้ แก้ได้ ไม่ใช่เรทสด');
+  }
   function getBaseAmount() {
-    const amtEl = document.getElementById('amount');
-    let rawVal = amtEl ? amtEl.value.replace(/,/g, '') : '';
-    let amt;
-    if (rawVal && isCalcExpr(rawVal)) {
-      const r = safeEvalExpr(rawVal);
-      amt = r !== null ? r : 0;
-    } else {
-      amt = parseFloat(rawVal) || 0;
-    }
-    const cur = document.getElementById('currency').value;
-    const rate = parseFloat(document.getElementById('exchangeRate').value) || 1;
-    const s = currencySettings[cur];
-    let base = amt;
-    if (cur !== 'THB' && s) {
-      base = s.type === 'multiply' ? amt * rate : amt / rate;
-      const conv = document.getElementById('convertedBaseAmount');
-      if (conv) conv.innerText = '≈ ' + baht(base, 2);
-    }
-    return base;
+    const raw = (document.getElementById('amount')?.value || '').replace(/,/g,'');
+    const amount = raw && isCalcExpr(raw) ? safeEvalExpr(raw) ?? 0 : Number(raw) || 0;
+    const quote = formFxQuote();
+    const base = formFxBase(quote,amount);
+    paintFormFxPreview(quote,base);
+    return Number.isFinite(base) ? base : 0;
   }
 
   function calculateSplit() {
+    if (document.getElementById('expenseType')?.value === 'Topup') return updateTopupAllPreview();
     const mode = document.getElementById('currentSplitMode').value;
     const fullBase = getBaseAmount();
     const mixed = updateMixedPoolUI();
@@ -7167,8 +7279,9 @@ function settlementRowsSignature(rows) {
   }
 
   function submitTopupAll(perPerson) {
-    const currency = document.getElementById('currency').value || 'THB';
-    const exchangeRate = document.getElementById('exchangeRate').value || 1;
+    const quote = formFxQuote();
+    if (!(formFxBase(quote,perPerson) > 0) || !Number.isFinite(formFxBase(quote,perPerson))) return showToast(t('cur_err_rate'),'error');
+    const {currency,wireRate:exchangeRate} = quote;
     const note = document.getElementById('noteInput')?.value || '';
 
     const btn = document.getElementById('btnSubmit');
@@ -7416,10 +7529,12 @@ function settlementRowsSignature(rows) {
 
     if (!payer && isMixed) return showToast(mixedText('เลือกคนที่ออกเพิ่มก่อนบันทึก','Select who covered the rest.'));
     if (!payer) return showToast(getLang() === 'en' ? 'Please select who paid first' : 'กรุณาเลือกผู้จ่ายก่อน');
-    if (!amount || amount <= 0) return showToast('กรุณากรอกจำนวนเงิน');
+    if (!Number.isFinite(amount) || amount <= 0) return showToast('กรุณากรอกจำนวนเงิน');
 
+    const quote = formFxQuote();
+    const fullBase = formFxBase(quote,amount);
+    if (!Number.isFinite(fullBase) || fullBase <= 0) return showToast(t('cur_err_rate'),'error');
     const splitDetails = Object.create(null);
-    const fullBase = getBaseAmount();
     const mix = isMixed ? updateMixedPoolUI() : null;
     if (isMixed && (!mix?.am || mix.am.poolBase > mix.remaining + 1e-6)) {
       return showToast(mixedText('ตรวจยอดจ่ายจากกองกลางก่อนบันทึก','Check how much the pool can pay.'));
@@ -7429,7 +7544,11 @@ function settlementRowsSignature(rows) {
     }
     const baseAmount = isMixed ? mix.am.personalBase : fullBase;
 
-    if (type === 'Repayment') {
+    const keepSplit = editingId && !isMixed && formOriginalSplit?.id === String(editingId) &&
+      originalFxStillMatches(quote,amount) && formOriginalSplit.signature === currentSplitSignature(type,payer);
+    if (keepSplit) {
+      Object.assign(splitDetails,formOriginalSplit.details);
+    } else if (type === 'Repayment') {
       const target = document.getElementById('repaymentTarget').value;
       if (!target) return showToast(getLang() === 'en' ? 'Please select who you paid back' : 'กรุณาเลือกว่าคืนเงินให้ใคร');
       if (target === payer) return showToast(getLang() === 'en' ? "Can't pay back yourself" : 'โอนเงินให้ตัวเองไม่ได้');
@@ -7494,8 +7613,8 @@ function settlementRowsSignature(rows) {
         : document.getElementById('item').value.trim() || defaultItem,
       category: type === 'Repayment' ? 'Repayment' : type === 'Topup' ? 'Topup' : document.getElementById('category').value,
       amount: amount,
-      currency: document.getElementById('currency').value,
-      exchangeRate: document.getElementById('exchangeRate').value,
+      currency: quote.currency,
+      exchangeRate: isMixed ? quote.rate : quote.wireRate,
       splitDetails: splitDetails,
       date: dateStr,
       note: (document.getElementById('noteInput') ? document.getElementById('noteInput').value : '') || '',
@@ -7545,6 +7664,7 @@ function settlementRowsSignature(rows) {
           const ni = document.getElementById('noteInput'); if (ni) ni.value = '';
           setExpensePrepaidDraft(null);
           const tp = document.getElementById('tipPercent'); if (tp) tp.value = '';
+          handleCurrencyChange();
           updateAllUI();
           calculateSplit();
           showToast(isEditing ? t('edit_success') : t('save_success'), 'success');
@@ -7585,6 +7705,7 @@ function settlementRowsSignature(rows) {
   }
 
   function cancelEdit(silent) {
+    clearRecordCurrencyOrigin();
     clearMixedDraft();
     setExpensePrepaidDraft(null);
     const editingIdEl = document.getElementById('editingId');
@@ -7729,9 +7850,7 @@ function settlementRowsSignature(rows) {
     ].join('-');
     field('category').value = rec.category;
     syncCategoryEmojiDisplay();
-    field('currency').value = cur;
-    handleCurrencyChange();
-    if (cur !== 'THB') field('exchangeRate').value = String(previousRate);
+    applyHistoricalFormQuote(rec,false);
 
     const mode = isPool ? 'equal' : split.mode;
     _shareMultipliers = mode === 'share'
@@ -7781,8 +7900,7 @@ function settlementRowsSignature(rows) {
     }
     document.getElementById('item').value = rec.item;
     document.getElementById('amount').value = formatThousands(String(rec.amount));
-    document.getElementById('currency').value = rec.currency;
-    document.getElementById('exchangeRate').value = rec.exchangeRate || 1;
+    applyHistoricalFormQuote(rec,true);
     document.getElementById('noteInput').value = rec.note || '';
     setExpensePrepaidDraft(rec.prepaid === true);
     // วันที่ — แปลง ISO → YYYY-MM-DD สำหรับ <input type="date">
@@ -7800,7 +7918,6 @@ function settlementRowsSignature(rows) {
         } catch (e) { /* keep default */ }
       }
     }
-    toggleExchangeRate();
     // Sync UI ถ้า payer = POOL
     handlePayerChange();
 
@@ -7840,21 +7957,19 @@ function settlementRowsSignature(rows) {
 
       setSplitMode(detectedMode);
 
-      // Restore selection
-      setTimeout(() => {
-        if (detectedMode === 'equal') {
-          document.querySelectorAll('.involved-chk').forEach(c => {
-            c.checked = Object.hasOwn(rec.details, c.value);
-          });
-        } else if (detectedMode === 'custom') {
-          document.querySelectorAll('.custom-amount-input').forEach(i => {
-            const v = rec.details[i.dataset.name];
-            i.value = (v || v === 0) ? formatThousands(String(v)) : '';
-          });
-        }
-        // share mode: renderSplitList ใช้ _shareMultipliers ตรงๆ อยู่แล้ว
-        calculateSplit();
-      }, 50);
+      if (detectedMode === 'equal') {
+        document.querySelectorAll('.involved-chk').forEach(c => { c.checked = Object.hasOwn(rec.details,c.value); });
+      } else if (detectedMode === 'custom') {
+        document.querySelectorAll('.custom-amount-input').forEach(input => {
+          const value = rec.details[input.dataset.name];
+          input.value = value != null ? formatThousands(String(value)) : '';
+        });
+      }
+      calculateSplit();
+    }
+    if (rec.currency && rec.currency !== 'THB' && !rec.mixedBillId) {
+      formOriginalSplit = {id:String(id), details:rec.details || {},
+        signature:currentSplitSignature(rec.type,document.getElementById('payer').value)};
     }
 
     // เปลี่ยนข้อความปุ่ม submit
@@ -11818,8 +11933,8 @@ function settlementRowsSignature(rows) {
       const isCustom = !!s.custom;
       const isBase = code === 'THB';
       const isEdited = !!s.overridden;
-      const rateLabel = isBase ? '฿1.00' :
-        (s.type === 'divide' ? `1฿ = ${s.rate}` : `1 = ${s.rate}฿`);
+      const rateLabel = isBase ? 'THB' :
+        (s.type === 'divide' ? `1 THB = ${s.rate} ${code}` : `1 ${code} = ${s.rate} THB`);
 
       // THB = ไม่กดได้, อื่นๆ = กดเปิด edit modal
       const clickAttr = isBase ? '' : `onclick="openEditCurrencyModal('${code}')"`;
@@ -11851,8 +11966,8 @@ function settlementRowsSignature(rows) {
       <div>
         <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">${escapeHtml(t('cur_type_label'))}</label>
         <div class="flex gap-2">
-          <button type="button" onclick="setCurMode('multiply')" id="modeMul" class="flex-1 py-2 rounded-lg text-xs font-medium">${escapeHtml(t('big_money'))}</button>
-          <button type="button" onclick="setCurMode('divide')" id="modeDiv" class="flex-1 py-2 rounded-lg text-xs font-medium">${escapeHtml(t('small_money'))}</button>
+          <button type="button" onclick="setCurMode('multiply')" id="modeMul" class="flex-1 py-2 rounded-lg text-xs font-medium">${getLang() === 'en' ? 'THB per unit' : '1 หน่วย = กี่บาท'}</button>
+          <button type="button" onclick="setCurMode('divide')" id="modeDiv" class="flex-1 py-2 rounded-lg text-xs font-medium">${getLang() === 'en' ? 'Units per THB' : '1 บาท = กี่หน่วย'}</button>
         </div>
       </div>
       <div>
@@ -11875,14 +11990,14 @@ function settlementRowsSignature(rows) {
       const inp = document.getElementById('modalInput1');
       if (inp) {
         inp.focus();
-        inp.addEventListener('input', updateCurrencyLabels);
       }
-      setCurMode('multiply');
     }, 250);
+    document.getElementById('modalInput1')?.addEventListener('input', updateCurrencyLabels);
+    setCurMode('multiply');
 
     document.getElementById('inputModalSubmit').onclick = () => {
       const code = document.getElementById('modalInput1').value.trim().toUpperCase();
-      const rate = parseFloat(document.getElementById('modalInput2').value);
+      const rate = fxPositiveRate(document.getElementById('modalInput2').value);
       if (!code || !/^[A-Z]{2,6}$/.test(code)) return showToast(t('cur_err_code'));
       if (!rate || rate <= 0) return showToast(t('cur_err_rate'));
       if (defaultCurrencies[code] || currencySettings[code]) {
@@ -11906,21 +12021,27 @@ function settlementRowsSignature(rows) {
     const codeInput = document.getElementById('modalInput1');
     const prefix = document.getElementById('curPrefix');
     const suffix = document.getElementById('curSuffix');
-    if (!codeInput || !prefix || !suffix) return;
-    const code = (codeInput.value || '').trim().toUpperCase() || '???';
+    if (!prefix || !suffix) return;
+    const fixed = document.getElementById('modalInput2')?.dataset.currencyCode;
+    const code = (fixed || codeInput?.value || '').trim().toUpperCase() || '???';
     const mode = window._curMode || 'multiply';
     if (mode === 'multiply') {
       // multiply: 1 [CODE] = [rate] THB
-      prefix.innerText = `1 ${code} =`;
-      suffix.innerText = 'THB';
+      prefix.textContent = `1 ${code} =`;
+      suffix.textContent = 'THB';
     } else {
       // divide: 1 THB = [rate] [CODE]
-      prefix.innerText = '1 THB =';
-      suffix.innerText = code;
+      prefix.textContent = '1 THB =';
+      suffix.textContent = code;
     }
   }
 
   function setCurMode(mode) {
+    const old = window._curMode;
+    const input = document.getElementById('modalInput2');
+    if (old && old !== mode && input && fxPositiveRate(input.value) !== null) {
+      input.value = String(Number(fxRateInDirection(input.value,old,mode).toPrecision(13)));
+    }
     window._curMode = mode;
     const mul = document.getElementById('modeMul');
     const div = document.getElementById('modeDiv');
@@ -11959,8 +12080,8 @@ function settlementRowsSignature(rows) {
         <div>
           <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">${escapeHtml(t('cur_type_label'))}</label>
           <div class="flex gap-2">
-            <button type="button" onclick="setCurMode('multiply')" id="modeMul" class="flex-1 py-2 rounded-lg text-xs font-medium">${escapeHtml(t('big_money'))}</button>
-            <button type="button" onclick="setCurMode('divide')" id="modeDiv" class="flex-1 py-2 rounded-lg text-xs font-medium">${escapeHtml(t('small_money'))}</button>
+            <button type="button" onclick="setCurMode('multiply')" id="modeMul" class="flex-1 py-2 rounded-lg text-xs font-medium">${getLang() === 'en' ? 'THB per unit' : '1 หน่วย = กี่บาท'}</button>
+            <button type="button" onclick="setCurMode('divide')" id="modeDiv" class="flex-1 py-2 rounded-lg text-xs font-medium">${getLang() === 'en' ? 'Units per THB' : '1 บาท = กี่หน่วย'}</button>
           </div>
         </div>
       `;
@@ -11996,7 +12117,7 @@ function settlementRowsSignature(rows) {
           <span class="text-xs font-semibold whitespace-nowrap text-soft min-w-[44px] text-right" id="curPrefix">1 ${code} =</span>
           <input type="number" id="modalInput2" inputmode="decimal" data-zp-number-pad step="0.0001" min="0"
                  class="flex-1 min-w-0 py-1.5 px-2 input-themed rounded-md text-center font-bold"
-                 value="${s.rate}">
+                 value="${s.rate}" data-currency-code="${escapeHtml(code)}">
           <span class="text-xs font-semibold whitespace-nowrap text-soft min-w-[44px]" id="curSuffix">THB</span>
         </div>
         ${resetBtn}
@@ -12022,7 +12143,7 @@ function settlementRowsSignature(rows) {
     }, 250);
 
     document.getElementById('inputModalSubmit').onclick = () => {
-      const rate = parseFloat(document.getElementById('modalInput2').value);
+      const rate = fxPositiveRate(document.getElementById('modalInput2').value);
       if (!rate || rate <= 0) return showToast(t('cur_err_rate'));
       if (isCustom) {
         // save full custom (rate + type)
@@ -12042,11 +12163,11 @@ function settlementRowsSignature(rows) {
     const suffix = document.getElementById('curSuffix');
     if (!prefix || !suffix) return;
     if (mode === 'multiply') {
-      prefix.innerText = `1 ${code} =`;
-      suffix.innerText = 'THB';
+      prefix.textContent = `1 ${code} =`;
+      suffix.textContent = 'THB';
     } else {
-      prefix.innerText = '1 THB =';
-      suffix.innerText = code;
+      prefix.textContent = '1 THB =';
+      suffix.textContent = code;
     }
   }
 
