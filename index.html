@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.03">
+  <meta name="zplitz-build" content="v4.04">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -3819,6 +3819,7 @@
       ob_trip_picker_title: 'เลือกทริป',
       ob_trip_picker_desc: 'เลือกทริปที่ต้องการเปิด หรือสร้างทริปใหม่',
       ob_trip_picker_enter: 'เปิดทริป',
+      ob_trip_open_error: 'เปิดทริปนี้ไม่ได้ ลองอีกครั้งหรือเลือกทริปอื่น',
       ob_trip_desc: 'เลือกทริปที่มีอยู่ หรือสร้างทริปใหม่เพื่อเริ่มบันทึกค่าใช้จ่าย',
       ob_trip_new: 'สร้างทริปใหม่',
       ob_prefs_title: 'ตั้งค่าก่อนเริ่ม',
@@ -4067,6 +4068,7 @@
       ob_trip_picker_title: 'Choose a trip',
       ob_trip_picker_desc: 'Choose a trip to open, or create a new one.',
       ob_trip_picker_enter: 'Open trip',
+      ob_trip_open_error: 'Could not open this trip. Try again or choose another trip.',
       ob_trip_desc: 'Pick an existing trip or create a new one to start logging expenses.',
       ob_trip_new: 'Create new trip',
       ob_prefs_title: 'Set up before you start',
@@ -4420,6 +4422,7 @@
   ];
   let OB_SLIDES = [];
   let _obIndex = 0;
+  let obPickedTripId = null, obTripPickRevision = 0;
 
   // ตรวจว่ารันแบบติดตั้งแล้ว (standalone) หรือยังเปิดในเบราว์เซอร์
   function isStandalone() {
@@ -4611,7 +4614,7 @@
         </div>`;
       }
       if (s.type === 'trip') {
-        const pickExisting = s.picker || !!appState?.trips?.length || !!appState?.trash?.length;
+        const pickExisting = s.picker || obTripOptions().length > 0 || !!appState?.trash?.length;
         return `<div class="ob-slide">
           <div class="ob-icon">🧳</div>
           <div class="ob-title">${t(pickExisting?'ob_trip_picker_title':'ob_trip_title')}</div>
@@ -4629,19 +4632,26 @@
     renderObTripPicker();
   }
 
-  // รายการทริปให้เลือก + ปุ่มสร้างใหม่ (เฉพาะสไลด์ trip)
-  function renderObTripPicker(selectedId) {
+  function obTripOptions() { return screenPickerTrips || appState?.trips || []; }
+  function obSelectedTrip() {
+    const id = obPickedTripId ?? (screenPickerTrips ? null : appState?.activeTripId);
+    return id == null ? null : obTripOptions().find(tr => String(tr.id) === String(id));
+  }
+
+  // Selecting a row only stages the choice; the footer opens it.
+  function renderObTripPicker() {
     const box = document.getElementById('obTripPicker');
     if (!box) return;
-    const trips = screenPickerTrips || (appState && appState.trips) || [];
-    // ใช้ selectedId ที่ส่งมา (เลือกทันที) ก่อน ถ้าไม่มีค่อยใช้ค่าจริงจาก state
-    const activeId = selectedId != null ? selectedId : screenPickerTrips ? null : (appState && appState.activeTripId);
-    const rows = trips.map(tr => `
-      <button onclick="obSelectTrip('${tr.id}')" class="w-full flex items-center gap-2.5 p-3 rounded-xl surface-2 border border-themed text-left ${String(tr.id) === String(activeId) ? 'ob-trip-active' : ''}">
+    const activeId = obSelectedTrip()?.id;
+    const rows = obTripOptions().map(tr => {
+      const selected = String(tr.id) === String(activeId);
+      return `
+      <button type="button" data-ob-trip-id="${escapeHtml(String(tr.id))}" onclick="obSelectTrip(this.dataset.obTripId)" aria-pressed="${selected}" class="w-full flex items-center gap-2.5 p-3 rounded-xl surface-2 border border-themed text-left ${selected ? 'ob-trip-active' : ''}">
         <i data-lucide="map-pin" class="h-4 w-4 accent-text shrink-0"></i>
         <span class="font-medium text-main flex-1 truncate">${escapeHtml(String(tr.name))}</span>
-        ${String(tr.id) === String(activeId) ? '<i data-lucide="check" class="h-4 w-4 accent-text shrink-0"></i>' : ''}
-      </button>`).join('');
+        ${selected ? '<i data-lucide="check" class="h-4 w-4 accent-text shrink-0"></i>' : ''}
+      </button>`;
+    }).join('');
     const isEnP = getLang() === 'en';
     const trash = (appState && appState.trash) || [];
     const trashRows = trash.map(x => `
@@ -4665,13 +4675,10 @@
   }
 
   function obSelectTrip(id) {
-    // อัปเดตไฮไลต์ทันที (optimistic) แล้วค่อยโหลดข้อมูลเบื้องหลัง
-    renderObTripPicker(id);
-    if (String(id) !== String(appState.activeTripId)) {
-      loadInitialData(id, {pickedScreenTrip:!!screenPickerTrips});
-    } else if(screenPickerTrips) {
-      loadInitialData(id,{pickedScreenTrip:true});
-    }
+    if (!obTripOptions().some(tr => String(tr.id) === String(id))) return;
+    if (String(obSelectedTrip()?.id) !== String(id)) obTripPickRevision++;
+    obPickedTripId = id;
+    renderObTripPicker();
   }
 
   // เลือกภาษา/ธีมจากสไลด์ prefs — เปลี่ยนทันทีแล้ว re-render สไลด์ปัจจุบัน
@@ -4712,14 +4719,24 @@
   }
 
   // เปิดหน้าเลือกทริปแบบสไลด์เดียว (ใช้หลังลบทริป) — ไม่มีสไลด์สอน/ตั้งค่า
-  function openScreenTripPicker(trips) {
-    screenPickerTrips=trips;
-    openTripPicker();
+  function openScreenTripPicker(trips, selectedId = null, {intro = false} = {}) {
+    screenPickerTrips = trips;
+    obPickedTripId = selectedId;
+    obTripPickRevision++;
+    if (intro && localStorage.getItem('trip_onboarded') !== '1') {
+      const alreadyShowing = document.getElementById('onboarding')?.classList.contains('show');
+      if (alreadyShowing) { renderOnboarding(); obGoTo(_obIndex, false); }
+      else startOnboarding(false);
+      return;
+    }
+    openTripPicker(selectedId);
   }
 
-  function openTripPicker() {
+  function openTripPicker(selectedId = null) {
     const ob = document.getElementById('onboarding');
     if (!ob) return;
+    obPickedTripId = selectedId;
+    obTripPickRevision++;
     OB_SLIDES = [{ type: 'trip', picker:true }];
     _obIndex = 0;
     renderOnboarding();
@@ -4740,7 +4757,8 @@
     const isLast = _obIndex === OB_SLIDES.length - 1;
     const txt = document.getElementById('obNextText');
     const icon = document.getElementById('obNextIcon');
-    if (txt) txt.innerText = isLast ? t(OB_SLIDES[_obIndex]?.picker?'ob_trip_picker_enter':'ob_start') : t('ob_next');
+    const slide = OB_SLIDES[_obIndex];
+    if (txt) txt.innerText = isLast ? t(slide?.type === 'trip' && (slide.picker || obTripOptions().length) ? 'ob_trip_picker_enter' : 'ob_start') : t('ob_next');
     if (icon) {
       icon.setAttribute('data-lucide', isLast ? 'check' : 'arrow-right');
       if (window.lucide) lucide.createIcons();
@@ -4781,12 +4799,13 @@
   }
 
   function onboardingNext() {
-    if(screenPickerTrips){showToast(t('sp_choose_first'),'info');return;}
     const track = document.getElementById('obTrack');
     if (_obIndex >= OB_SLIDES.length - 1) {
-      // ยังไม่มีทริปเลย → ห้ามปิดหน้านี้ ให้สร้างทริปก่อน
-      if (!(appState && appState.trips && appState.trips.length)) { openNewTripModal(); return; }
-      finishOnboarding();
+      if (OB_SLIDES[_obIndex]?.type !== 'trip') { finishOnboarding(); return; }
+      if (!obTripOptions().length) { openNewTripModal(); return; }
+      const selected = obSelectedTrip();
+      if (!selected) { showToast(t('sp_choose_first'), 'info'); return; }
+      loadInitialData(selected.id, {pickedScreenTrip:true});
       return;
     }
     _obIndex++;
@@ -4796,6 +4815,8 @@
 
   function finishOnboarding() {
     screenPickerTrips=null;
+    obPickedTripId=null;
+    obTripPickRevision++;
     localStorage.setItem('trip_onboarded', '1');
     const ob = document.getElementById('onboarding');
     if (!ob) return;
@@ -6640,8 +6661,10 @@ function settlementRowsSignature(rows) {
 
   function loadInitialData(requestedTripId = null, opts = {}) {
     const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false, firstScreenTrip=false, pickedScreenTrip=false } = opts;
-    if((screenPinGate || screenPinSetup || screenPickerTrips) && !fromScreenPin && !pickedScreenTrip && silent) return;
-    const request=++screenTripRequest;
+    const picking = OB_SLIDES[_obIndex]?.type === 'trip' && document.getElementById('onboarding')?.classList.contains('show');
+    if((screenPinGate || screenPinSetup || screenPickerTrips || picking) && !fromScreenPin && !pickedScreenTrip && silent) return;
+    const request=++screenTripRequest, pickRevision=obTripPickRevision;
+    const requestCurrent=()=>request===screenTripRequest && (!pickedScreenTrip || pickRevision===obTripPickRevision);
     // แสดงหน้าโหลดเต็มจอ (ใช้ตอนเปลี่ยนทริป) ระหว่างรอข้อมูล
     if (showLoading && typeof showAppLoading === 'function') {
       showAppLoading(getLang() === 'en' ? 'Loading…' : 'กำลังโหลด...');
@@ -6654,7 +6677,11 @@ function settlementRowsSignature(rows) {
     }
     const targetTrip = requestedTripId || localStorage.getItem('trip_last_id');
     callBackend('getAppData', [targetTrip], res => {
-      if(request!==screenTripRequest)return;
+      if(!requestCurrent())return;
+      if(pickedScreenTrip && (!res || String(res.activeTripId)!==String(targetTrip) || !screenTrip(res,targetTrip))){
+        showToast(t('ob_trip_open_error'),'error');
+        return;
+      }
       if(fromScreenPin && targetTrip && String(targetTrip)!==String(res?.activeTripId)){
         hideAppLoading();
         showToast(t('sp_update_error'),'error');
@@ -6668,16 +6695,17 @@ function settlementRowsSignature(rows) {
       }
       const active=screenTrip(res);
       if(firstScreenTrip && res.trips?.length && (!targetTrip || !screenUnlocked(active))){
-        openScreenTripPicker(res.trips);
+        openScreenTripPicker(res.trips,null,{intro:true});
         if(showLoading)hideAppLoading();
         hideSplashScreen();
         return;
       }
       const apply=()=>{
-      if(request!==screenTripRequest)return;
-      const wasPicking=!!screenPickerTrips && (pickedScreenTrip || fromScreenPin);
-      if(wasPicking)screenPickerTrips=null;
+      if(!requestCurrent())return;
+      const wasPicking=pickedScreenTrip || !!screenPickerTrips && fromScreenPin;
       if(screenPinGate)closeScreenPinGate();
+      if (wasPicking && appState.activeTripId && String(appState.activeTripId)!==String(res.activeTripId)) resetTripFormBeforeSwitch();
+      if(wasPicking)screenPickerTrips=null;
       appState = res;
       if (res.activeTripId) {
         localStorage.setItem('trip_last_id', res.activeTripId);
@@ -6976,15 +7004,25 @@ function settlementRowsSignature(rows) {
     lucide.createIcons();
   }
 
+  function resetTripFormBeforeSwitch() {
+    if (_prefilledDraftTripId) {
+      _prefilledDraftTripId = null;
+      for (const id of ['amount', 'item', 'noteInput', 'exchangeRate', 'expenseDate']) document.getElementById(id).value = '';
+      setSplitMode('equal');
+    }
+    cancelEdit();
+  }
+
   function switchTrip() {
-    const newTripId = document.getElementById('tripSelector').value;
-    if (newTripId && newTripId !== appState.activeTripId) {
-      if (_prefilledDraftTripId) {
-        _prefilledDraftTripId = null;
-        for (const id of ['amount', 'item', 'noteInput', 'exchangeRate', 'expenseDate']) document.getElementById(id).value = '';
-        setSplitMode('equal');
+    const selector = document.getElementById('tripSelector');
+    const newTripId = selector.value;
+    if (newTripId && String(newTripId) !== String(appState.activeTripId)) {
+      if (!screenUnlocked(screenTrip(appState,newTripId))) {
+        selector.value = appState.activeTripId;
+        openScreenTripPicker(appState.trips,newTripId);
+        return;
       }
-      cancelEdit(); // reset edit state when switching trip
+      resetTripFormBeforeSwitch();
       loadInitialData(newTripId, { showLoading: true });
     }
   }
@@ -8646,7 +8684,7 @@ function settlementRowsSignature(rows) {
     const options=gate.trips||[];
     if(!options.length)return;
     closeScreenPinGate();
-    openScreenTripPicker(options);
+    openScreenTripPicker(options,gate.id);
   }
   function closeScreenPinGate() {
     if(screenPinGate)screenPinGate.digits='';
