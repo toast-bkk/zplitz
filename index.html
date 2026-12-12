@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.88">
+  <meta name="zplitz-build" content="v3.89">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -796,7 +796,7 @@
       position: fixed;
       inset: 0;
       z-index: 49;
-      background: linear-gradient(180deg, rgba(26, 20, 15, .14), rgba(26, 20, 15, .34));
+      background: rgba(26, 20, 15, .26);
       animation: fadeIn .2s ease-out both;
     }
     .glass-nav.record-wheel-open { position: relative; z-index: 70; }
@@ -805,27 +805,17 @@
       transform: rotate(45deg);
       background: color-mix(in srgb, var(--primary-soft) 72%, var(--surface));
       color: color-mix(in srgb, var(--primary) 76%, var(--text));
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 35%, var(--border)),
-                  0 7px 19px -8px color-mix(in srgb, var(--primary) 48%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 35%, var(--border)), var(--shadow);
     }
     .record-wheel {
       position: absolute;
       left: 50%;
       bottom: calc(100% - 12px);
-      width: min(344px, calc(100% - 32px));
-      height: 174px;
+      width: min(298px, calc(100% - 24px));
+      height: 154px;
       transform: translateX(-50%);
       pointer-events: none;
       isolation: isolate;
-    }
-    .record-wheel-arc {
-      position: absolute;
-      z-index: -1;
-      inset: auto 0 -10px;
-      height: 130px;
-      background: radial-gradient(ellipse 52% 49% at 50% 57%,
-        color-mix(in srgb, var(--primary) 19%, transparent), transparent 100%);
-      animation: recordWheelReveal .22s ease-out both;
     }
     .record-wheel-option {
       --wheel-accent: var(--primary);
@@ -834,94 +824,91 @@
       position: absolute;
       pointer-events: auto;
       display: grid;
-      align-content: center;
+      align-content: start;
       justify-items: center;
-      gap: 5px;
-      width: min(116px, 33%);
-      min-height: 80px;
-      padding: 7px 4px;
-      border: 1px solid color-mix(in srgb, var(--wheel-accent) 27%, var(--border));
-      border-radius: 17px;
-      background: color-mix(in srgb, var(--wheel-tint) 32%, var(--surface));
-      box-shadow: 0 10px 23px -15px rgb(0 0 0 / .56), var(--shadow);
+      gap: 4px;
+      width: min(104px, 34%);
+      min-height: 66px;
+      padding: 0 1px;
+      border-radius: 18px;
+      background: transparent;
       color: var(--text);
       text-align: center;
       font-weight: 700;
-      font-size: 12px;
+      font-size: 11px;
       line-height: 1.24;
       touch-action: manipulation;
-      animation: recordWheelReveal .24s var(--wheel-delay, 0ms) cubic-bezier(.16, 1, .3, 1) both;
+      animation: recordWheelReveal .24s var(--wheel-delay, 0ms) cubic-bezier(.22,.75,.24,1) both;
     }
     .record-wheel-option[data-record-type="Expense"] {
       left: 50%;
-      top: 3px;
-      margin-left: max(-58px, -16.5%);
-      background: color-mix(in srgb, var(--wheel-tint) 49%, var(--surface));
-      border-color: color-mix(in srgb, var(--wheel-accent) 41%, var(--border));
+      top: 1px;
+      margin-left: max(-52px, -17%);
     }
     .record-wheel-option[data-record-type="Repayment"] {
       --wheel-accent: var(--accent);
       --wheel-tint: var(--accent-soft);
-      --wheel-fan-x: 25px;
-      --wheel-delay: 25ms;
+      --wheel-fan-x: 15px;
+      --wheel-delay: 26ms;
       left: 0;
-      bottom: 8px;
+      bottom: 13px;
     }
     .record-wheel-option[data-record-type="Topup"] {
       --wheel-accent: var(--warning);
       --wheel-tint: var(--warning-soft);
-      --wheel-fan-x: -25px;
-      --wheel-delay: 25ms;
+      --wheel-fan-x: -15px;
+      --wheel-delay: 26ms;
       right: 0;
-      bottom: 8px;
+      bottom: 13px;
     }
     .record-wheel-label {
       display: block;
       max-width: 100%;
+      padding: 2px 5px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
       overflow-wrap: break-word;
       text-wrap: balance;
     }
     .record-wheel-icon {
       display: grid;
       place-items: center;
-      width: 34px;
-      height: 34px;
-      border-radius: 11px;
-      background: var(--wheel-tint);
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 1px solid color-mix(in srgb, var(--wheel-accent) 50%, var(--border));
+      background: color-mix(in srgb, var(--wheel-tint) 65%, var(--surface));
       color: var(--wheel-ink);
+      box-shadow: var(--shadow);
       transition: transform .15s ease;
     }
     .record-wheel-icon svg {
-      width: 20px;
-      height: 20px;
+      width: 22px;
+      height: 22px;
       stroke-width: 1.8;
     }
-    .record-wheel-option[aria-disabled="true"] {
-      color: var(--text-2);
-      background: var(--surface);
-      border-color: var(--border);
-      cursor: not-allowed;
-    }
+    .record-wheel-option[aria-disabled="true"] { color: var(--text-2); cursor: not-allowed; }
     .record-wheel-option[aria-disabled="true"] .record-wheel-icon {
+      border-color: var(--border);
       background: var(--surface-2);
       color: var(--text-2);
     }
-    .record-wheel-option:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-    .record-wheel-option:not([aria-disabled="true"]):active .record-wheel-icon { transform: scale(.9); }
+    .record-wheel-option:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+    .record-wheel-option:not([aria-disabled="true"]):active .record-wheel-icon { transform: scale(.92); }
     @media (hover: hover) {
-      .record-wheel-option:not([aria-disabled="true"]):hover {
-        border-color: color-mix(in srgb, var(--wheel-accent) 64%, var(--border));
+      .record-wheel-option:not([aria-disabled="true"]):hover .record-wheel-icon {
+        border-color: color-mix(in srgb, var(--wheel-accent) 80%, var(--border));
       }
     }
-    @media (max-width: 360px) {
-      .record-wheel-option { font-size: 11.5px; }
-    }
     @keyframes recordWheelReveal {
-      from { opacity: 0; transform: translate(var(--wheel-fan-x, 0px), 12px) scale(.96); }
-      to { opacity: 1; transform: none; }
+      0% { opacity: 0; transform: translate(var(--wheel-fan-x, 0px), 16px) scale(.87); }
+      72% { opacity: 1; transform: translateY(-2px) scale(1.035); }
+      100% { opacity: 1; transform: none; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .record-wheel-option, .record-wheel-arc, .record-wheel-scrim { animation: none; }
+      .record-wheel-option, .record-wheel-scrim { animation: none; }
       .record-wheel-icon, .nav-fab[aria-expanded="true"] .nav-fab-circle { transition: none; }
     }
 
@@ -3465,7 +3452,6 @@
     </button>
 
     <div id="recordWheel" class="record-wheel" role="group" aria-label="เลือกสิ่งที่จะบันทึก" hidden>
-      <div class="record-wheel-arc" aria-hidden="true"></div>
       <button type="button" class="record-wheel-option" data-record-type="Expense" onclick="openRecordChoice('Expense')">
         <span class="record-wheel-icon" aria-hidden="true"><i data-lucide="receipt-text"></i></span>
         <span class="record-wheel-label" data-i18n="wheel_expense">รายจ่ายกลุ่ม</span>
@@ -3508,7 +3494,7 @@
       // Nav
       nav_record: 'บันทึก',
       mix_title:'กองกลาง + คนออกเพิ่ม', mix_amount:'จ่ายจากกองกลาง', mix_person:'ใครออกเพิ่ม', mix_details:'ยอดในบิลใช้สกุลเดียวกัน ส่วนกองหารทุกคนเหมือนเดิม ด้านล่างเลือกคนหารเฉพาะยอดที่ออกเพิ่ม', mix_offer:'กองไม่พอ? ให้เพื่อนออกเพิ่ม', mix_cancel:'ยกเลิกจ่ายร่วม',
-      wheel_title: 'เลือกสิ่งที่จะบันทึก', wheel_expense: 'รายจ่ายกลุ่ม', wheel_repayment: 'คืนเงินส่วนตัว', wheel_topup: 'เติมกองกลาง', wheel_pool_off: 'ทริปนี้ยังไม่ได้เปิดกองกลาง เปิดได้ในตั้งค่า',
+      wheel_close_form: 'ปิดหน้าบันทึก', wheel_title: 'เลือกสิ่งที่จะบันทึก', wheel_expense: 'รายจ่ายกลุ่ม', wheel_repayment: 'คืนเงินส่วนตัว', wheel_topup: 'เติมกองกลาง', wheel_pool_off: 'ทริปนี้ยังไม่ได้เปิดกองกลาง เปิดได้ในตั้งค่า',
       nav_summary: 'สรุป',
       nav_history: 'ประวัติ',
       nav_friends: 'เพื่อน',
@@ -3700,7 +3686,7 @@
       mode: 'Theme',
       nav_record: 'Add',
       mix_title:'Pool + personal payment', mix_amount:'Paid from pool', mix_person:'Who paid the rest?', mix_details:'Use the bill currency. The pool portion is shared by everyone; choose who splits the rest below.', mix_offer:'Pool not enough? Split the payment', mix_cancel:'Cancel split',
-      wheel_title: 'Choose what to record', wheel_expense: 'Group expense', wheel_repayment: 'Personal repayment', wheel_topup: 'Top up pool', wheel_pool_off: 'The pool is off for this trip. Turn it on in Settings.',
+      wheel_close_form: 'Close record form', wheel_title: 'Choose what to record', wheel_expense: 'Group expense', wheel_repayment: 'Personal repayment', wheel_topup: 'Top up pool', wheel_pool_off: 'The pool is off for this trip. Turn it on in Settings.',
       nav_summary: 'Summary',
       nav_history: 'History',
       nav_friends: 'Friends',
@@ -6525,6 +6511,22 @@ function settlementRowsSignature(rows) {
   }
 
   // The center button selects a form; only the form's existing submit can save.
+  let recordFormReturnTab = 'view-summary';
+  function syncRecordWheelTrigger(tabId) {
+    const trigger = document.getElementById('recordWheelTrigger');
+    if (!trigger) return;
+    if (tabId === 'view-add') {
+      trigger.removeAttribute('aria-labelledby');
+      trigger.removeAttribute('aria-expanded');
+      trigger.setAttribute('aria-controls', 'view-add');
+      trigger.setAttribute('aria-label', t('wheel_close_form'));
+    } else {
+      trigger.removeAttribute('aria-label');
+      trigger.setAttribute('aria-labelledby', 'recordNavText');
+      trigger.setAttribute('aria-controls', 'recordWheel');
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+  }
   function closeRecordWheel(restoreFocus = false) {
     const wheel = document.getElementById('recordWheel');
     if (!wheel || wheel.hidden) return;
@@ -6541,6 +6543,10 @@ function settlementRowsSignature(rows) {
     const wheel = document.getElementById('recordWheel');
     const trigger = document.getElementById('recordWheelTrigger');
     if (!wheel.hidden) return closeRecordWheel(true);
+    if (document.getElementById('view-add')?.classList.contains('active')) {
+      // Close the ordinary form without discarding a draft. Its top tabs switch types.
+      return switchTab(recordFormReturnTab);
+    }
     const active = document.activeElement;
     if (active?.matches('input, textarea, select')) active.blur();
     try { hideCalcStrip(); } catch (e) {}
@@ -6587,7 +6593,10 @@ function settlementRowsSignature(rows) {
 
   // ============ TABS ============
   function switchTab(tabId, { scrollToTop = true } = {}) {
+    const previousTab = document.querySelector('.page-view.active')?.id;
+    if (tabId === 'view-add' && previousTab && previousTab !== 'view-add') recordFormReturnTab = previousTab;
     closeRecordWheel();
+    syncRecordWheelTrigger(tabId);
     document.querySelector('.save-emoji-rain')?.remove();
     try { hideCalcStrip(); } catch (e) {}
     // ถ้าอยู่ในโหมด edit แล้วเปลี่ยนไปแท็บอื่นที่ไม่ใช่ view-add → ออกจาก edit mode
