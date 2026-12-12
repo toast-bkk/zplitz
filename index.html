@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.19">
+  <meta name="zplitz-build" content="v4.20">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1547,6 +1547,95 @@
     .plan-postcard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .plan-postcard-actions button { flex: 1 0 auto; min-height: 44px; padding-inline: 10px; }
     .plan-postcard-actions button:disabled { opacity: .55; }
+    .history-receipt-card { cursor:pointer; }
+    .history-receipt-trigger {
+      display:block; max-width:100%; text-align:start; color:inherit; font:inherit;
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    }
+    .history-receipt-trigger:focus-visible, .expense-slip-close:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    dialog#historyReceipt {
+      box-sizing:border-box; width:min(406px,calc(100% - 30px)); max-width:none; max-height:none;
+      padding:0; margin:auto; border:0; overflow:visible; background:transparent; color:var(--text);
+    }
+    #historyReceipt:not([open]) { display:none; }
+    #historyReceipt::backdrop { background:rgba(22,17,13,.55); animation:receiptFadeIn 180ms ease-out both; }
+    #historyReceipt.is-leaving::backdrop { animation:receiptFadeOut 190ms ease-in both; }
+    .expense-slip-paper {
+      position:relative; padding-bottom:7px; transform-origin:50% 14%;
+      filter:drop-shadow(0 16px 24px rgba(22,17,13,.23));
+      animation:receiptUnfold 245ms cubic-bezier(.18,.8,.28,1) both;
+    }
+    .expense-slip-paper::after {
+      content:""; position:absolute; inset:auto 0 0; height:8px; pointer-events:none;
+      background:linear-gradient(135deg,var(--surface) 50%,transparent 0) 0 0/14px 8px repeat-x,
+                 linear-gradient(225deg,var(--surface) 50%,transparent 0) 0 0/14px 8px repeat-x;
+    }
+    #historyReceipt.is-leaving .expense-slip-paper {
+      pointer-events:none; transform-origin:50% 45%;
+      animation:receiptCrumple 190ms cubic-bezier(.24,.75,.31,1) both;
+    }
+    @keyframes receiptFadeIn { from { opacity:0; } to { opacity:1; } }
+    @keyframes receiptFadeOut { to { opacity:0; } }
+    @keyframes receiptUnfold {
+      from { opacity:0; transform:translateY(-15px) rotate(-2deg) scale(.96,.84); }
+      64% { opacity:1; transform:translateY(1px) rotate(.4deg) scale(1,1.015); }
+      to { opacity:1; transform:none; }
+    }
+    @keyframes receiptCrumple {
+      from { opacity:1; transform:none; clip-path:polygon(0 0,50% 0,100% 0,100% 49%,100% 100%,46% 100%,0 100%,0 51%); }
+      38% { opacity:1; transform:rotate(-4deg) scale(.84,.77); clip-path:polygon(6% 6%,44% 2%,94% 9%,100% 42%,91% 91%,50% 100%,5% 87%,0 48%); }
+      74% { opacity:.76; transform:translate(5px,4px) rotate(12deg) scale(.49,.44); clip-path:polygon(16% 17%,50% 8%,89% 15%,97% 55%,81% 83%,49% 88%,15% 81%,5% 44%); }
+      to { opacity:0; transform:translate(8px,9px) rotate(18deg) scale(.2,.16); clip-path:polygon(23% 28%,48% 13%,79% 24%,86% 50%,73% 76%,49% 82%,20% 73%,14% 47%); }
+    }
+    .expense-slip-scroll {
+      max-height:min(680px,calc(100dvh - 45px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));
+      overflow-y:auto; overscroll-behavior:contain; padding:19px 20px 22px;
+      border-radius:20px 20px 0 0; background:var(--surface);
+    }
+    .expense-slip-close {
+      display:grid; place-items:center; width:44px; height:44px; position:absolute; z-index:1;
+      inset-block-start:7px; inset-inline-end:7px; border-radius:50%; color:var(--text-2);
+    }
+    .expense-slip-close span {
+      display:grid; place-items:center; width:31px; height:31px; border-radius:50%; background:var(--surface-2);
+    }
+    .expense-slip-close svg { width:16px; height:16px; }
+    .expense-slip-heading { text-align:center; padding-inline:24px; }
+    .expense-slip-icon {
+      display:grid; place-items:center; width:48px; height:48px; margin:0 auto 7px;
+      border-radius:15px; background:var(--primary-soft); font-size:24px; line-height:1;
+    }
+    .expense-slip-kicker { font-size:11px; font-weight:700; color:var(--text-2); }
+    .expense-slip-title { font-size:clamp(19px,5.2vw,23px); font-weight:800; margin-top:2px; overflow-wrap:anywhere; }
+    .expense-slip-date { color:var(--text-2); font-size:12px; margin-top:4px; }
+    .expense-slip-total {
+      text-align:center; margin:14px 0 12px; padding:10px 8px;
+      border-block:1px dashed var(--border); background:var(--surface-2);
+      font-variant-numeric:tabular-nums;
+    }
+    .expense-slip-total strong { display:block; font-size:clamp(22px,6.5vw,29px); font-weight:800; color:var(--primary); overflow-wrap:anywhere; }
+    .expense-slip-total p, .expense-slip-small { color:var(--text-2); font-size:11px; }
+    .expense-slip-meta { margin:0; display:grid; gap:7px; }
+    .expense-slip-meta > div, .expense-slip-shares li, .expense-slip-sources li { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+    .expense-slip-meta dt { color:var(--text-2); flex:none; }
+    .expense-slip-meta dd { text-align:end; }
+    .expense-slip-meta dd, .expense-slip-shares li span, .expense-slip-sources li span { min-width:0; overflow-wrap:anywhere; }
+    .expense-slip-meta, .expense-slip-shares, .expense-slip-sources { font-size:13px; }
+    .expense-slip-sources, .expense-slip-shares { list-style:none; padding:0; margin:0; }
+    .expense-slip-sources { display:grid; gap:3px; }
+    .expense-slip-split { margin-top:12px; padding-top:11px; border-top:1px dashed var(--border); }
+    .expense-slip-split h3 { font-weight:750; font-size:13px; margin-bottom:4px; }
+    .expense-slip-shares li { padding:6px 0; }
+    .expense-slip-shares li + li { border-top:1px solid var(--border); }
+    .expense-slip-shares strong, .expense-slip-sources strong { flex:none; font-variant-numeric:tabular-nums; }
+    .expense-slip-small { margin-top:4px; }
+    .expense-slip-note { margin-top:11px; padding:7px 9px; border-radius:8px; background:var(--surface-2);
+      overflow-wrap:anywhere; white-space:pre-wrap; font-size:12px; color:var(--text-2); }
+    @media (prefers-reduced-motion:reduce) {
+      #historyReceipt .expense-slip-paper, #historyReceipt.is-leaving .expense-slip-paper,
+      #historyReceipt::backdrop, #historyReceipt.is-leaving::backdrop { animation:none; }
+    }
+
     .plan-item { display: grid; grid-template-columns: 46px 16px minmax(0, 1fr); column-gap: 8px; }
     .plan-time { text-align: right; font-size: 12px; font-weight: 700; color: var(--text-2); padding-top: 12px; font-variant-numeric: tabular-nums; }
     .plan-rail { position: relative; }
@@ -5789,6 +5878,15 @@ function settlementRowsSignature(rows) {
 
   // Keep each payment leg a regular Expense, so existing pool/settlement math
   // (including older clients and locked balances) can still read the ledger.
+  function expenseRecorderLabel(value) {
+    if (typeof value !== 'string') return '';
+    const s = value.trim();
+    return s.length <= 160 && !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(s) ? s : '';
+  }
+  function currentExpenseRecorder() {
+    const member = historyReviewViewer();
+    return member ? expenseRecorderLabel(participantText(member)) : '';
+  }
   const MIXED_POOL_LEG = id => String(id) + '_pool';
   const mixedText = (th, en) => getLang() === 'en' ? en : th;
   const satang = amount => Math.round(Number(amount) * 100);
@@ -5992,6 +6090,7 @@ function settlementRowsSignature(rows) {
           note: e.note || '', type: e.type || 'Expense', prepaid: e.prepaid === true, tz: e.tz || null,
           ...(e.mixedBillId ? { mixedBillId:e.mixedBillId, mixedPart:e.mixedPart, mixedRev:e.mixedRev,
             mixedTotal:e.mixedTotal, mixedRateType:e.mixedRateType } : {}),
+          recordedBy: expenseRecorderLabel(e.recordedBy),
           reviewRev: typeof e.reviewRev === 'string' ? e.reviewRev : '',
           settlementLockId: e.settlementLockId || null, settlementLockRow: e.settlementLockRow ?? null,
           settlementLockBucket: e.settlementLockBucket || null
@@ -6173,7 +6272,7 @@ function settlementRowsSignature(rows) {
           details: r.splitDetails, note: r.note, type: r.type,
           ...(r.mixedBillId ? { mixedBillId:r.mixedBillId, mixedPart:r.mixedPart, mixedRev:r.mixedRev,
             mixedTotal:r.mixedTotal, mixedRateType:r.mixedRateType } : {}),
-          reviewRev: r.reviewRev,
+          recordedBy: r.recordedBy, reviewRev: r.reviewRev,
           settlementLockId: r.settlementLockId, settlementLockRow: r.settlementLockRow, settlementLockBucket: r.settlementLockBucket
         })).sort((a, b) => b.ts - a.ts);
 
@@ -6253,7 +6352,9 @@ function settlementRowsSignature(rows) {
         if (poolLeftWithout(rows, [id, poolId]) + 1e-6 < am.poolBase) throw poolTooLow();
         const date = validDay(data.date) ? stampFor(data.date, old?.date) : (old?.date || now);
         const tz = old ? old.tz || null : currentTz;
-        return {...rows, [id]:{...personal,date,tz}, [poolId]:{...pool,date,tz}};
+        const recordedBy = expenseRecorderLabel(old ? old.recordedBy : data.recordedBy);
+        const stamp = recordedBy ? {recordedBy} : {};
+        return {...rows, [id]:{...personal,...stamp,date,tz}, [poolId]:{...pool,...stamp,date,tz}};
       }, mixedStale);
       const res = await getAppData(tripId);
       res._newId = id;
@@ -6284,6 +6385,8 @@ function settlementRowsSignature(rows) {
       const id = String(data._tempId).replace(/^off_/, '').replace(/[.#$\[\]\/]/g, '_');
       const category = data.type === 'Repayment' ? 'Repayment' : data.category;
       const rec = expenseFields(data, category);
+      const recordedBy = expenseRecorderLabel(data.recordedBy);
+      if (rec.type === 'Expense' && recordedBy) rec.recordedBy = recordedBy;
       rec.date = validDay(data.date) ? stampFor(data.date, null) : nowStamp();
       rec.tz = tzName();
       if (rec.payer === POOL_PAYER && rec.type === 'Expense') {
@@ -6888,6 +6991,7 @@ function settlementRowsSignature(rows) {
         details: d.splitDetails || {}, note: d.note || '', type: d.type || 'Expense', prepaid: d.prepaid === true,
         _pending: true
       };
+      if (rec.type === 'Expense') rec.recordedBy = expenseRecorderLabel(d.recordedBy);
       // Local-only receipt intent; expenseFields() does not send it to the ledger.
       if (rec.type === 'Repayment' && d._receivedHere) rec._receivedHere = d._receivedHere;
       appState.history = appState.history || [];
@@ -7586,7 +7690,10 @@ function settlementRowsSignature(rows) {
   function switchTab(tabId, { scrollToTop = true } = {}) {
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
     const previousTab = document.querySelector('.page-view.active')?.id;
-    if (previousTab === 'view-history' && tabId !== 'view-history') closeHistoryChatDrawer();
+    if (previousTab === 'view-history' && tabId !== 'view-history') {
+      closeHistoryChatDrawer();
+      document.querySelector('#historyReceipt[open]')?.close();
+    }
     if (tabId === 'view-add' && previousTab && previousTab !== 'view-add') recordFormReturnTab = previousTab;
     closeRecordWheel();
     syncRecordWheelTrigger(tabId);
@@ -8543,6 +8650,10 @@ function settlementRowsSignature(rows) {
       note: (document.getElementById('noteInput') ? document.getElementById('noteInput').value : '') || '',
       prepaid: prepaidForSave(type)
     };
+    if (type === 'Expense' && !editingId) {
+      const recordedBy = currentExpenseRecorder();
+      if (recordedBy) data.recordedBy = recordedBy;
+    }
 
     if (isMixed) {
       delete document.getElementById('mixedPoolAmount').dataset.suggest;
@@ -11170,6 +11281,7 @@ function settlementRowsSignature(rows) {
       note: rec.note || '',
       date: localDate
     };
+    if (data.type === 'Expense' && rec.recordedBy) data.recordedBy = rec.recordedBy;
     if (rec.mixedBillId) {
       if (!isOnline() || getOfflineQueue().length) return showToast(mixedText('ต่ออินเทอร์เน็ตและรอซิงก์ก่อนกู้บิล','Connect and sync before restoring.'));
       data.id = rec.id;
@@ -13601,6 +13713,8 @@ function settlementRowsSignature(rows) {
   }
 
   function updateHistoryUI() {
+    const receipt = document.querySelector('#historyReceipt[open]');
+    if (receipt && receipt.dataset.trip !== String(appState.activeTripId)) receipt.close();
     closeHistoryChatDrawer();
     // Filter by category
     const marks = readHistoryReviewMarks(appState.activeTripId);
@@ -13796,6 +13910,139 @@ function settlementRowsSignature(rows) {
     return participantText(name);
   }
 
+  function expenseReceiptEligible(h) {
+    return !!h && (h.type || 'Expense') === 'Expense' && !h.brokenMixed;
+  }
+  function expenseSlipNumber(value) {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+  function expenseSlipMoney(value, currency = 'THB') {
+    const n = expenseSlipNumber(value);
+    if (n === null) return '–';
+    return currency === 'THB' ? baht(n) : fmt(n) + ' ' + currency;
+  }
+  function expenseSlipDate(h) {
+    const unknown = mixedText('ไม่ระบุวันเวลา','Date and time not recorded');
+    if (!h.date || (!h._pending && h.ts === 0)) return unknown;
+    const locale = getLang() === 'en' ? 'en-US' : 'th-TH';
+    const options = {year:'numeric',month:'short',day:'numeric'};
+    if (h._pending) {
+      const d = new Date(h.date);
+      return Number.isFinite(d.getTime()) ? d.toLocaleDateString(locale,options) : unknown;
+    }
+    // Confirmed dates already use the clock that was shown when recorded.
+    // Format the wall date without shifting it through the viewer's timezone.
+    const m = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/.exec(String(h.date));
+    const d = m ? new Date(m[1] + 'T12:00:00Z') : null;
+    return d && Number.isFinite(d.getTime())
+      ? d.toLocaleDateString(locale,{...options,timeZone:'UTC'}) + (m[2] ? ' · ' + m[2] : '') : unknown;
+  }
+  function expenseSlipSplit(h, pool) {
+    const amounts = new Map();
+    for (const details of (pool ? [pool.details,h.details] : [h.details])) {
+      for (const [name,v] of Object.entries(details || {})) {
+        const n = expenseSlipNumber(v);
+        if (name && n !== null) amounts.set(name,(amounts.get(name) ?? 0) + n);
+      }
+    }
+    return Array.from(amounts.entries());
+  }
+  function expenseSlipHtml(h, pool) {
+    const E = escapeHtml, text = mixedText;
+    const cur = String(h.currency || 'THB');
+    const cat = (appState.categories || []).find(c => c.name === h.category);
+    const icon = cat?.icon || (h.payer === '__POOL__' ? '🏦' : '🧾');
+    const actor = expenseRecorderLabel(h.recordedBy) || text('ไม่ระบุ','Not recorded');
+    const split = expenseSlipSplit(h,pool);
+    const totalBase = expenseSlipNumber(h.baseAmount);
+    const rawSum = split.reduce((sum,[,v])=>sum+v,0);
+    const rounded = totalBase !== null && Math.abs(rawSum-totalBase)<.005 &&
+      split.reduce((sum,[,v])=>sum+satang(v),0)!==satang(totalBase);
+    const source = (name, amount) => `<li><span>${E(name)}</span><strong>${E(expenseSlipMoney(amount,cur))}</strong></li>`;
+    const payer = pool
+      ? `<ul class="expense-slip-sources" data-receipt-sources>${source(displayPayerName('__POOL__'),h.mixedPoolAmount)}${source(displayPayerName(h.payer),h.mixedPersonalAmount)}</ul>`
+      : E(h.payer ? displayPayerName(h.payer) : text('ไม่ระบุ','Not recorded'));
+    const showBase = cur !== 'THB' && totalBase !== null;
+    const note = String(h.note || '').trim();
+    const date = expenseSlipDate(h) + (h._pending ? text(' · รอซิงก์',' · Pending sync') : '');
+    const close = text('ปิดสลิป','Close receipt');
+    return `<div class="expense-slip-paper">
+      <button type="button" class="expense-slip-close" autofocus aria-label="${close}">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></span>
+      </button>
+      <div class="expense-slip-scroll">
+        <header class="expense-slip-heading">
+          <div class="expense-slip-icon" aria-hidden="true">${E(icon)}</div>
+          <p class="expense-slip-kicker">${text('สลิปรายจ่าย','Expense receipt')}</p>
+          <h2 id="historyReceiptTitle" class="expense-slip-title">${E(h.item || text('รายจ่าย','Expense'))}</h2>
+          <p class="expense-slip-date" data-receipt-date>${E(date)}</p>
+        </header>
+        <div class="expense-slip-total">
+          <p>${text('ยอดรวม','Total')}</p>
+          <strong data-receipt-total>${E(expenseSlipMoney(h.amount,cur))}</strong>
+          ${showBase ? `<p data-receipt-base>≈ ${E(expenseSlipMoney(totalBase))}</p>` : ''}
+        </div>
+        <dl class="expense-slip-meta">
+          <div><dt>${text('บันทึกโดย','Recorded by')}</dt><dd data-receipt-recorder>${E(actor)}</dd></div>
+          <div><dt>${text('จ่ายโดย','Paid by')}</dt><dd data-receipt-payer>${payer}</dd></div>
+        </dl>
+        <section class="expense-slip-split" aria-labelledby="historyReceiptSplit">
+          <h3 id="historyReceiptSplit">${text('หารกัน','Split between')}${split.length ? ' · ' + split.length + text(' คน',' people') : ''}</h3>
+          ${split.length ? `<ul class="expense-slip-shares" data-receipt-splits>${split.map(([name,value])=>
+            `<li><span>${E(participantText(name))}</span><strong>${E(expenseSlipMoney(value))}</strong></li>`).join('')}</ul>`
+            : `<p class="expense-slip-small">${text('ไม่พบข้อมูลการหาร','No split was recorded')}</p>`}
+          ${pool ? `<p class="expense-slip-small">${text('รวมส่วนจากกองกลางและส่วนที่ออกเพิ่ม','Includes the shared pool and the out-of-pocket portion.')}</p>` : ''}
+          ${rounded ? `<p class="expense-slip-small">${text('ยอดต่อคนปัดเป็นทศนิยมสองตำแหน่ง','Shares are rounded to two decimal places.')}</p>` : ''}
+        </section>
+        ${note ? `<p class="expense-slip-note"><strong>${text('โน้ต','Note')}: </strong>${E(note)}</p>` : ''}
+      </div>
+    </div>`;
+  }
+  function showHistoryReceipt(event, card) {
+    if (event.defaultPrevented || !document.getElementById('view-history')?.classList.contains('active') ||
+        document.getElementById('historyReceipt') || !appState.activeTripId) return;
+    const control = event.target.closest?.('button,a,summary,input,textarea,select,[contenteditable]');
+    if (control && !control.classList.contains('history-receipt-trigger')) return;
+    const selection = window.getSelection();
+    if (!control && selection?.isCollapsed === false &&
+        (card.contains(selection.anchorNode) || card.contains(selection.focusNode))) return;
+    const h = findHistoryBill(card.dataset.hid);
+    if (!expenseReceiptEligible(h) || String(h.id) !== card.dataset.hid) return;
+    const pool = h.mixedPoolAmount ? (appState.history || []).find(r=>String(r.id)===MIXED_POOL_LEG(h.id)) : null;
+    const dialog = document.createElement('dialog');
+    if (typeof dialog.showModal !== 'function') return showToast(mixedText('เบราว์เซอร์นี้เปิดสลิปไม่ได้','This browser cannot open the receipt.'));
+    dialog.id = 'historyReceipt';
+    dialog.dataset.trip = String(appState.activeTripId);
+    dialog.setAttribute('aria-labelledby','historyReceiptTitle');
+    dialog.innerHTML = expenseSlipHtml(h,pool);
+    let pressedBackdrop = false, closeTimer;
+    const close = () => {
+      if (dialog.classList.contains('is-leaving')) return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { dialog.close(); return; }
+      dialog.classList.add('is-leaving');
+      closeTimer = setTimeout(()=>{ if(dialog.open) dialog.close(); },210);
+    };
+    dialog.addEventListener('animationend',event=>{
+      if (event.animationName==='receiptCrumple' && dialog.open) dialog.close();
+    });
+    dialog.addEventListener('pointerdown',event=>{ pressedBackdrop = event.target === dialog; });
+    dialog.addEventListener('click',event=>{ if(pressedBackdrop && event.target===dialog) close(); });
+    dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
+    dialog.querySelector('.expense-slip-close').addEventListener('click',close);
+    dialog.addEventListener('close',()=>{
+      clearTimeout(closeTimer);
+      dialog.remove();
+      if (card.isConnected && document.getElementById('view-history')?.classList.contains('active') &&
+          String(appState.activeTripId)===dialog.dataset.trip) card.querySelector('.history-receipt-trigger')?.focus({preventScroll:true});
+    },{once:true});
+    document.querySelector('#historySearch:focus')?.blur();
+    closeHistoryChatDrawer();
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+
   function renderHistoryItem(h, marks, viewer) {
     const isRepay = h.type === 'Repayment';
     const isTopup = h.type === 'Topup';
@@ -13861,15 +14108,18 @@ function settlementRowsSignature(rows) {
 
     const review = historyReviewStatus(h, marks, viewer);
     const canDiscuss = tripChatBillEligible(h) && tripChatAccess();
+    const hasReceipt = expenseReceiptEligible(h);
+    const itemTitle = escapeHtml(h.item);
+    const receiptTitle = escapeHtml(mixedText('ดูสลิป ','View receipt for ') + h.item);
     const card = `
-      <div data-hid="${escapeHtml(String(h.id))}" data-review-outline="${review}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 history-review-card${canDiscuss ? ' history-chat-swipeable' : ' card-hover'}${flashCls}"${flashStyle}>
+      <div data-hid="${escapeHtml(String(h.id))}" data-review-outline="${review}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 history-review-card${canDiscuss ? ' history-chat-swipeable' : ' card-hover'}${hasReceipt ? ' history-receipt-card' : ''}${flashCls}"${flashStyle}${hasReceipt ? ' onclick="showHistoryReceipt(event,this)"' : ''}>
         <div class="history-review-rail zp-static-control">
           <div class="w-10 h-10 rounded-full flex items-center justify-center text-xl ${iconBgClass} shrink-0">${cIcon}</div>
           ${historyReviewButton(h, review)}
         </div>
         <div class="flex-1 min-w-0">
           <div class="flex justify-between items-start mb-0.5 gap-2">
-            <h4 class="font-bold text-main text-sm truncate flex-1">${escapeHtml(h.item)}</h4>
+            <h4 class="font-bold text-main text-sm truncate flex-1">${hasReceipt ? `<button type="button" class="history-receipt-trigger" aria-haspopup="dialog" aria-label="${receiptTitle}">${itemTitle}</button>` : itemTitle}</h4>
             <div class="text-right shrink-0">
               <span class="font-bold ${amountClass} text-sm whitespace-nowrap">${amountStr}</span>
             </div>
@@ -14586,7 +14836,7 @@ function settlementRowsSignature(rows) {
     const el = document.activeElement;
     const typing = el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
     const formDirty = ['item', 'amount'].some(id => { const e = document.getElementById(id); return e && e.value; });
-    const modalOpen = !!document.querySelector('.modal-overlay:not(.hidden)');
+    const modalOpen = !!document.querySelector('.modal-overlay:not(.hidden), #historyReceipt[open]');
     return !!(typing || formDirty || modalOpen);
   }
   function refreshWhenIdle(n) {
