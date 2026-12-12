@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.01">
+  <meta name="zplitz-build" content="v4.02">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -766,6 +766,7 @@
     html.zp-native-keyboard #view-chat .zchat-list { min-height:0; }
     html.zp-native-keyboard #view-chat .zchat-help { display:none; }
     #zchatChooseName { justify-self:start; }
+    #zchatToggle:disabled + .pool-switch-slider { opacity:.5; cursor:not-allowed; }
     .zchat-head, .zchat-state-row, .zchat-composer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .zchat-heading { min-width:0; }
     .zchat-heading h2 { font-size: 19px; font-weight: 800; line-height: 1.25; }
@@ -3559,11 +3560,11 @@
         <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 accent-bg-soft accent-text" aria-hidden="true"><i data-lucide="message-circle" class="h-5 w-5"></i></div>
         <div class="min-w-0">
           <h3 id="zchatSettingsTitle" class="font-semibold text-main text-sm" data-i18n="zchat_title">แชททริป</h3>
-          <p class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="zchat_setting_hint">เปิดแท็บแชทสำหรับทริปนี้</p>
+          <p id="zchatSettingHint" class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="zchat_setting_hint">เปิดแท็บแชทสำหรับทริปนี้</p>
         </div>
       </div>
       <label class="pool-switch shrink-0">
-        <input type="checkbox" id="zchatToggle" onchange="toggleTripChat()" aria-labelledby="zchatSettingsTitle">
+        <input type="checkbox" id="zchatToggle" onchange="toggleTripChat()" aria-labelledby="zchatSettingsTitle" aria-describedby="zchatSettingHint">
         <span class="pool-switch-slider"></span>
       </label>
     </div>
@@ -3754,8 +3755,11 @@
       nav_chat: "แชท",
       zchat_title: "แชททริป",
       zchat_setting_hint: "เปิดแชทให้คนที่เข้าทริปนี้ได้",
+      zchat_needs_pin: "ตั้ง PIN ที่ “ล็อคทริปนี้” ก่อนเปิดแชท",
+      sp_disable_with_chat: "ปิด PIN และซ่อนแชท",
+      sp_removed_with_chat: "ปิด PIN และซ่อนแชทแล้ว ข้อความเดิมยังอยู่",
       zchat_link_hint: "PIN หน้าจอไม่ได้เปลี่ยนสิทธิ์การอ่านแชทในฐานข้อมูล",
-      zchat_access_note: "ข้อความใช้สิทธิ์ฐานข้อมูลเดิม ไม่ได้เป็นห้องส่วนตัวที่ PIN ป้องกัน หลีกเลี่ยงการส่งรหัสผ่านหรือข้อมูลอ่อนไหวค่ะ",
+      zchat_access_note: "หลีกเลี่ยงการส่งรหัสผ่านหรือข้อมูลอ่อนไหว",
       zchat_enable: "เปิดแชททริป",
       zchat_name: "ชื่อที่ใช้ในแชท",
       zchat_placeholder: "พิมพ์ข้อความ...",
@@ -3999,9 +4003,12 @@
       sp_update_error: "PIN update not confirmed. Reopen the trip and check again.",
       nav_chat: "Chat",
       zchat_title: "Trip chat",
-      zchat_setting_hint: "Show the chat tab for this trip",
+      zchat_setting_hint: "Turn on chat for this trip",
+      zchat_needs_pin: "Set a trip PIN before turning on chat.",
+      sp_disable_with_chat: "Remove PIN and hide chat",
+      sp_removed_with_chat: "PIN removed and chat hidden. Messages were kept.",
       zchat_link_hint: "The screen PIN does not restrict database access.",
-      zchat_access_note: "Messages follow the existing database permissions, not the screen PIN. Don’t share passwords or sensitive data here.",
+      zchat_access_note: "Avoid sharing passwords or sensitive information.",
       zchat_enable: "Enable trip chat",
       zchat_name: "Chat name",
       zchat_placeholder: "Type a message…",
@@ -6293,7 +6300,7 @@ function settlementRowsSignature(rows) {
       if(!await read(path))throw Error('Trip not found');
       const result=await withTimeout(db.ref(path).transaction(trip=>{
         if(!trip || (screenPinRecord(trip.screenPin)?.salt||null)!==expectedSalt)return;
-        return {...trip,screenPin:pin};
+        return {...trip,screenPin:pin,...(!pin?{hasChat:null}:{})};
       },undefined,false),IO_TIMEOUT);
       if(!result.committed)throw Error('PIN was changed');
       return getAppData(tripId);
@@ -6301,12 +6308,17 @@ function settlementRowsSignature(rows) {
     async function setTripChat(tripId,enabled) {
       await online();const path=screenPinPath(tripId);
       if(!await read(path))throw Error('Trip not found');
-      await write({[path+'/hasChat']:enabled===true?true:null,...(enabled===true?{[path+'/chatUsed']:true}:{})});
+      const on=enabled===true;
+      const r=await withTimeout(db.ref(path).transaction(trip=>{
+        if(!trip || (on && !screenPinRecord(trip.screenPin)))return;
+        return {...trip,hasChat:on?true:null,...(on?{chatUsed:true}:{})};
+      },undefined,false),IO_TIMEOUT);
+      if(!r.committed)throw Error(t('zchat_needs_pin'));
       return getAppData(tripId);
     }
     async function tripChatRef(tripId) {
       await online();const path=screenPinPath(tripId), uid=firebase.auth?.().currentUser?.uid;
-      if(!uid || !(await read(path))?.hasChat)throw Error('Chat unavailable');
+      if(!uid || !tripChatEnabled(await read(path)))throw Error('Chat unavailable');
       return {uid,ref:db.ref('tripChatsV2/'+tripId+'/messages')};
     }
     const writeTripChat = (ref,data) => withTimeout(ref.set(data),IO_TIMEOUT);
@@ -7075,7 +7087,7 @@ function settlementRowsSignature(rows) {
 
   // ============ TABS ============
   function switchTab(tabId, { scrollToTop = true } = {}) {
-    if (tabId === 'view-chat' && !screenTrip(appState)?.hasChat) tabId = 'view-summary';
+    if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
     const previousTab = document.querySelector('.page-view.active')?.id;
     if (tabId === 'view-add' && previousTab && previousTab !== 'view-add') recordFormReturnTab = previousTab;
     closeRecordWheel();
@@ -8697,10 +8709,11 @@ function settlementRowsSignature(rows) {
     if(!trip || !crypto?.subtle)return showToast(t('sp_unavailable'),'error');
     if(!isOnline())return showToast(t('sp_online'),'error');
     const prior=screenPinRecord(trip.screenPin);
-    const setup=screenPinSetup={id:String(trip.id),prior,len:prior?prior.len:6,step:prior?'verify':'new',first:'',digits:'',busy:false};
+    const setup=screenPinSetup={id:String(trip.id),prior,hadChat:tripChatEnabled(trip),len:prior?prior.len:6,step:prior?'verify':'new',first:'',digits:'',busy:false};
     sp('screenPinGateName').textContent=trip.name||'';
     sp('screenPinBack').textContent=t('cancel');
     sp('screenPinRemove').hidden=true;
+    sp('screenPinRemove').textContent=t(setup.hadChat?'sp_disable_with_chat':'sp_disable');
     screenPadOpen(setup,prior?'sp_current':'sp_new6',prior&&!prior.len?'sp_legacy_hint':'sp_note');
   }
   async function screenPadAdvanceSetup(){
@@ -8748,7 +8761,7 @@ function settlementRowsSignature(rows) {
       closeScreenPinGate();
       if(String(appState.activeTripId)!==s.id)return;
       appState=res;updateAllUI();
-      showToast(t(remove?'sp_removed':'sp_saved'),'success');
+      showToast(t(remove?(s.hadChat?'sp_removed_with_chat':'sp_removed'):'sp_saved'),'success');
     }catch{
       if(screenPinSetup===s){
         s.saving=false;s.first='';s.step='new';screenPadRender(s,'sp_new6','sp_note');
@@ -8763,6 +8776,7 @@ function settlementRowsSignature(rows) {
   const tc=id=>document.getElementById(id);
   const tcName=x=>String(x||'').replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,80);
   const tcTrip=()=>screenTrip(appState);
+  const tripChatEnabled=trip=>trip?.hasChat===true&&!!screenPinRecord(trip.screenPin);
   function tripChatMember(){
     let me='';try{me=localStorage.getItem(meKey())||'';}catch{}
     return (appState.participants||[]).includes(me)?me:null;
@@ -8792,20 +8806,25 @@ function settlementRowsSignature(rows) {
     const top=tc('topSettingsBtn');
     if(top){top.classList.toggle('hidden',chat===plan);top.classList.toggle('active',!!tc('view-settings')?.classList.contains('active'));}
     const toggle=tc('zchatToggle');
-    if(toggle){toggle.checked=chat;toggle.disabled=!tcTrip()||tripChatBusy;}
+    const pinSet=!!screenPinRecord(tcTrip()?.screenPin);
+    if(toggle){toggle.checked=chat;toggle.disabled=!pinSet||tripChatBusy;}
+    const hint=tc('zchatSettingHint');
+    if(hint){const key=pinSet?'zchat_setting_hint':'zchat_needs_pin';hint.dataset.i18n=key;hint.textContent=t(key);}
     if(!chat && tc('view-chat')?.classList.contains('active')) switchTab('view-summary');
     else syncTripChat();
   }
   function toggleTripChat(){
     const trip=tcTrip(), desired=tc('zchatToggle').checked;
-    tc('zchatToggle').checked=!!trip?.hasChat;
+    tc('zchatToggle').checked=tripChatEnabled(trip);
     if(!trip || tripChatBusy || !screenUnlocked(trip))return;
+    if(desired&&!screenPinRecord(trip.screenPin))return showToast(t('zchat_needs_pin'),'info');
     if(desired && !trip.hasChat){
       confirmAction(t('zchat_enable'),t('zchat_access_note'),()=>setTripChatUI(trip.id,true));
     }else setTripChatUI(trip.id,false);
   }
   async function setTripChatUI(id,yes){
     if(String(appState.activeTripId)!==String(id) || tripChatBusy || !screenUnlocked(tcTrip()))return;
+    if(yes&&!screenPinRecord(tcTrip()?.screenPin))return showToast(t('zchat_needs_pin'),'info');
     if(!isOnline())return showToast(t('zchat_offline'),'error');
     tripChatBusy=true;tc('zchatToggle').disabled=true;
     try{
@@ -8813,7 +8832,7 @@ function settlementRowsSignature(rows) {
       if(String(appState.activeTripId)!==String(id))return;
       appState=res;updateAllUI();showToast(t(yes?'zchat_enabled':'zchat_disabled'),'success');
     }catch{showToast(t('zchat_connection'),'error');}
-    finally{tripChatBusy=false;updateTripChatNav(!!tcTrip()?.hasChat,!!appState.hasPlan);}
+    finally{tripChatBusy=false;updateTripChatNav(tripChatEnabled(tcTrip()),!!appState.hasPlan);}
   }
   function stopTripChat(){
     const w=tripChatWatch;tripChatWatch=null;
@@ -8851,7 +8870,7 @@ function settlementRowsSignature(rows) {
   }
   async function syncTripChat(force=false){
     const trip=tcTrip(), id=String(trip?.id||'');
-    if(!tc('view-chat')?.classList.contains('active')||!trip?.hasChat||!screenUnlocked(trip)||screenPinGate){
+    if(!tc('view-chat')?.classList.contains('active')||!tripChatEnabled(trip)||!screenUnlocked(trip)||screenPinGate){
       if(tripChatWatch)stopTripChat();return;
     }
     if(tripChatDraftId!==id){
@@ -8872,7 +8891,7 @@ function settlementRowsSignature(rows) {
       if(tripChatWatch!==w)return;
       w.ref=ref;w.uid=uid;w.query=ref.orderByKey().limitToLast(80);
       w.cb=snap=>{
-        if(tripChatWatch!==w || !screenUnlocked(tcTrip()) || screenPinGate)return;
+        if(tripChatWatch!==w || !tripChatEnabled(tcTrip()) || !screenUnlocked(tcTrip()) || screenPinGate)return;
         const rows=[];snap.forEach(c=>{rows.push(c.val());});
         tripChatSetPhase(isOnline()?'':'offline');renderTripChat(rows,uid);
       };
@@ -8882,7 +8901,7 @@ function settlementRowsSignature(rows) {
   async function sendZChat(event){
     event.preventDefault();
     const w=tripChatWatch, input=tc('zchatDraft'), text=input.value.trim();
-    if(!w?.ref||w.busy||tripChatPhase||!text||text.length>1000||w.id!==String(appState.activeTripId)||screenPinGate||!screenUnlocked(tcTrip())||!tcTrip()?.hasChat)return;
+    if(!w?.ref||w.busy||tripChatPhase||!text||text.length>1000||w.id!==String(appState.activeTripId)||screenPinGate||!screenUnlocked(tcTrip())||!tripChatEnabled(tcTrip()))return;
     const member=tripChatMember();
     if(!member)return openMePicker({forChat:true});
     const name=tcName(participantText(member));
@@ -8943,7 +8962,7 @@ function settlementRowsSignature(rows) {
 
   function updatePlanUI() {
     const on = !!(appState && appState.hasPlan);
-    updateTripChatNav(!!screenTrip(appState)?.hasChat,on);
+    updateTripChatNav(tripChatEnabled(screenTrip(appState)),on);
     const tg = document.getElementById('planToggle');
     if (tg) tg.checked = on;
     // ปิดฟีเจอร์ขณะอยู่หน้านี้ → กลับหน้าสรุป
