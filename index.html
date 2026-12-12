@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.93">
+  <meta name="zplitz-build" content="v3.94">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -12972,6 +12972,17 @@ function settlementRowsSignature(rows) {
   const AMOUNT_PAD_CLICK = 'data:audio/wav;base64,UklGRtQEAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YbAEAAAAAO7/VwHbBPIFEwmrBewDtwXRARr5Zvv1+cfybfRY9SL4xfyM/iwHggVUDV0GOv1xBmj+vPu79jj1U/yz9nj9cfv0BTIIvgnmEvkLKg7IA3YEBQMi9wLzrPYD8BPwc/OR9Tf9Ov/JBoMIAgrLCkUHmQowBzkGhf6X/ZT7Tfrt+JH5mv18////FgExAjoE2gXWArL+/v4u/b36g/oC+Oj83PuL/kb/6AMsBiII9QiIBmYJ0gNeAtH/UfxO+7P3LPik+E343fuY/Nn/mAEiA34EmgYfBGIFCgITArH/Hv+B/S/+nf36/XL+vwBmAfMBowLHAs8AdQHf/179Fv4k/E77sPvL/GD9qv5ZAeQBSAPiBPEESAUzBHMDRQGHADL+9vxg/OD7DvxE/HL9pv6b/6sAewHvAW4CxAECAt8A+//j/0n/o/4u/x7/3P9VADYBLgG7AecBggEAAVQAsf+K/qH9g/0L/Wj9zP09/k7/eAAaAUgCogK0At4ClgK9AQYBOgBs/5D+Xf7r/TL+JP73/iH/8/8yALEAxwC4AL8AcwATAKn/e/9e/2v/mf/P/zwAnwAXATEBWwFGAQYBtQAyAJb/F/+r/k/+Nv5A/pX++f6J/wYArgADAVgBlAGEAUgB8gCoAB8A0v+G/zP/O/8z/1r/i/+5//7/LQBAAEcAJQAgAN//wP+P/4f/jP+X/8L/BgBEAI0AvQDiAPMA6AC0AHMAKQDP/3v/Nv8N//n+Bf8k/1n/qv/0/zgAfwCmALwAtACoAHgAUwAbAPr/zv++/7n/vP/U/+n//v8VACAAIAAWAP//4v/G/7D/nP+b/53/t//W/wUAMgBaAH4AlQCeAJUAdwBUACEA8/+//5v/f/9v/3X/h/+h/8f/7f8PADAARABRAE0ARwA0ACMADwD9//T/7f/y//n/AwAQABgAHwAbABUACAD1/+H/zv+8/7P/sv+5/8r/4P/9/xkANABLAFkAXgBbAEsAOAAdAAIA5//R/8L/uv+6/8H/z//e//D/AQAOABcAGwAaABYADwAIAAIA/f/9////BAALABMAGQAdAB4AGgASAAYA+f/q/93/0v/L/8r/z//Z/+f/+P8JABoAJwAwADUAMwAtACIAFQAHAPn/7v/m/+L/4f/k/+n/8P/3//3/AgAEAAUABAABAP7//P/7//v//v8CAAcADQATABcAGQAYABUADwAHAP3/9P/r/+T/4P/e/+H/5v/u//f/AQAKABIAGAAbABsAGAATAA4ABwABAPv/+P/1//X/9v/4//r//P/+/////v/+//z/+v/5//j/+P/6//3/AQAFAAoADgARABIAEgAQAAwABwABAPv/9f/x/+7/7f/t//D/9P/5//7/AwAHAAoADAAMAAwACgAHAAUAAgAAAP///v/+//7//////wAAAAD///7//P/7//n/+P/4//n/+v/9////AgAFAAcACQAKAAoACQAHAAQAAgD///3/+//6//n/+f/6//v//f/+/wAAAQACAAIAAgACAAIAAgABAAEAAQAAAAAAAAABAAEAAQAAAAAAAAAAAP//////////////////AAAAAAAAAAAAAAAAAAA=';
   let amountPadClickAudio, amountPadAudioContext, amountPadClickBuffer, amountPadClock;
   let amountPadContextTried = false;
+  let zplitzAudioContextUnavailable = false;
+  function getZplitzAudioContext() {
+    if (amountPadAudioContext && amountPadAudioContext.state !== 'closed') return amountPadAudioContext;
+    if (zplitzAudioContextUnavailable) return null;
+    try {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (Context) return amountPadAudioContext = new Context({ latencyHint:'interactive' });
+    } catch {}
+    zplitzAudioContextUnavailable = true;
+    return null;
+  }
   function prepareAmountPadAudio(resume = false) {
     if (document.hidden || !isAmountPadVisible()) return;
     if (!amountPadClickAudio) {
@@ -12991,9 +13002,7 @@ function settlementRowsSignature(rows) {
     if (!amountPadContextTried || amountPadAudioContext?.state === 'closed') {
       amountPadContextTried = true;
       try {
-        const Context = window.AudioContext || window.webkitAudioContext;
-        if (Context) {
-          amountPadAudioContext = new Context({ latencyHint: 'interactive' });
+        if (getZplitzAudioContext()) {
           // The embedded mono PCM has a standard 44-byte WAV header.
           // Read it once on opening the pad; key presses don't decode or seek.
           const raw = Uint8Array.from(atob(AMOUNT_PAD_CLICK.split(',')[1]), c => c.charCodeAt(0));
@@ -13039,6 +13048,99 @@ function settlementRowsSignature(rows) {
       if (!fallback.ended && fallback.currentTime > 0) fallback.currentTime = 0;
       fallback.play()?.catch(() => {});
     } catch {}
+  }
+
+  // One quiet tap for an actual app control. The numeric keypad keeps its own sample.
+  const APP_BUTTON_TAP = 'data:audio/wav;base64,UklGRmQFAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YUAFAAAAAFEA/wDHAW0CzQLdAqoCQgKuAeMA0P9o/rb86PpM+UL4IPgU+Rb73/3/APIDRwa4BzUI4gcAB9AFgAQbA5IByP+v/Vz7DPke9/z1+/VB97P5+PyNAOMDggYkCLoIbgiEB0YG6ASAAwMCWABt/kn8Gvot+OH2hvZN9y756/sa/z4C4wS5BqMHsgcaBxwG8gS7A30CJgGi/+r9EPxG+tP4AvgN+Ar54/pX/QcAjQKVBOcFeAZdBsYF6QTvA+4C5gHIAIX/Gv6X/Cj7BPpn+Xz5VPrZ+9f9AwAOArQDygRFBTYFwgQTBEoDfAKpAcgAyv+t/nn9TfxU+7v6qPou+0L8w/16/ykBlwKdAykEQgT/A4MD6QJGAqEB9QA4AGL/df6C/aT8/vuz+9n7dfx2/b3+GgBfAWUCEgNhA1sDFwOsAjACrwEtAaQACwBg/6T+5/0+/cX8lfy9/D/9D/4Q/yEAHQHnAW4CrAKoAnQCIgLBAV0B+ACOABoAlv8G/3L+6/2F/VL9Yf22/Un+CP/b/6UAUAHKAQ0CHAIAAscBgAE0AeYAlgBBAOL/d/8G/5f+OP76/ef9Cf5e/t7+eP8aAK8AJwF4AZ8BoAGEAVYBHgHjAKcAagAoAN7/jP81/+H+m/5t/mL+ff6+/h//lP8PAIEA3gAdAT4BQgEvAQ0B4wC3AIoAXAArAPX/uP93/zf//v7V/sP+zf70/jT/h//j/z0AiwDFAOkA9gDwANwAvwCeAH0AWwA4ABMA6P+6/4r/W/8z/xn/EP8d/z7/cf+w//X/NgBuAJgAsAC5ALQApACPAHcAXgBFACwAEADx/9D/rP+K/2z/Vv9N/1P/aP+L/7j/6f8aAEYAZwB+AIgAiAB/AHEAYABOADwAKgAXAAIA6v/R/7j/oP+M/4D/ff+F/5j/s//U//j/GwA5AE8AXgBkAGIAWwBRAEUAOAArAB4AEAABAPH/3//N/7z/rv+k/6L/pv+y/8T/2//0/w0AIwA1AEAARgBHAEMAPQA1ACwAIwAaABAABgD8//D/4//X/8z/w/++/77/w//N/9r/6//8/w0AGwAnAC4AMQAxAC8AKgAkAB4AGAASAAwABQD9//X/7f/l/93/1//T/9L/1f/b/+P/7v/6/wUADwAYAB4AIQAiACEAHgAaABYAEgAOAAoABgABAPz/9//x/+z/5//k/+L/4v/k/+j/7v/1//3/BAAKABAAEwAWABYAFQAUABEADwAMAAoABwAEAAIA/v/7//j/9P/x/+//7f/t/+3/8P/z//f/+/8AAAQACAALAA0ADgAOAA0ADAAKAAkABwAGAAQAAgABAP///f/7//n/9//1//X/9P/1//b/+P/6//3///8CAAQABgAHAAgACAAIAAcABgAGAAUABAADAAIAAQAAAP///v/9//z/+//6//r/+f/6//v//P/9//7/AAABAAIAAwAEAAQABAAEAAQAAwADAAMAAgACAAEAAQAAAAAA//////7//f/9//3//f/9//3//v/+//////8AAAEAAQACAAIAAgACAAIAAgACAAEAAQABAAEAAQAAAAAAAAAAAP////////////////////////////8AAAAAAAAAAAEAAQABAAEAAQABAAEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+  let buttonTapMedia, buttonTapBuffer, buttonTapContext, buttonTapClock;
+  let buttonTapSerial = 0, buttonTapPrimed = false, buttonTapLast = -Infinity;
+  function appTapControl(target) {
+    const el = target?.closest?.('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], summary');
+    if (!el || el.matches(':disabled')) return null;
+    return el.closest('#calcStrip, #amountUseWebPad, [aria-disabled="true"], [hidden], [inert]') ? null : el;
+  }
+  function prepareButtonTap() {
+    if (!buttonTapPrimed) {
+      buttonTapPrimed = true;
+      try {
+        const session = navigator.audioSession;
+        if (session?.type === 'auto') session.type = 'transient';
+      } catch {}
+      try {
+        buttonTapMedia = new Audio();
+        buttonTapMedia.preload = 'auto';
+        buttonTapMedia.src = APP_BUTTON_TAP;
+        buttonTapMedia.load();
+      } catch {}
+    }
+    const ctx = getZplitzAudioContext();
+    if (ctx && buttonTapContext !== ctx) {
+      buttonTapContext = ctx;
+      buttonTapBuffer = null;
+      buttonTapClock = { at: performance.now(), time: ctx.currentTime };
+      try {
+        const raw = Uint8Array.from(atob(APP_BUTTON_TAP.split(',')[1]), c => c.charCodeAt(0));
+        const pcm = new DataView(raw.buffer);
+        const count = pcm.getUint32(40, true) / 2;
+        const sample = ctx.createBuffer(1, count, pcm.getUint32(24, true));
+        const channel = sample.getChannelData(0);
+        for (let i = 0; i < count; i++) channel[i] = pcm.getInt16(44 + 2*i, true) / 32768;
+        buttonTapBuffer = sample;
+      } catch {}
+    }
+    return ctx;
+  }
+  function startButtonTap(ctx) {
+    if (ctx?.state !== 'running' || !buttonTapBuffer || document.hidden) return false;
+    const now = performance.now(), time = ctx.currentTime;
+    if (time > buttonTapClock.time) buttonTapClock = { at:now, time };
+    if (now - buttonTapClock.at >= 95) return false;
+    try {
+      const source = ctx.createBufferSource();
+      source.buffer = buttonTapBuffer;
+      source.connect(ctx.destination);
+      source.onended = () => source.disconnect();
+      source.start(0);
+      return true;
+    } catch { return false; }
+  }
+  function playButtonTap() {
+    const now = performance.now();
+    if (document.hidden || now - buttonTapLast < 20) return;
+    buttonTapLast = now;
+    const attempt = ++buttonTapSerial;
+    const ctx = prepareButtonTap();
+    if (startButtonTap(ctx)) return;
+    let resume;
+    if (ctx && ctx.state !== 'running') {
+      try { resume = ctx.resume(); } catch {}
+    }
+    // Never play both channels for a tap. Only use a fallback that's already loaded.
+    const media = buttonTapMedia;
+    if (media?.readyState >= 2) {
+      try {
+        if (media.currentTime > 0) media.currentTime = 0;
+        media.play()?.catch(() => {});
+        resume?.catch(() => {});
+        return;
+      } catch {}
+    }
+    resume?.then(() => {
+      if (attempt !== buttonTapSerial || performance.now() - now > 70) return;
+      buttonTapClock = { at:performance.now(), time:ctx.currentTime };
+      startButtonTap(ctx);
+    }).catch(() => {});
+  }
+  function initAppButtonSound() {
+    document.addEventListener('pointerdown', event => {
+      if (event.isTrusted && event.isPrimary && event.button === 0 && !document.hidden && appTapControl(event.target)) {
+        prepareButtonTap();
+      }
+    }, { capture:true, passive:true });
+    document.addEventListener('click', event => {
+      // Capture before handlers replace buttons, without stopping normal clicks or submit.
+      if (event.isTrusted && event.button === 0 && appTapControl(event.target)) playButtonTap();
+    }, true);
   }
 
   function initAmountWebPad() {
@@ -13578,6 +13680,7 @@ function settlementRowsSignature(rows) {
 
     initPullToRefresh();
     initCalcStrip();
+    initAppButtonSound();
 
     // Live sync: มีคนอื่นแก้ข้อมูลทริปนี้ → โหลดใหม่เงียบๆ (รอถ้าผู้ใช้กำลังกรอกฟอร์ม/เปิด dialog)
     FB.onRemoteChange(() => {
