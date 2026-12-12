@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.04">
+  <meta name="zplitz-build" content="v4.05">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -8815,6 +8815,23 @@ function settlementRowsSignature(rows) {
     let me='';try{me=localStorage.getItem(meKey())||'';}catch{}
     return (appState.participants||[]).includes(me)?me:null;
   }
+  function tripChatMemberId(name){
+    return (appState.participantProfiles||[]).find(p=>p.name===name)?.id || null;
+  }
+  // Sides belong to the picked trip member, not the device's anonymous login.
+  // Older messages only have a name snapshot; use it when it identifies one current member.
+  function tripChatMine(member){
+    if(!member)return ()=>false;
+    const id=tripChatMemberId(member), names=new Map();
+    for(const p of (appState.participants||[])){
+      for(const snapshot of [tcName(p),tcName(participantText(p))]){
+        if(!snapshot)continue;
+        if(!names.has(snapshot))names.set(snapshot,p);
+        else if(names.get(snapshot)!==p)names.set(snapshot,null);
+      }
+    }
+    return m=>m.memberId==null ? names.get(tcName(m.name))===member : !!id && m.memberId===id;
+  }
   function paintTripChatIdentity(){
     const who=tripChatMember(),btn=tc('zchatChooseName');
     if(!btn)return;
@@ -8887,12 +8904,13 @@ function settlementRowsSignature(rows) {
     view.style.setProperty('--zchat-key-top',top+'px');
     view.style.setProperty('--zchat-key-height',Math.max(0,edge-top)+'px');
   }
-  function renderTripChat(rows,self){
-    const list=tc('zchatList'),bottom=list.scrollHeight-list.scrollTop-list.clientHeight<88,frag=document.createDocumentFragment();
+  function renderTripChat(rows){
+    const list=tc('zchatList'),top=list.scrollTop,bottom=list.scrollHeight-top-list.clientHeight<88,frag=document.createDocumentFragment();
+    const mine=tripChatMine(tripChatMember());
     const date=new Intl.DateTimeFormat(getLang(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
     for(const m of rows){
       if(typeof m?.text!=='string'||!m.text.trim()||m.text.length>1000 || typeof m.uid!=='string')continue;
-      const div=document.createElement('article');div.dataset.screenPinLiteral='';div.className='zchat-message'+(m.uid===self?' mine':'');
+      const div=document.createElement('article');div.dataset.screenPinLiteral='';div.className='zchat-message'+(mine(m)?' mine':'');
       const who=document.createElement('p');who.className='zchat-message-name';who.textContent=tcName(m.name)||t('zchat_guest');
       const txt=document.createElement('p');txt.className='zchat-message-text';txt.textContent=m.text;
       const at=document.createElement('time');at.className='zchat-time';
@@ -8900,7 +8918,7 @@ function settlementRowsSignature(rows) {
       div.append(who,txt,at);frag.append(div);
     }
     if(!frag.childNodes.length){const e=document.createElement('p');e.className='zchat-placeholder';e.textContent=t('zchat_empty');frag.append(e);}
-    list.replaceChildren(frag);if(bottom)list.scrollTop=list.scrollHeight;
+    list.replaceChildren(frag);list.scrollTop=bottom?list.scrollHeight:top;
   }
   async function syncTripChat(force=false){
     const trip=tcTrip(), id=String(trip?.id||'');
@@ -8927,7 +8945,8 @@ function settlementRowsSignature(rows) {
       w.cb=snap=>{
         if(tripChatWatch!==w || !tripChatEnabled(tcTrip()) || !screenUnlocked(tcTrip()) || screenPinGate)return;
         const rows=[];snap.forEach(c=>{rows.push(c.val());});
-        tripChatSetPhase(isOnline()?'':'offline');renderTripChat(rows,uid);
+        w.rows=rows;
+        tripChatSetPhase(isOnline()?'':'offline');renderTripChat(rows);
       };
       w.query.on('value',w.cb,()=>{if(tripChatWatch===w)tripChatSetPhase('connection');});
     }catch{if(tripChatWatch===w)tripChatSetPhase('connection');}
@@ -8938,10 +8957,10 @@ function settlementRowsSignature(rows) {
     if(!w?.ref||w.busy||tripChatPhase||!text||text.length>1000||w.id!==String(appState.activeTripId)||screenPinGate||!screenUnlocked(tcTrip())||!tripChatEnabled(tcTrip()))return;
     const member=tripChatMember();
     if(!member)return openMePicker({forChat:true});
-    const name=tcName(participantText(member));
+    const name=tcName(participantText(member)), memberId=tripChatMemberId(member);
     let draft=tripChatPending.get(w.id);
-    if(!draft || draft.data.text!==text || draft.data.name!==name) {
-      draft={ref:w.ref.push(),data:{text,name,uid:w.uid,at:firebase.database.ServerValue.TIMESTAMP}};
+    if(!draft || draft.member!==member || draft.data.text!==text || draft.data.name!==name || (draft.data.memberId??null)!==memberId) {
+      draft={member,ref:w.ref.push(),data:{text,name,uid:w.uid,at:firebase.database.ServerValue.TIMESTAMP,...(memberId?{memberId}:{})}};
       tripChatPending.set(w.id,draft);
     }
     w.busy=true;tripChatSetPhase(tripChatPhase);
@@ -9768,6 +9787,8 @@ function settlementRowsSignature(rows) {
     renderMyBalance();
     updateHistoryUI();
     paintTripChatIdentity();
+    const chat=tripChatWatch;
+    if(chat?.id===String(appState.activeTripId) && chat.rows && tripChatEnabled(tcTrip()) && screenUnlocked(tcTrip()) && !screenPinGate) renderTripChat(chat.rows);
   }
   function pickMe(i) {
     const p = (appState.participants || [])[i];
