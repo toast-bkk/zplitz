@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.96">
+  <meta name="zplitz-build" content="v3.97">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1530,7 +1530,14 @@
     }
     /* The phone keypad is only an extension of the existing amount calc strip. */
     .zp-amount-pad { display: none; }
-    .calc-strip.zp-number-native .calc-strip-inner { display: none; }
+    .calc-strip.zp-number-native .calc-strip-inner {
+      justify-content: flex-end;
+      padding: 0 5px;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    .calc-strip.zp-number-native .calc-strip-inner > :not(.zp-use-web-pad) { display: none; }
     .calc-strip.zp-number-modal { z-index: 91; }
     #inputModal.zp-number-pad-open {
       padding-bottom: calc(12px + var(--zp-number-pad-inset, 0px));
@@ -1538,20 +1545,29 @@
     .zp-use-web-pad {
       display: grid;
       place-items: center;
-      width: 52px;
-      min-block-size: 44px;
-      margin: 4px auto 0;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface);
-      color: var(--primary);
-      font-size: 14px;
-      font-weight: 700;
+      flex: 0 0 44px;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 9px;
+      background: var(--primary);
+      color: var(--primary-text);
       touch-action: manipulation;
     }
     .zp-use-web-pad[hidden] { display: none; }
     .zp-pad-switch-icon { display: block; width: 22px; height: 22px; pointer-events: none; }
-    .zp-use-web-pad:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .zp-use-web-pad:active { background: var(--primary-hover); }
+    .zp-use-web-pad:focus-visible { outline: 2px solid var(--primary-text); outline-offset: -4px; }
+    @media (max-width: 365px) {
+      .calc-strip.zp-switch-inline .calc-strip-inner { flex-wrap: wrap; }
+      .calc-strip.zp-switch-inline .calc-preview {
+        flex: 0 0 100%;
+        box-sizing: border-box;
+        padding: 0 4px 2px;
+      }
+      .calc-strip.zp-switch-inline .calc-btn { flex: 1 0 auto; }
+    }
     .calc-strip.zp-mobile-amount-pad .zp-amount-pad {
       display: grid;
       grid-template-columns: repeat(3,minmax(0,1fr));
@@ -3021,8 +3037,8 @@
           <button type="button" class="calc-btn" data-op="*" aria-label="คูณ">×</button>
           <button type="button" class="calc-btn" data-op="/" aria-label="หาร">÷</button>
           <button type="button" class="calc-btn calc-eq" data-op="=" aria-label="เท่ากับ">=</button>
+          <button type="button" id="amountUseWebPad" class="zp-use-web-pad" aria-label="สลับไปแป้นตัวเลขในแอป" hidden><svg class="zp-pad-switch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="12" rx="2.4"/><path d="M6.7 7h.2m4.9 0h.2m4.9 0h.2m-10.2 4h.2m3.6 0h6.3M7 20h10m-8-2-2 2 2 2m6-4 2 2-2 2"/></svg></button>
         </div>
-        <button type="button" id="amountUseWebPad" class="zp-use-web-pad" aria-label="สลับไปแป้นตัวเลขในแอป" hidden><svg class="zp-pad-switch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="12" rx="2.4"/><path d="M6.7 7h.2m4.9 0h.2m4.9 0h.2m-10.2 4h.2m3.6 0h6.3M7 20h10m-8-2-2 2 2 2m6-4 2 2-2 2"/></svg></button>
         <div id="amountWebPad" class="zp-amount-pad" role="group" aria-label="แป้นจำนวนเงิน" aria-hidden="true">
           <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
           <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
@@ -12943,6 +12959,7 @@ function settlementRowsSignature(rows) {
     setPhoneNumericMode(input);
     strip.classList.toggle('zp-mobile-amount-pad', visible);
     strip.classList.toggle('zp-number-native', native && !isLegacyCalcField(input));
+    strip.classList.toggle('zp-switch-inline', native && isLegacyCalcField(input));
     strip.classList.toggle('zp-number-modal', !!modal);
     document.getElementById('inputModal')?.classList.toggle('zp-number-pad-open', !!modal && visible);
     pad.setAttribute('aria-hidden', String(!visible));
