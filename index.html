@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v3.95">
+  <meta name="zplitz-build" content="v3.96">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1536,10 +1536,11 @@
       padding-bottom: calc(12px + var(--zp-number-pad-inset, 0px));
     }
     .zp-use-web-pad {
-      display: block;
-      width: 100%;
+      display: grid;
+      place-items: center;
+      width: 52px;
       min-block-size: 44px;
-      margin-top: 4px;
+      margin: 4px auto 0;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--surface);
@@ -1549,6 +1550,7 @@
       touch-action: manipulation;
     }
     .zp-use-web-pad[hidden] { display: none; }
+    .zp-pad-switch-icon { display: block; width: 22px; height: 22px; pointer-events: none; }
     .zp-use-web-pad:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
     .calc-strip.zp-mobile-amount-pad .zp-amount-pad {
       display: grid;
@@ -1590,9 +1592,9 @@
     .zp-amount-pad button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
     .zp-amount-pad .zp-pad-device {
       grid-area: 5 / 1;
-      font-size: 12px;
+      display: grid;
+      place-items: center;
       padding-inline: 4px;
-      white-space: nowrap;
     }
     .zp-amount-pad .zp-pad-done {
       grid-row: 5;
@@ -3020,13 +3022,13 @@
           <button type="button" class="calc-btn" data-op="/" aria-label="หาร">÷</button>
           <button type="button" class="calc-btn calc-eq" data-op="=" aria-label="เท่ากับ">=</button>
         </div>
-        <button type="button" id="amountUseWebPad" class="zp-use-web-pad" hidden>ใช้แป้นเว็บ</button>
+        <button type="button" id="amountUseWebPad" class="zp-use-web-pad" aria-label="สลับไปแป้นตัวเลขในแอป" hidden><svg class="zp-pad-switch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="12" rx="2.4"/><path d="M6.7 7h.2m4.9 0h.2m4.9 0h.2m-10.2 4h.2m3.6 0h6.3M7 20h10m-8-2-2 2 2 2m6-4 2 2-2 2"/></svg></button>
         <div id="amountWebPad" class="zp-amount-pad" role="group" aria-label="แป้นจำนวนเงิน" aria-hidden="true">
           <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
           <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
           <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
           <button type="button" class="zp-pad-utility" data-key="." aria-label="จุดทศนิยม">.</button><button type="button" data-key="0">0</button><button type="button" class="zp-pad-utility" data-key="backspace" aria-label="ลบตัวล่าสุด">⌫</button>
-          <button type="button" class="zp-pad-device" data-key="device" aria-label="ใช้แป้นของเครื่อง">แป้นเครื่อง</button><button type="button" class="zp-pad-done" data-key="done">เสร็จ</button>
+          <button type="button" class="zp-pad-device" data-key="device" aria-label="สลับไปคีย์บอร์ดของเครื่อง"><svg class="zp-pad-switch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="12" rx="2.4"/><path d="M6.7 7h.2m4.9 0h.2m4.9 0h.2m-10.2 4h.2m3.6 0h6.3M7 20h10m-8-2-2 2 2 2m6-4 2 2-2 2"/></svg></button><button type="button" class="zp-pad-done" data-key="done">เสร็จ</button>
         </div>
       </div>
     </div>
@@ -12946,14 +12948,13 @@ function settlementRowsSignature(rows) {
     pad.setAttribute('aria-hidden', String(!visible));
     useWeb.hidden = !native;
     const en = getLang() === 'en';
-    useWeb.textContent = en ? 'Use web keypad' : 'ใช้แป้นเว็บ';
+    useWeb.setAttribute('aria-label', en ? 'Switch to in-app keypad' : 'สลับไปแป้นตัวเลขในแอป');
     if (visible) {
       pad.setAttribute('aria-label', en ? 'Numeric keypad' : 'แป้นตัวเลข');
       pad.querySelector('[data-key="backspace"]').setAttribute('aria-label', en ? 'Delete last character' : 'ลบตัวล่าสุด');
       pad.querySelector('[data-key="."]').setAttribute('aria-label', en ? 'Decimal point' : 'จุดทศนิยม');
       const deviceKey = pad.querySelector('[data-key="device"]');
-      deviceKey.textContent = en ? 'Device keys' : 'แป้นเครื่อง';
-      deviceKey.setAttribute('aria-label', en ? 'Use device keypad' : 'ใช้แป้นของเครื่อง');
+      deviceKey.setAttribute('aria-label', en ? 'Switch to keyboard' : 'สลับไปคีย์บอร์ดของเครื่อง');
       pad.querySelector('[data-key="done"]').textContent = en ? 'Done' : 'เสร็จ';
     }
   }
