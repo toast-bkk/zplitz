@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.10">
+  <meta name="zplitz-build" content="v4.11">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -3764,7 +3764,7 @@
       </button>
     </div>
 
-    <button onclick="switchTab('view-history')" class="nav-item flex flex-col items-center" data-target="view-history">
+    <button onclick="openHistoryFromNav()" class="nav-item flex flex-col items-center" data-target="view-history">
       <div class="nav-icon-wrap"><i data-lucide="history"></i><b class="nav-count-badge" id="navHistoryBadge" aria-hidden="true" hidden></b></div>
       <span data-i18n="nav_history">ประวัติ</span>
     </button>
@@ -7297,6 +7297,14 @@ function settlementRowsSignature(rows) {
   }, true);
 
   // ============ TABS ============
+  function openHistoryFromNav() {
+    if (document.getElementById('view-history')?.classList.contains('active')) {
+      closeRecordWheel();
+      if (jumpToBottomHistoryNotice()) return;
+    }
+    switchTab('view-history');
+  }
+
   function switchTab(tabId, { scrollToTop = true } = {}) {
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
     const previousTab = document.querySelector('.page-view.active')?.id;
@@ -12618,6 +12626,7 @@ function settlementRowsSignature(rows) {
   const HISTORY_REVIEW_PREFIX = 'zp_history_review_v1:';
   const historyReviewKey = tripId => HISTORY_REVIEW_PREFIX + String(tripId);
   const HISTORY_REVIEW_FLAG = 'check|';
+  const HISTORY_REVIEW_NOTICE_STATES = ['changed', 'flagged', 'new'];
   const HISTORY_STAMP_EDGE = 'M27.71 2.09Q30.00 4.40 32.29 2.09A28 28 0 0 1 44.55 6.08Q45.05 9.29 48.26 8.77A28 28 0 0 1 55.83 19.20Q54.35 22.09 57.25 23.56A28 28 0 0 1 57.25 36.44Q54.35 37.91 55.83 40.80A28 28 0 0 1 48.26 51.23Q45.05 50.71 44.55 53.92A28 28 0 0 1 32.29 57.91Q30.00 55.60 27.71 57.91A28 28 0 0 1 15.45 53.92Q14.95 50.71 11.74 51.23A28 28 0 0 1 4.17 40.80Q5.65 37.91 2.75 36.44A28 28 0 0 1 2.75 23.56Q5.65 22.09 4.17 19.20A28 28 0 0 1 11.74 8.77Q14.95 9.29 15.45 6.08A28 28 0 0 1 27.71 2.09Z';
   function readHistoryReviewMarks(tripId) {
     if (!tripId) return new Map();
@@ -12689,7 +12698,7 @@ function settlementRowsSignature(rows) {
   }
   function renderHistoryReviewSummary(bills, marks, viewer = historyReviewViewer()) {
     const summary = document.getElementById('historyReviewSummary');
-    const counts = {changed: 0, flagged: 0, new: 0};
+    const counts = Object.fromEntries(HISTORY_REVIEW_NOTICE_STATES.map(state => [state, 0]));
     for (const bill of bills) {
       const state = historyReviewStatus(bill, marks, viewer);
       if (Object.hasOwn(counts,state)) counts[state]++;
@@ -12708,11 +12717,46 @@ function settlementRowsSignature(rows) {
     summary.hidden = !markup;
   }
   let historyReviewJumpTarget, historyReviewJumpTimer;
-  function jumpToHistoryReview(state) {
-    if (!['new','changed','flagged'].includes(state)) return;
+  function jumpToBottomHistoryNotice() {
+    if (!appState.activeTripId) return false;
     const list = document.getElementById('historyList');
-    const scroller = document.getElementById('appContent');
-    if (!list || !scroller || !document.getElementById('view-history')?.classList.contains('active')) return;
+    if (!list) return false;
+    const bills = historyBills(appState.history);
+    const marks = readHistoryReviewMarks(appState.activeTripId);
+    const viewer = historyReviewViewer();
+    // Use the same order as the full history, not just the filtered cards.
+    const ordered = Object.values(groupHistoryBillsByDate(bills)).flat();
+    let target;
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const bill = ordered[i];
+      if (HISTORY_REVIEW_NOTICE_STATES.includes(historyReviewStatus(bill, marks, viewer))) {
+        target = bill;
+        break;
+      }
+    }
+    if (!target) return false;
+    const id = String(target.id);
+    const findRow = () => Array.from(list.querySelectorAll('.history-review-card[data-hid]'))
+      .find(row => row.dataset.hid === id);
+    let row = findRow();
+    if (!row && historyFilter !== 'all' && historyFilter !== target.category) {
+      historyFilter = 'all';
+      renderHistoryFilters();
+      updateHistoryUI();
+      row = findRow();
+    }
+    const search = document.getElementById('historySearch');
+    if (!row && search?.value) {
+      search.value = '';
+      updateHistoryUI();
+      row = findRow();
+    }
+    return scrollToHistoryReviewRow(row);
+  }
+  function jumpToHistoryReview(state) {
+    if (!HISTORY_REVIEW_NOTICE_STATES.includes(state)) return;
+    const list = document.getElementById('historyList');
+    if (!list || !document.getElementById('view-history')?.classList.contains('active')) return;
     const findRow = () => list.querySelector(`.history-review-card[data-review-outline="${state}"]`);
     let row = findRow();
     if (!row) {
@@ -12736,7 +12780,11 @@ function settlementRowsSignature(rows) {
       }
       row = findRow();
     }
-    if (!row) return;
+    scrollToHistoryReviewRow(row);
+  }
+  function scrollToHistoryReviewRow(row) {
+    const scroller = document.getElementById('appContent');
+    if (!row || !scroller) return false;
     if (historyReviewJumpTarget) historyReviewJumpTarget.classList.remove('history-review-target');
     clearTimeout(historyReviewJumpTimer);
     historyReviewJumpTarget = row;
@@ -12752,6 +12800,7 @@ function settlementRowsSignature(rows) {
     const gap = Math.max(pinned + 8, (scroller.clientHeight - item.height + pinned) / 2);
     const top = scroller.scrollTop + item.top - viewport.top - gap;
     scroller.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    return true;
   }
 
   function historyReviewTitle(state, pending) {
@@ -12822,6 +12871,16 @@ function settlementRowsSignature(rows) {
         event.key === historyReviewKey(appState.activeTripId))) updateHistoryUI();
   });
 
+  function groupHistoryBillsByDate(bills) {
+    const groups = {};
+    const dateLocale = getLang() === 'en' ? 'en-US' : 'th-TH';
+    for (const bill of bills) {
+      const key = new Date(bill.date).toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' });
+      (groups[key] || (groups[key] = [])).push(bill);
+    }
+    return groups;
+  }
+
   function updateHistoryUI() {
     // Filter by category
     const marks = readHistoryReviewMarks(appState.activeTripId);
@@ -12868,15 +12927,7 @@ function settlementRowsSignature(rows) {
       return;
     }
 
-    // Group by date (locale-aware)
-    const groups = {};
-    const dateLocale = getLang() === 'en' ? 'en-US' : 'th-TH';
-    filtered.forEach(h => {
-      const d = new Date(h.date);
-      const key = d.toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' });
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(h);
-    });
+    const groups = groupHistoryBillsByDate(filtered);
 
     let html = '';
     for (const key in groups) {
