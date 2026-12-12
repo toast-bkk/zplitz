@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.02">
+  <meta name="zplitz-build" content="v4.03">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -764,14 +764,13 @@
       padding-bottom:8px;
     }
     html.zp-native-keyboard #view-chat .zchat-list { min-height:0; }
-    html.zp-native-keyboard #view-chat .zchat-help { display:none; }
     #zchatChooseName { justify-self:start; }
     #zchatToggle:disabled + .pool-switch-slider { opacity:.5; cursor:not-allowed; }
     .zchat-head, .zchat-state-row, .zchat-composer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .zchat-heading { min-width:0; }
     .zchat-heading h2 { font-size: 19px; font-weight: 800; line-height: 1.25; }
     .zchat-heading p { color:var(--text-2); font-size:12px; overflow:hidden;text-overflow:ellipsis; white-space:nowrap; }
-    .zchat-help, .zchat-status { color:var(--text-2); font-size:11px; min-height:0; }
+    .zchat-status { color:var(--text-2); font-size:11px; min-height:0; }
     .zchat-state-row:has(.zchat-status:empty):not(:has(button:not([hidden]))) { display:none; }
     .zchat-quiet-btn { flex-shrink:0; min-height:38px; padding:5px 9px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--primary); font-size:11px; font-weight:700; }
     .zchat-list { flex:1 1 auto; min-height:50px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; display:flex; flex-direction:column; gap:9px; padding:4px 1px 9px; }
@@ -3430,7 +3429,6 @@
   <div class="zchat-head">
     <div class="zchat-heading"><h2 id="zchatTitle" data-i18n="zchat_title">แชททริป</h2><p id="zchatTripName" data-zchat-literal></p></div>
   </div>
-  <p class="zchat-help" data-i18n="zchat_link_hint">PIN หน้าจอไม่ได้เปลี่ยนสิทธิ์การอ่านแชทในฐานข้อมูล</p>
   <div class="zchat-state-row">
     <p id="zchatStatus" class="zchat-status" aria-live="polite"></p>
     <button id="zchatRetry" type="button" class="zchat-quiet-btn" onclick="syncTripChat(true)" hidden data-i18n="zchat_retry">ลองอีกครั้ง</button>
@@ -3758,7 +3756,6 @@
       zchat_needs_pin: "ตั้ง PIN ที่ “ล็อคทริปนี้” ก่อนเปิดแชท",
       sp_disable_with_chat: "ปิด PIN และซ่อนแชท",
       sp_removed_with_chat: "ปิด PIN และซ่อนแชทแล้ว ข้อความเดิมยังอยู่",
-      zchat_link_hint: "PIN หน้าจอไม่ได้เปลี่ยนสิทธิ์การอ่านแชทในฐานข้อมูล",
       zchat_access_note: "หลีกเลี่ยงการส่งรหัสผ่านหรือข้อมูลอ่อนไหว",
       zchat_enable: "เปิดแชททริป",
       zchat_name: "ชื่อที่ใช้ในแชท",
@@ -4007,7 +4004,6 @@
       zchat_needs_pin: "Set a trip PIN before turning on chat.",
       sp_disable_with_chat: "Remove PIN and hide chat",
       sp_removed_with_chat: "PIN removed and chat hidden. Messages were kept.",
-      zchat_link_hint: "The screen PIN does not restrict database access.",
       zchat_access_note: "Avoid sharing passwords or sensitive information.",
       zchat_enable: "Enable trip chat",
       zchat_name: "Chat name",
