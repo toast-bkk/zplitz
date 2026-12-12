@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.09">
+  <meta name="zplitz-build" content="v4.10">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -485,6 +485,7 @@
       pointer-events: none;
     }
     html.zp-native-keyboard #recordWheelScrim { display: none !important; }
+    #recordManualRate[hidden] { display:none !important; }
 
     /* กัน element ใดๆ ที่ใช้ position: fixed/sticky หลุดออกขอบขวา */
     .glass-nav, header, #toastContainer, #confirmModal, #inputModal, #actionSheet {
@@ -3224,7 +3225,7 @@
         <label class="text-[11px] font-semibold text-soft" data-i18n="exchange_rate">อัตราแลกเปลี่ยน</label>
         <span id="convertedBaseAmount" class="text-xs font-bold accent-text">≈ ฿0.00</span>
       </div>
-      <div class="flex items-center gap-2">
+      <div id="recordManualRate" class="flex items-center gap-2">
         <span id="ratePrefix" class="text-xs font-medium whitespace-nowrap text-soft">1 THB =</span>
         <input type="number" id="exchangeRate" inputmode="decimal" data-zp-number-pad step="any" min="0"
                onkeyup="calculateSplit()" oninput="calculateSplit()"
@@ -4974,16 +4975,108 @@
   }
   function clearRecordCurrencyOrigin() { formCurrencyOrigin = null; formOriginalSplit = null; }
 
+  // Reconstruct the carrying rate of documented cash; do not change booked THB amounts.
+  // If an old cross-currency debit does not say which other wallet funded it, never guess.
+  const POOL_FX_EPS = 1e-7;
+  function poolFxOrder(row) {
+    const key = /^(?:mix_off_|off_)?(\d{13})(?:_|$)/.exec(String(row.id));
+    return key ? Number(key[1]) : Number(row.ts) || Date.parse(String(row.date || '')) || 0;
+  }
+  function poolFxWallets(history) {
+    const wallets = new Map();
+    const rows = (history || []).filter(r => r && !r._pending &&
+      (r.type === 'Topup' || r.type === 'Refund' || (r.payer === '__POOL__' && (!r.type || r.type === 'Expense'))))
+      .sort((a,b) => poolFxOrder(a)-poolFxOrder(b) ||
+        (a.type === 'Topup' ? 0 : a.type === 'Refund' ? 2 : 1) -
+        (b.type === 'Topup' ? 0 : b.type === 'Refund' ? 2 : 1) ||
+        String(a.id).localeCompare(String(b.id),'en'));
+    let bookValue = 0;
+    const positives = () => [...wallets.values()].filter(w => w.units > POOL_FX_EPS);
+    const use = (wallet, amount) => {
+      const qty = Math.min(wallet.units,amount);
+      if(qty <= 0) return;
+      wallet.cost *= (wallet.units-qty)/wallet.units;
+      wallet.units -= qty;
+      if(wallet.units <= POOL_FX_EPS){wallet.units=0;wallet.cost=0;wallet.known=true;}
+    };
+    for(const row of rows) {
+      const base = Number(row.baseAmount), amount = Number(row.amount);
+      if(!Number.isFinite(base) || base <= 0) continue;
+      const c = String(row.currency || 'THB');
+      if(row.type === 'Refund'){
+        bookValue -= base;
+        if(bookValue <= .005)wallets.clear();
+        else for(const w of positives())w.known=false;
+        continue;
+      }
+      const old = wallets.get(c) || {currency:c,units:0,cost:0,known:true};
+      if(row.type === 'Topup') {
+        bookValue += base;
+        if(Number.isFinite(amount) && amount > 0){
+          old.units += amount; old.cost += base;
+          wallets.set(c,old);
+        }else if(old.units>POOL_FX_EPS) old.known=false;
+        continue;
+      }
+      bookValue -= base;
+      if(!Number.isFinite(amount) || amount <= 0){
+        for(const w of positives())w.known=false;
+        continue;
+      }
+      const taken = Math.min(amount,old.units);
+      use(old,taken);
+      if(amount-taken <= POOL_FX_EPS)continue;
+      const other = positives().filter(w=>w.currency!==c);
+      // A known THB-only source needs no rate assumption. Other conversions
+      // have no source amount in historical data, so leave those estimates unknown.
+      if(other.length===1 && other[0].currency==='THB' && other[0].known)
+        use(other[0],base*(1-taken/amount));
+      else for(const w of other)w.known=false;
+    }
+    return wallets;
+  }
+  function poolFxRate(wallets,currency,amount){
+    if(currency==='THB' || !Number.isFinite(amount) || amount < 0)return null;
+    const w=wallets.get(currency);
+    if(!w?.known || w.units <= POOL_FX_EPS || amount > w.units+POOL_FX_EPS)return null;
+    return fxPositiveRate(w.cost/w.units);
+  }
+  const poolFxHistoryMemo = new WeakMap();
+  let poolFxFetched = null, poolFxRetry = null;
+  function formPoolFxWallets(){
+    const current=appState?.history;
+    const rows=poolFxFetched?.tripId===appState?.activeTripId && poolFxFetched.original===current
+      ? poolFxFetched.rows : current;
+    if(!Array.isArray(rows))return new Map();
+    let wallets=poolFxHistoryMemo.get(rows);
+    if(!wallets){wallets=poolFxWallets(rows);poolFxHistoryMemo.set(rows,wallets);}
+    return wallets;
+  }
+
   function formFxQuote() {
     const currency = document.getElementById('currency')?.value || 'THB';
     if (currency === 'THB') return {currency, rate:1, direction:'multiply', wireRate:1};
     const origin = formCurrencyOrigin?.currency === currency ? formCurrencyOrigin : null;
     const direction = origin?.direction || currencySettings[currency]?.type || fxLedgerType(currency);
+    const eligible = appState?.hasPool === true && document.getElementById('expenseType')?.value === 'Expense' &&
+      document.getElementById('payer')?.value === '__POOL__' && !document.getElementById('editingId')?.value &&
+      !origin && !mixedSelection();
+    let poolFallback = false;
+    if(eligible && isOnline() && !getOfflineQueue().length){
+      const wallets=formPoolFxWallets(), amount=mixedNumeric('amount');
+      const auto=poolFxRate(wallets,currency,amount);
+      if(auto!==null){
+        const rate=fxRateInDirection(auto,'multiply',direction);
+        const wireRate=fxRateInDirection(auto,'multiply',fxLedgerType(currency));
+        return {currency,rate,direction,wireRate,poolAuto:true};
+      }
+      poolFallback=true;
+    }
     const rate = fxPositiveRate(document.getElementById('exchangeRate')?.value);
     const wireRate = rate === null ? null
       : origin && origin.rate === rate && origin.originalDirection === fxLedgerType(currency)
         ? origin.originalRate : fxRateInDirection(rate, direction, fxLedgerType(currency));
-    return {currency, rate, direction, wireRate, origin};
+    return {currency, rate, direction, wireRate, origin, poolFallback};
   }
   function originalFxStillMatches(quote, amount) {
     const o = quote.origin;
@@ -5920,6 +6013,12 @@ function settlementRowsSignature(rows) {
         await poolLedgerTransaction(data.tripId, rows => {
           if (rows[id]?.mixedBillId) throw mixedStale();
           if (rows[id]) return rows; // same queued operation retried
+          if(data._poolAutoFx===true){
+            const rate=poolFxRate(poolFxWallets(toRows(rows)),rec.currency,rec.amount);
+            if(rate===null || Math.abs(rec.amount*rate-rec.baseAmount)>1e-6)throw Error(mixedText(
+              'ยอดหรือเรตของกองเปลี่ยนแล้ว กรุณาตรวจเรตแล้วกดบันทึกอีกครั้ง',
+              'The pool balance or rate changed. Check the rate and save again.'));
+          }
           if (poolLeftWithout(rows, []) + 1e-6 < rec.baseAmount) throw poolTooLow();
           return {...rows,[id]:rec};
         }, poolTooLow);
@@ -7696,6 +7795,7 @@ function settlementRowsSignature(rows) {
   function paintFormFxPreview(quote, base) {
     const rate = document.getElementById('exchangeRate');
     if (!rate) return;
+    document.getElementById('recordManualRate').hidden=!!quote.poolAuto;
     if (quote.currency === 'THB') {
       rate.removeAttribute('aria-invalid');
       return;
@@ -7705,7 +7805,13 @@ function settlementRowsSignature(rows) {
     else rate.setAttribute('aria-invalid','true');
     document.getElementById('convertedBaseAmount').textContent = valid ? '≈ ' + baht(base,2) : '—';
     const hint = document.getElementById('recordRateHint');
-    hint.textContent = !valid ? t('cur_err_rate') : quote.origin
+    const rateText = quote.poolAuto ? new Intl.NumberFormat(getLang(),{maximumSignificantDigits:8}).format(quote.rate) : '';
+    const equation = !quote.poolAuto ? '' : quote.direction === 'divide' ? `1 THB = ${rateText} ${quote.currency}` : `1 ${quote.currency} = ${rateText} THB`;
+    hint.textContent = !valid ? t('cur_err_rate') : quote.poolAuto
+      ? mixedText('ใช้เรตจากกองกลาง · ','Using the pool rate · ') + equation
+      : quote.poolFallback
+        ? mixedText('ใช้เรตของรายการนี้ เพราะยอดสกุลนี้ในกองไม่พอหรือยืนยันไม่ได้','Using the entry rate: that currency is insufficient or unconfirmed in the pool.')
+      : quote.origin
       ? (getLang() === 'en' ? 'Uses the saved rate unless you change it.' : 'ใช้เรทเดิมของรายการจนกว่าคุณจะแก้')
       : (getLang() === 'en' ? 'Editable rate for this entry, not a live quote.' : 'เรทสำหรับรายการนี้ แก้ได้ ไม่ใช่เรทสด');
   }
@@ -8173,11 +8279,17 @@ function settlementRowsSignature(rows) {
       action = 'saveMixedPoolExpense';
       submitted = mixedOperationFor(data, mixedEdit?.rev);
       data._tempId = submitted.id;
-    } else if (type === 'Expense' && payer === '__POOL__' && isOnline() && !getOfflineQueue().length) {
+    } else if (quote.poolAuto || (type === 'Expense' && payer === '__POOL__' && isOnline() && !getOfflineQueue().length)) {
       action = isEditing ? 'editConfirmedPoolExpense' : 'addConfirmedPoolExpense';
-      if (!isEditing) data._tempId = newTempId();
+      if (!isEditing && quote.poolAuto) {
+        data._poolAutoFx = true;
+        const signature = JSON.stringify(data);
+        if(poolFxRetry?.signature!==signature)poolFxRetry={signature,id:newTempId()};
+        data._tempId = poolFxRetry.id;
+      }else if (!isEditing) data._tempId = newTempId();
     }
     const onSaved = res => {
+      if(data._poolAutoFx && poolFxRetry?.id===data._tempId)poolFxRetry=null;
       // Local queue acceptance or a confirmed server write, not the button press.
       if (String(appState.activeTripId) === String(data.tripId)) playRecordChime();
       // Restore button FIRST so that id="btnSubmitText" exists again before cancelEdit() runs
@@ -8212,24 +8324,37 @@ function settlementRowsSignature(rows) {
         showToast('บันทึกแล้ว แต่ UI โหลดผิดพลาด: ' + e.message);
       }
     };
-    if (isMixed) {
+    if (isMixed || data._poolAutoFx) {
       showProgress();
       fetchAPI(action, [submitted]).then(res => {
+        if(res?.error)throw Error(res.error);
         hideProgress();
         if (String(appState.activeTripId) !== String(data.tripId)) { resetSubmitButton(); return; }
         onSaved(res);
       }).catch(async err => {
         hideProgress();
         resetSubmitButton();
-        showToast(err?.message || mixedText('ยังยืนยันการบันทึกไม่ได้','Could not confirm this save.'), 'error');
+        const message=err?.message || mixedText('ยังยืนยันการบันทึกไม่ได้','Could not confirm this save.');
+        if(!data._poolAutoFx)showToast(message,'error');
         // Refresh only the available cash. Never clear the user's draft on conflict.
         try {
           const next = await fetchAPI('getAppData', [data.tripId]);
           if (String(appState.activeTripId) === String(data.tripId) && next.activeTripId === appState.activeTripId) {
+            if(data._poolAutoFx && Array.isArray(next.history)){
+              const id=data._tempId.replace(/^off_/,'');
+              const saved=next.history.find(row=>String(row.id)===id && row.currency===data.currency &&
+                row.payer==='__POOL__' && row.type==='Expense' && Number(row.amount)===data.amount);
+              if(saved){
+                onSaved({...next,_newId:id,_tempId:data._tempId});
+                return;
+              }
+              poolFxFetched={tripId:appState.activeTripId,original:appState.history,rows:next.history};
+            }
             appState.pool = next.pool;
             calculateSplit();
           }
         } catch (e) {}
+        if(data._poolAutoFx && String(appState.activeTripId)===String(data.tripId))showToast(message,'error');
       });
     } else {
       callBackend(action, [submitted], onSaved);
