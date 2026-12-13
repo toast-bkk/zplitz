@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.24">
+  <meta name="zplitz-build" content="v4.25">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -231,6 +231,12 @@
       justify-content: center;
       transition: opacity 0.5s ease-out, visibility 0.5s;
     }
+    #tripLoadRecovery[hidden] { display:none !important; }
+    #tripLoadRecovery { z-index:10000; padding:24px; text-align:center; }
+    #tripLoadRecovery .splash-content { max-width:320px; color:var(--text); gap:12px; }
+    #tripLoadRecovery h2 { font-size:21px; font-weight:750; }
+    #tripLoadRecovery p { font-size:14px; color:var(--text-2); }
+    #tripLoadRecovery button { margin-top:6px; min-height:44px; padding:0 16px; border-radius:10px; }
     .splash-screen.fade-out {
       opacity: 0;
       visibility: hidden;
@@ -3368,6 +3374,14 @@
   </div>
 </div>
 
+<section id="tripLoadRecovery" class="splash-screen" role="alert" aria-labelledby="tripLoadTitle" hidden>
+  <div class="splash-content">
+    <h2 id="tripLoadTitle"></h2>
+    <p id="tripLoadHelp"></p>
+    <button id="tripLoadRetry" class="btn-primary" type="button" onclick="retryTripLoad()"></button>
+  </div>
+</section>
+
 <!-- Offline banner -->
 <div id="offlineBanner" class="hidden z-[60] shrink-0" style="background: var(--warning); color: white; padding-top: env(safe-area-inset-top, 0px);">
   <div class="max-w-md mx-auto px-4 py-1.5 text-xs font-medium flex items-center justify-center gap-2">
@@ -5914,6 +5928,30 @@
     return null;
   }
 
+  function cachedTripMatches(state,target){
+    if(!state || state.error || !['trips','history','participants','categories','settlements']
+      .every(key=>Array.isArray(state[key])))return false;
+    if(!state.activeTripId)return !target && state.trips.length===0;
+    const id=String(state.activeTripId);
+    return (!target || id===String(target)) && state.trips.some(trip=>String(trip.id)===id);
+  }
+  function readTripCache(target){
+    const keys=[target&&cacheKeyFor('getAppData',[target]),'trip_cache_default'].filter(Boolean);
+    for(const key of new Set(keys)){
+      try{
+        const state=JSON.parse(localStorage.getItem(key)||'null');
+        if(cachedTripMatches(state,target))return state;
+      }catch(_){}
+    }
+    return null;
+  }
+  function writeTripCache(key,state){
+    if(!cachedTripMatches(state,null))return;
+    try{if(state.activeTripId)localStorage.setItem(cacheKeyFor('getAppData',[state.activeTripId]),JSON.stringify(state));}
+    catch(e){console.warn('trip cache write failed',e);}
+    try{if(key)localStorage.setItem(key,JSON.stringify(state));}
+    catch(e){console.warn('trip cache write failed',e);}
+  }
   // ============ BACKEND: Firebase Realtime Database ============
   // แทน Apps Script เดิม — ชื่อฟังก์ชัน/พารามิเตอร์/รูปแบบ response เหมือน code.gs ทุกอย่าง
   const FIREBASE_CONFIG = {
@@ -7220,7 +7258,7 @@ function settlementRowsSignature(rows) {
     // หมายเหตุ: ยอดหาร/settlements จะถูกคำนวณใหม่ครบถ้วนเมื่อ sync เสร็จ (ดึงจาก backend)
   }
 
-  function callBackend(fnName, args, onSuccess) {
+  function callBackend(fnName, args, onSuccess, onUnavailable) {
     // Fast path (ออนไลน์): optimistic + คิว แล้ว sync เงียบๆ — ฟอร์มเคลียร์ทันที ไม่ค้างรอเซิร์ฟเวอร์
     if (isOnline() && FAST_WRITE.has(fnName)) {
       stampTempId(fnName, args);
@@ -7246,26 +7284,17 @@ function settlementRowsSignature(rows) {
       return;
     }
 
-    // ถ้าเป็น read operation (getAppData) → ลองใช้ cache ก่อน
     const ck = cacheKeyFor(fnName, args);
-    if (ck && !isOnline()) {
-      try {
-        const cached = localStorage.getItem(ck);
-        if (cached) {
-          const data = JSON.parse(cached);
-          showToast('ออฟไลน์ — แสดงข้อมูลล่าสุดที่เคยโหลด', 'info');
-          try { onSuccess(data); } catch (e) { console.error(e); }
-          return;
-        }
-      } catch (e) { console.warn('Cache read failed:', e); }
-      // ไม่มี cache + offline:
-      // - ถ้ามี appState ที่ใช้งานได้อยู่แล้ว → preserve, callback ด้วย appState เดิม (UI ไม่ flash)
-      // - ถ้าไม่มี → แสดง error
-      if (appState && appState.trips && appState.trips.length > 0) {
-        showToast('ออฟไลน์ — ใช้ข้อมูลปัจจุบัน', 'info');
-        try { onSuccess(appState); } catch (e) { console.error(e); }
-      } else {
-        showToast('ออฟไลน์ และไม่มีข้อมูลที่ cache ไว้', 'error');
+    const fromCache=()=>{
+      const target=args?.[0], cached=readTripCache(target);
+      const state=cached || (cachedTripMatches(appState,target)?appState:null);
+      if(!state)return false;
+      try{onSuccess(state);}catch(e){console.error('Cached trip render failed:',e);return false;}
+      return true;
+    };
+    if(ck && !isOnline()){
+      if(!fromCache()){
+        if(onUnavailable)onUnavailable();else showToast(zchatCopy('ยังไม่มีข้อมูลทริปนี้ในเครื่อง','This trip is not saved on this device.'),'info');
         resetSubmitButton();
       }
       return;
@@ -7276,11 +7305,8 @@ function settlementRowsSignature(rows) {
     fetchAPI(fnName, args)
       .then(res => {
         hideProgress();
-        // บันทึก cache ถ้าเป็น read operation
-        if (ck && res && !res.error) {
-          try { localStorage.setItem(ck, JSON.stringify(res)); }
-          catch (e) { console.warn('Cache write failed:', e); }
-        }
+        if(ck && (!res || res.error))throw Error(res?.error||'Trip unavailable');
+        if(ck)writeTripCache(ck,res);
         try {
           onSuccess(res);
         } catch (e) {
@@ -7302,23 +7328,10 @@ function settlementRowsSignature(rows) {
           resetSubmitButton();
           try { onSuccess(appState); } catch (e) { console.error(e); }
         } else if (ck) {
-          // read failed → fallback to cache
-          try {
-            const cached = localStorage.getItem(ck);
-            if (cached) {
-              showToast('โหลดไม่สำเร็จ — แสดงข้อมูลที่เคย cache', 'info');
-              try { onSuccess(JSON.parse(cached)); } catch (e) { console.error(e); }
-              return;
-            }
-          } catch (e) {}
-          // ไม่มี cache แต่ยังมี appState → preserve
-          if (appState && appState.trips && appState.trips.length > 0) {
-            showToast('โหลดไม่สำเร็จ — ใช้ข้อมูลปัจจุบัน', 'info');
-            try { onSuccess(appState); } catch (e) { console.error(e); }
-            return;
+          if(!fromCache()){
+            if(onUnavailable)onUnavailable();else showToast('โหลดไม่สำเร็จ: ' + (err?.message||'ไม่ทราบสาเหตุ'));
+            resetSubmitButton();
           }
-          showToast('โหลดไม่สำเร็จ: ' + (err && err.message || 'ไม่ทราบสาเหตุ'));
-          resetSubmitButton();
         } else {
           showToast('เกิดข้อผิดพลาด: ' + (err && err.message || 'ไม่ทราบสาเหตุ'));
           resetSubmitButton();
@@ -7339,6 +7352,23 @@ function settlementRowsSignature(rows) {
     }
   }
 
+  let tripLoadRecoveryTarget=null;
+  function showTripLoadRecovery(target){
+    const offline=!isOnline(), page=document.getElementById('tripLoadRecovery');
+    tripLoadRecoveryTarget=target;
+    document.getElementById('tripLoadTitle').textContent=offline?
+      zchatCopy('ยังไม่มีข้อมูลออฟไลน์','No offline data yet'):zchatCopy('เปิดทริปไม่สำเร็จ','Could not open the trip');
+    document.getElementById('tripLoadHelp').textContent=offline?
+      zchatCopy('ต่อเน็ตแล้วเปิดทริปสักครั้ง เพื่อเก็บข้อมูลไว้ดูออฟไลน์','Open the trip online once to save it for offline use.'):
+      zchatCopy('ตรวจการเชื่อมต่อ แล้วลองอีกครั้ง','Check your connection, then try again.');
+    document.getElementById('tripLoadRetry').textContent=zchatCopy('ลองอีกครั้ง','Try again');
+    page.hidden=false;
+  }
+  function retryTripLoad(){
+    if(!isOnline())return showToast(zchatCopy('ยังไม่ได้เชื่อมต่ออินเทอร์เน็ต','You’re still offline.'),'info');
+    document.getElementById('tripLoadRecovery').hidden=true;
+    loadInitialData(tripLoadRecoveryTarget,{showLoading:true,firstScreenTrip:true});
+  }
   function loadInitialData(requestedTripId = null, opts = {}) {
     const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false, firstScreenTrip=false, pickedScreenTrip=false } = opts;
     const picking = OB_SLIDES[_obIndex]?.type === 'trip' && document.getElementById('onboarding')?.classList.contains('show');
@@ -7355,9 +7385,21 @@ function settlementRowsSignature(rows) {
     if (!hasExistingData && !skipSkeletons) {
       showSkeletons();
     }
-    const targetTrip = requestedTripId || localStorage.getItem('trip_last_id');
+    let targetTrip=requestedTripId;
+    try{targetTrip ||= localStorage.getItem('trip_last_id');}catch(_){}
+    const missing=()=>{
+      if(!requestCurrent())return;
+      hideAppLoading();
+      if(hasExistingData || pickedScreenTrip || fromScreenPin){
+        hideSplashScreen();
+        if(!silent)showToast(zchatCopy('ยังเปิดทริปนี้ไม่ได้ ลองอีกครั้งเมื่อออนไลน์','This trip isn’t available. Try again online.'),'info');
+        return;
+      }
+      hideSplashScreen(false);showTripLoadRecovery(targetTrip);
+    };
     callBackend('getAppData', [targetTrip], res => {
       if(!requestCurrent())return;
+      document.getElementById('tripLoadRecovery').hidden=true;
       if(pickedScreenTrip && (!res || String(res.activeTripId)!==String(targetTrip) || !screenTrip(res,targetTrip))){
         showToast(t('ob_trip_open_error'),'error');
         return;
@@ -7410,10 +7452,10 @@ function settlementRowsSignature(rows) {
         return;
       }
       apply();
-    });
+    },missing);
   }
 
-  function hideSplashScreen() {
+  function hideSplashScreen(showOnboarding=true) {
     const splash = document.getElementById('splashScreen');
     if (!splash || splash.classList.contains('fade-out')) return;
     // ขั้นต่ำ 600ms เพื่อให้ animation เห็นชัด ไม่ flicker
@@ -7422,7 +7464,7 @@ function settlementRowsSignature(rows) {
     const wait = Math.max(0, minDuration - elapsed);
     setTimeout(() => {
       // แสดงวิธีใช้งานครั้งแรก (เฉพาะถ้ายังไม่เคยดู) — เปิดก่อน splash จาง จะได้ไม่เห็นหน้าแอปข้างหลังแว้บ
-      if(!screenPickerTrips)startOnboarding(false);
+      if(showOnboarding && !screenPickerTrips)startOnboarding(false);
       splash.classList.add('fade-out');
       // ลบ DOM หลัง transition จบ เพื่อไม่ให้กิน memory
       setTimeout(() => splash.remove(), 600);
@@ -9975,7 +10017,7 @@ function settlementRowsSignature(rows) {
     if(raw.length!==32)throw zphotoFailure('unavailable');
     return crypto.subtle.importKey('raw',raw,'AES-GCM',false,[usage]);
   }
-  function zphotoAuthUid(){return window.firebase?.auth?.()?.currentUser?.uid;}
+  function zphotoAuthUid(){try{return window.firebase?.apps?.length?window.firebase.auth().currentUser?.uid:undefined;}catch(_){return undefined;}}
   function zphotoDeviceIsOwner(){
     const uid=zphotoAuthUid();
     return !!uid && Array.from(zphotoAccess.values()).some(a=>a.owner && a.uid===uid);
@@ -16518,6 +16560,7 @@ function settlementRowsSignature(rows) {
   function adjustBottomPadding() {}
 
   window.onload = () => {
+    window.lucide ||= {createIcons(){}};
     applyLang();
     // มือถือที่ไม่ได้เปิดจากไอคอนบนหน้าจอโฮม → ขึ้นหน้าวิธีติดตั้ง และไม่โหลดแอป
     if (needsInstallGate()) { showInstallGate(); return; }
@@ -16526,6 +16569,7 @@ function settlementRowsSignature(rows) {
     // Network listeners
     window.addEventListener('online', async () => {
       updateOfflineUI();
+      if(!document.getElementById('tripLoadRecovery')?.hidden)retryTripLoad();
       showToast(getLang() === 'en' ? 'Back online — refreshing...' : 'กลับมาออนไลน์ — โหลดข้อมูลใหม่...', 'success');
       // sync queue ก่อน เพื่อให้ data ที่ค้างไว้ตอน offline ขึ้น sheet ก่อน
       // แล้วค่อย refresh ให้ได้ข้อมูลล่าสุด (sync queue จะ refresh ให้เองอยู่แล้วถ้ามี item)

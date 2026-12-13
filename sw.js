@@ -7,8 +7,9 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.24';
+const CACHE_VERSION = 'v4.25';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
+const STATIC_CACHE = 'zplitz-static-v1';
 
 // Never activate a worker whose cached page still belongs to an older build.
 const ROOT_URL = new URL('./', self.registration.scope);
@@ -65,7 +66,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then(keys => Promise.all(
-        keys.filter(k => (k.startsWith('zplitz-') || k.startsWith('triptally-')) && k !== CACHE_NAME)
+        keys.filter(k => (k.startsWith('zplitz-') || k.startsWith('triptally-')) && k !== CACHE_NAME && k !== STATIC_CACHE)
             .map(k => caches.delete(k))
       ))
       .then(() => self.clients.claim()) // ควบคุม pages ที่เปิดอยู่ทันที
@@ -111,7 +112,7 @@ self.addEventListener('fetch', (event) => {
       url.hostname.includes('fonts.googleapis.com') ||
       url.hostname.includes('fonts.gstatic.com') ||
       url.hostname.includes('www.gstatic.com')) {   // Firebase SDK
-    event.respondWith(staleWhileRevalidate(event.request));
+    event.respondWith(staleWhileRevalidate(event));
     return;
   }
 
@@ -141,12 +142,16 @@ async function cacheFirst(request) {
   }
 }
 
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request);
-  const fetchPromise = fetch(request).then(response => {
-    if (response && response.ok) cache.put(request, response.clone());
+function staleWhileRevalidate(event) {
+  const request=event.request;
+  const open=caches.open(STATIC_CACHE);
+  const refresh=fetch(request).then(async response=>{
+    if(response?.ok || response?.type==='opaque'){
+      try{await (await open).put(request,response.clone());}catch(_){}
+    }
     return response;
-  }).catch(() => null);
-  return cached || fetchPromise;
+  }).catch(()=>null);
+  event.waitUntil(refresh.then(()=>{}));
+  return open.then(cache=>cache.match(request)).then(async stored=>
+    stored || await caches.match(request) || await refresh || Response.error());
 }
