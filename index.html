@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.62.2">
+  <meta name="zplitz-build" content="v4.62.3">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -12221,7 +12221,7 @@ function settlementRowsSignature(rows) {
         w.shownRows=w.rows;w.shownMember=member;w.shownLang=getLang();w.shownHistory=appState.history;w.shownRoster=roster;
       }
       paintTripChatPinStrip(w);
-      refreshTripChatPin(w);
+      syncTripChatPinOnEntry(w);
       detectTripChatReceipts(w);
       markTripChatRead(key,seen,w.rows);
       zpushRead(w);
@@ -12488,16 +12488,28 @@ function settlementRowsSignature(rows) {
     }
     return {members,icons,complete};
   }
+  function tripChatLatestAuthorId(w){
+    const rows=w?.rows||[];
+    for(let i=rows.length-1;i>=0;i--){
+      const message=rows[i];
+      if(!tripChatRowOk(message))continue;
+      if(message.memberId!=null)return message.memberId;
+      const {canonical}=tripChatAuthorLookup()(message);
+      return canonical?tripChatMemberId(canonical):null;
+    }
+    return null;
+  }
   function paintTripChatReceipts(w){
     const state=tripChatReadState(w),list=tc('zchatList');
     if(!list)return;
     const roster=state?tripChatReadRoster():null;
+    const latestAuthor=state?tripChatLatestAuthorId(w):null;
     // Rank exact verified reads across both sides of the cached window.
     // A reader belongs below one latest bubble, not every older one they opened.
     const position=new Map(),byKey=new Map(),changes=[];
     if(state)for(const [key,ids] of state.readers){
       for(const id of ids){
-        if(id===state.id || !roster.members.has(id))continue;
+        if(id===state.id || id===latestAuthor || !roster.members.has(id))continue;
         if(!position.has(id) || key>position.get(id))position.set(id,key);
       }
     }
@@ -12533,7 +12545,16 @@ function settlementRowsSignature(rows) {
   }
   function clearTripChatReceiptTimers(w){
     clearTimeout(w?.readSenseTimer);clearTimeout(w?.readSendTimer);
-    if(w){w.readSenseTimer=null;w.readSendTimer=null;}
+    if(w){w.readSenseTimer=null;w.readSendTimer=null;w.readViewActive=false;}
+  }
+  function syncTripChatPinOnEntry(w){
+    const member=tripChatMemberId(tripChatMember());
+    const entering=!w.readViewActive || w.readEntryMember!==member;
+    w.readViewActive=true;w.readEntryMember=member;
+    // Fetch the already-recorded receipts on entry, piggybacking on the pin
+    // request. Leave viewport dwell for marking new reads, not for fetching.
+    const due=Date.now()-(w.pinCheckedAt||0)>=Math.max(zchatReadLiveInterval,w.readBackoff||0);
+    return refreshTripChatPin(w,!!(entering && member && zchatReadsEnabled && due));
   }
   const zchatReadProtocol='zchat-receipts-v1',zchatReadLiveInterval=2750;
   function tripChatReadSocketOpen(w){return w?.readSocket?.readyState===1;}
@@ -12798,8 +12819,8 @@ function settlementRowsSignature(rows) {
     if(!canPageTripChat(w) || !tripChatPinVersion(w) || !zpushRoot)return;
     if(w.pinFetch || w.pinWriting)return w.pinFetch;
     clearTimeout(w.pinTimer);
-    const wait=zchatPinEvery-(Date.now()-(w.pinCheckedAt||0));
-    if(!force && wait>0){w.pinTimer=setTimeout(()=>refreshTripChatPin(w),wait);return;}
+    const wait=Math.max(force?0:zchatPinEvery,w.readBackoff||0)-(Date.now()-(w.pinCheckedAt||0));
+    if(wait>0){w.pinTimer=setTimeout(()=>refreshTripChatPin(w,force),wait);return;}
     clearTimeout(w.readSendTimer);w.readSendTimer=null;
     w.pinCheckedAt=Date.now();
     w.pinFetch=(async()=>{
@@ -12819,7 +12840,8 @@ function settlementRowsSignature(rows) {
       }
     })().catch(error=>{
       if(canPageTripChat(w) && [401,403].includes(error.status)){
-        w.reads=null;clearTripChatReceiptTimers(w);dropTripChatReadSocket(w);updateTripChatPin(w,null);paintTripChatReceipts(w);
+        w.reads=null;w.readBackoff=zchatPinEvery;
+        clearTripChatReceiptTimers(w);dropTripChatReadSocket(w);updateTripChatPin(w,null);paintTripChatReceipts(w);
       }else if(canPageTripChat(w) && error.status===429){
         w.readBackoff=60000;
       }
