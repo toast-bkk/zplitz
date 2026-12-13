@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.64">
+  <meta name="zplitz-build" content="v4.64.1">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -942,7 +942,7 @@
     .zchat-message-name { color:var(--text-2); font-size:11px; line-height:1.25; font-weight:700; padding-inline-start:2px; overflow-wrap:anywhere; }
     .zchat-message-row { display:flex; flex-direction:column; min-width:0; }
     .zchat-message-line { display:flex; align-items:flex-end; gap:5px; min-width:0; }
-    .zchat-group.mine .zchat-message-line { justify-content:flex-end; }
+    .zchat-group.mine .zchat-message-line { justify-content:flex-end; padding-inline-end:25px; }
     .zchat-message {
       position:relative; box-sizing:border-box; width:fit-content; min-width:min(30px,100%);
       max-width:calc(100% - 36px); min-height:30px; padding:5px 9px; border:1px solid var(--zchat-line);
@@ -12491,7 +12491,10 @@ function settlementRowsSignature(rows) {
   const zchatReadSense=480, zchatReadFast=12000, zchatReadMember=/^[A-Za-z0-9_-]{1,100}$/;
   let zchatReadsEnabled=null,zchatReadLiveEnabled=false;
   function ensureTripChatReadState(w,id){
-    if(w.reads?.id!==id)w.reads={id,seen:new Set(),pending:new Set(),readers:new Map(),absent:new Map(),want:[],liveSnapshot:false};
+    if(w.reads?.id!==id){
+      w.readMotionWarm=false;
+      w.reads={id,seen:new Set(),pending:new Set(),readers:new Map(),absent:new Map(),want:[],liveSnapshot:false};
+    }
     return w.reads;
   }
   function tripChatReadState(w){
@@ -12665,10 +12668,15 @@ function settlementRowsSignature(rows) {
     }
     return null;
   }
-  function paintTripChatReceipts(w){
+  function paintTripChatReceipts(w,animateMove=false){
     const state=tripChatDisplayReadState(w),list=tc('zchatList');
     if(!list)return;
     const roster=state?tripChatReadRoster():null;
+    const motion=!!state && animateMove && !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      w.readPaintedMember===state.id;
+    const previous=motion?w.readPaintedPositions:null;
+    const oldDots=motion?new Map([...list.querySelectorAll('[data-zchat-reader]')].map(dot=>
+      [dot.dataset.zchatReader,dot.getBoundingClientRect()])):null;
     const latestAuthor=state?tripChatLatestAuthorId(w):null;
     // Rank exact verified reads across both sides of the cached window.
     // A reader belongs below one latest bubble, not every older one they opened.
@@ -12690,17 +12698,19 @@ function settlementRowsSignature(rows) {
       const all=names.length>0 && roster.complete && roster.members.has(author) && names.length===roster.members.size-1;
       const full=names.length?zchatCopy('อ่านแล้วโดย ','Read by ')+names.join(', '):'';
       const label=all?zchatCopy('อ่านทุกคน','Read by everyone')+' · '+full:full;
-      const dots=present.slice(0,3).map(([id])=>roster.icons.get(id));
+      const dots=present.slice(0,3).map(([id])=>({...roster.icons.get(id),reader:id}));
       if(present.length>3)dots.push({mark:'+'+(present.length-3),overflow:true});
       const signature=JSON.stringify([label,dots]);
       if(el.dataset.zchatReadSignature!==signature || el.hidden!==!full)changes.push({el,label,full,dots,signature});
     }
+    if(state){w.readPaintedMember=state.id;w.readPaintedPositions=position;}
     if(!changes.length)return;
     const tail=list.scrollHeight-list.scrollTop-list.clientHeight<8 || tripChatFollowingSent();
     const top=list.scrollTop, anchor=tail?null:captureTripChatScroll(list);
     for(const {el,label,full,dots,signature} of changes){
-      el.replaceChildren(...dots.map(({mark,overflow,isEmoji})=>{
+      el.replaceChildren(...dots.map(({mark,overflow,isEmoji,reader})=>{
         const dot=tripChatEl('span','zchat-reader-dot'+(overflow?' overflow':isEmoji?' is-emoji':''),mark);
+        if(reader)dot.dataset.zchatReader=reader;
         dot.setAttribute('aria-hidden','true');return dot;
       }));
       el.dataset.zchatReadSignature=signature;el.title=full;el.hidden=!full;
@@ -12708,15 +12718,33 @@ function settlementRowsSignature(rows) {
     }
     if(tail)list.scrollTop=list.scrollHeight;
     else restoreTripChatScroll(list,anchor,top);
+    if(motion && previous){
+      const screen=list.getBoundingClientRect();
+      for(const {el} of changes)for(const dot of el.querySelectorAll('[data-zchat-reader]')){
+        const id=dot.dataset.zchatReader, before=previous.get(id), after=position.get(id);
+        // Do not replay old positions, jump backwards, or animate off-screen.
+        if(!after || (before && before>=after) || typeof dot.animate!=='function')continue;
+        const target=dot.getBoundingClientRect(),old=oldDots.get(id);
+        if(target.bottom<screen.top || target.top>screen.bottom)continue;
+        const travelled=old && old.bottom>=screen.top && old.top<=screen.bottom?target.top-old.top:0;
+        const from=-Math.min(110,Math.max(23,travelled));
+        dot.animate([
+          {transform:'translateY('+from+'px) scale(.88)',opacity:old?1:0,offset:0},
+          {transform:'translateY(3px) scale(1.06)',opacity:1,offset:.76,easing:'ease-out'},
+          {transform:'translateY(0) scale(1)',opacity:1,offset:1}
+        ],{duration:Math.min(430,290+Math.abs(from)*1.3),easing:'cubic-bezier(.47,.05,.63,1)'});
+      }
+    }
   }
   function clearTripChatReceiptTimers(w){
     clearTimeout(w?.readSenseTimer);clearTimeout(w?.readSendTimer);clearTimeout(w?.readEntryTimer);
-    if(w){w.readSenseTimer=null;w.readSendTimer=null;w.readEntryTimer=null;w.readViewActive=false;}
+    if(w){w.readSenseTimer=null;w.readSendTimer=null;w.readEntryTimer=null;w.readViewActive=false;w.readMotionWarm=false;}
   }
   function syncTripChatPinOnEntry(w){
-    if(!canPageTripChat(w)){if(w)w.readViewActive=false;return;}
+    if(!canPageTripChat(w)){if(w){w.readViewActive=false;w.readMotionWarm=false;}return;}
     const member=tripChatMemberId(tripChatMember());
     const entering=!w.readViewActive || w.readEntryMember!==member;
+    if(entering)w.readMotionWarm=false;
     w.readViewActive=true;w.readEntryMember=member;
     // Receipt display can fetch already-confirmed reads without waiting for
     // the viewport dwell needed to mark new reads, or for an incoming chat.
@@ -12914,7 +12942,9 @@ function settlementRowsSignature(rows) {
     if(state.readers.size>400)for(const key of state.readers.keys())if(!requested.has(key) && state.readers.size>400){
       state.readers.delete(key);state.absent.delete(key);
     }
-    paintTripChatReceipts(w);
+    const animateMove=w.readViewActive && w.readMotionWarm===true && request.body.want.length>0;
+    if(w.readViewActive && request.body.want.length)w.readMotionWarm=true;
+    paintTripChatReceipts(w,animateMove);
     void storeTripChatReceiptCache(w,state);
     const last=w.readFollow;
     const roster=last && last.until>Date.now() && last.memberId===state.id && state.want.includes(last.key)
