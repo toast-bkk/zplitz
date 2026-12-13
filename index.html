@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.46">
+  <meta name="zplitz-build" content="v4.47">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -855,6 +855,40 @@
     .znotify-option small { display:block; margin-top:3px; color:var(--text-2); font-size:.75rem; }
     #tripNotifySetting [hidden], #tripNotifySetting[hidden], #zpushSetup [hidden] { display:none !important; }
     #zpushSetupStatus:empty { display:none; }
+    .settings-page-title { margin:0; font-size:1.25rem; line-height:1.35; font-weight:800; letter-spacing:-.012em; }
+    .settings-page-hint { margin:2px 0 0; color:var(--text-2); font-size:.80rem; line-height:1.45; }
+    .settings-menu { display:grid; gap:8px; }
+    .settings-group { min-width:0; border-radius:15px; border:1px solid var(--border); background:var(--surface); }
+    .settings-group > summary { list-style:none; min-height:62px; display:grid;
+      grid-template-columns:36px minmax(0,1fr) 18px; align-items:center; gap:11px; padding:10px 12px; cursor:pointer;
+      border-radius:14px; -webkit-tap-highlight-color:transparent; }
+    .settings-group > summary::-webkit-details-marker { display:none; }
+    .settings-group > summary::marker { content:''; }
+    .settings-group > summary:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    .settings-group-icon { width:36px; height:36px; display:grid; place-items:center; border-radius:11px;
+      background:var(--primary-soft); color:var(--primary); }
+    .settings-group-icon svg { width:17px; height:17px; }
+    .settings-group-title, .settings-group-hint { display:block; overflow-wrap:anywhere; }
+    .settings-group-title { color:var(--text); font-size:.91rem; line-height:1.35; font-weight:760; }
+    .settings-group-hint { margin-top:3px; color:var(--text-2); font-size:.74rem; line-height:1.4; }
+    .settings-group-arrow { width:18px; height:18px; display:grid; place-items:center; color:var(--text-3); }
+    .settings-group-arrow svg { width:16px; height:16px; transition:transform .18s ease; }
+    .settings-group[open] > summary { background:var(--surface-2); border-end-start-radius:0; border-end-end-radius:0; }
+    .settings-group[open] .settings-group-arrow svg { transform:rotate(180deg); }
+    .settings-group-content { padding:0 12px; border-top:1px solid var(--border); }
+    #view-settings .settings-group-content > .settings-card { background:transparent; border:0; border-radius:0;
+      box-shadow:none; padding:13px 0; }
+    .settings-group-content > .settings-card:not([hidden]) ~ .settings-card:not([hidden]) { border-top:1px solid var(--border) !important; }
+    #view-settings .settings-badge-row:has(> button[hidden]) { display:none; }
+    #view-settings .settings-alert-row { min-height:44px; display:block; padding:9px 2px; }
+    #view-settings .settings-alert-row:focus-visible { outline:2px solid var(--primary); outline-offset:1px; border-radius:8px; }
+    #view-settings .settings-alert-row:not([hidden]) ~ .settings-alert-row:not([hidden]) { border-top:1px solid var(--border); }
+    #view-settings .settings-alert-state { flex:none; min-width:3.2em; text-align:center; padding:3px 8px;
+      border-radius:999px; font-size:.73rem; line-height:1.35; font-weight:700; background:var(--surface-3); color:var(--text-2); }
+    #view-settings .settings-alert-row[aria-checked="true"] .settings-alert-state {
+      background:var(--primary-soft); color:var(--primary); }
+    #view-settings #deadLetterBtn:not(.hidden) { display:flex; }
+    @media (prefers-reduced-motion:reduce) { .settings-group-arrow svg { transition:none; } }
     .zchat-push-intro[hidden] { display:none !important; }
     .zchat-push-intro-title { font-size:.84rem; line-height:1.35; font-weight:750; }
     .zchat-push-intro p { margin:3px 0 0; font-size:.73rem; line-height:1.4; }
@@ -1174,7 +1208,6 @@
     .home-badge-copy small { display:block; color:var(--text-2); font-size:11px; font-weight:400; }
     #homeSettleBadgeToggle, #tripPushToggle { min-height:44px; }
     #tripPushToggle[hidden] { display:none !important; }
-    #tripPushToggle[aria-checked="true"] #tripPushValue { background:var(--primary-soft); color:var(--primary); }
     #homeSettleBadgeToggle[aria-checked="true"] .home-badge-state { background:var(--primary-soft); color:var(--primary); }
     .nav-item.active .nav-icon-wrap {
       background: var(--primary-soft);
@@ -4298,241 +4331,291 @@
 </main>
 
 <!-- ===== Page: Settings ===== -->
-<main id="view-settings" class="page-view w-full max-w-md mx-auto p-4 space-y-3">
-
-  <!-- Trip management -->
-  <div class="surface rounded-xl p-4 shadow-soft border border-themed">
-    <h3 class="font-bold text-main mb-3 flex items-center gap-2 text-sm">
-      <i data-lucide="map" class="h-4 w-4 accent-text"></i>
-      <span data-i18n="settings_trip">ทริป</span>
-    </h3>
-    <div class="space-y-1.5">
-      <button onclick="openTripPicker()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="arrow-left-right" class="h-4 w-4 text-soft shrink-0"></i>
-        <span class="font-medium text-main flex-1 text-left" data-i18n="settings_switch_trip">เลือกหรือสร้างทริป</span>
-        <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
-      </button>
-      <button onclick="renameTripPrompt()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="edit-3" class="h-4 w-4 text-soft shrink-0"></i>
-        <span class="font-medium text-main flex-1 text-left" data-i18n="rename_trip">เปลี่ยนชื่อทริป</span>
-        <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
-      </button>
-      <button onclick="deleteTripPrompt()" class="w-full flex items-center gap-3 p-2.5 rounded-lg danger-bg-soft text-sm">
-        <i data-lucide="trash-2" class="h-4 w-4 shrink-0"></i>
-        <span class="font-medium flex-1 text-left" data-i18n="delete_trip">ลบทริปนี้</span>
-        <i data-lucide="chevron-right" class="h-4 w-4 opacity-60"></i>
-      </button>
-    </div>
-  </div>
-
-  <!-- Pool toggle (เงินกองกลาง) -->
-  <div class="surface rounded-xl p-4 shadow-soft border border-themed">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-start gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-lg" style="background: color-mix(in srgb, var(--accent) 12%, transparent);">🏦</div>
-        <div class="min-w-0">
-          <div class="font-semibold text-main text-sm" data-i18n="pool_title">เงินกองกลาง</div>
-          <div class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="pool_hint">รวมเงินกันก่อนทริป แล้วใช้จ่ายจากกองนี้</div>
+<main id="view-settings" class="page-view w-full max-w-md mx-auto p-4 space-y-3" aria-labelledby="settingsPageTitle">
+  <header>
+    <h2 id="settingsPageTitle" class="settings-page-title text-main" data-i18n="nav_settings">ตั้งค่า</h2>
+    <p class="settings-page-hint" data-i18n="settings_menu_hint">แตะหมวดที่ต้องการจัดการ</p>
+  </header>
+  <button id="deadLetterBtn" onclick="openDeadLetterModal()" class="hidden w-full items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+    <i data-lucide="alert-triangle" class="h-4 w-4 shrink-0" style="color: var(--danger, #dc2626);"></i>
+    <span class="font-medium text-main flex-1 text-left" data-i18n="settings_failed_sync">รายการที่ sync ไม่สำเร็จ</span>
+    <span class="text-xs px-2 py-0.5 rounded-full font-semibold" id="deadLetterCount" style="background: var(--danger, #dc2626); color: white;">0</span>
+  </button>
+  <div id="settingsMenu" class="settings-menu">
+    <details id="settings-group-trip" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
+      <summary>
+        <span class="settings-group-icon" aria-hidden="true"><i data-lucide="map"></i></span>
+        <span>
+          <span class="settings-group-title" data-i18n="settings_group_trip">ทริปและเพื่อน</span>
+          <small class="settings-group-hint" data-i18n="settings_group_trip_hint">จัดการทริป · สมาชิก · แผนเดินทาง</small>
+        </span>
+        <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+      </summary>
+      <div class="settings-group-content">
+        <!-- Trip management -->
+          <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
+            <h3 class="font-bold text-main mb-3 flex items-center gap-2 text-sm">
+              <i data-lucide="map" class="h-4 w-4 accent-text"></i>
+              <span data-i18n="settings_trip">ทริป</span>
+            </h3>
+            <div class="space-y-1.5">
+              <button onclick="openTripPicker()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+                <i data-lucide="arrow-left-right" class="h-4 w-4 text-soft shrink-0"></i>
+                <span class="font-medium text-main flex-1 text-left" data-i18n="settings_switch_trip">เลือกหรือสร้างทริป</span>
+                <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
+              </button>
+              <button onclick="renameTripPrompt()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+                <i data-lucide="edit-3" class="h-4 w-4 text-soft shrink-0"></i>
+                <span class="font-medium text-main flex-1 text-left" data-i18n="rename_trip">เปลี่ยนชื่อทริป</span>
+                <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
+              </button>
+              <button type="button" id="exportImgBtn" onclick="exportTripImage(this)" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+                <i data-lucide="image-down" class="h-4 w-4 text-soft shrink-0"></i>
+                <span class="font-medium text-main flex-1 text-left" data-i18n="settings_export_img">บันทึกสรุปทริปเป็นรูป</span>
+                <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
+              </button>
+              <button onclick="deleteTripPrompt()" class="w-full flex items-center gap-3 p-2.5 rounded-lg danger-bg-soft text-sm">
+                <i data-lucide="trash-2" class="h-4 w-4 shrink-0"></i>
+                <span class="font-medium flex-1 text-left" data-i18n="delete_trip">ลบทริปนี้</span>
+                <i data-lucide="chevron-right" class="h-4 w-4 opacity-60"></i>
+              </button>
+            </div>
+          </div>
+        <!-- Friends -->
+          <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
+            <div class="flex justify-between items-center mb-3">
+              <h3 class="font-bold text-main flex items-center gap-2 text-sm">
+                <i data-lucide="users" class="h-4 w-4 accent-text"></i>
+                <span data-i18n="friends_title">รายชื่อเพื่อน</span>
+              </h3>
+              <span class="text-[11px] text-muted" id="friendsCount">0</span>
+            </div>
+            <button onclick="openNewFriendModal()" class="w-full accent-bg-soft border border-themed border-dashed px-3 py-2 rounded-lg text-sm font-medium mb-3 flex items-center justify-center gap-2">
+              <i data-lucide="user-plus" class="h-4 w-4"></i> <span data-i18n="add_friend">เพิ่มเพื่อนร่วมทริป</span>
+            </button>
+            <div id="friendsListDisplay" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        <!-- Plan toggle (แผนการเดินทาง) -->
+          <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-lg" style="background: color-mix(in srgb, var(--primary) 12%, transparent);">🗺️</div>
+                <div class="min-w-0">
+                  <div class="font-semibold text-main text-sm" data-i18n="plan_title">แผนการเดินทาง</div>
+                  <div class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="plan_hint">ตารางวัน เวลา สถานที่ พร้อมลิงก์ Google Maps</div>
+                </div>
+              </div>
+              <label class="pool-switch shrink-0">
+                <input type="checkbox" id="planToggle" onchange="togglePlan()">
+                <span class="pool-switch-slider"></span>
+              </label>
+            </div>
+          </div>
+      </div>
+    </details>
+    <details id="settings-group-alerts" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
+      <summary>
+        <span class="settings-group-icon" aria-hidden="true"><i data-lucide="bell"></i></span>
+        <span>
+          <span class="settings-group-title" data-i18n="settings_group_alerts">แชทและแจ้งเตือน</span>
+          <small class="settings-group-hint" data-i18n="settings_group_alerts_hint">แชทใหม่ · รายจ่าย · เงินคืน</small>
+        </span>
+        <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+      </summary>
+      <div class="settings-group-content">
+        <section id="tripNotifySetting" class="settings-card surface rounded-xl p-4 shadow-soft border border-themed" aria-labelledby="tripNotifyTitle" hidden>
+          <h3 id="tripNotifyTitle" class="sr-only">การแจ้งเตือนทริป</h3>
+          <p id="tripNotifyHint" class="text-xs text-soft leading-snug" aria-live="polite"></p>
+            <button type="button" id="tripNotifyAll" onclick="enableAllTripAlerts()" class="btn-primary w-full mt-3 py-2.5 rounded-lg text-sm font-semibold min-h-[44px]" hidden>เปิดทั้งหมด</button>
+            <button type="button" id="tripPushToggle" onclick="toggleTripPush()" hidden role="switch" aria-checked="false"
+              aria-labelledby="tripPushLabel" aria-describedby="tripPushHint" class="settings-alert-row w-full text-left">
+              <div class="flex items-center justify-between gap-2">
+                <span class="min-w-0">
+                  <span class="block font-semibold text-sm text-main" id="tripPushLabel">แจ้งเตือนแชททริปนี้</span>
+                  <small class="block text-xs text-soft mt-0.5" id="tripPushHint">แจ้งได้แม้ปิดแอป</small>
+                </span>
+                <span class="settings-alert-state" id="tripPushValue" aria-hidden="true">ปิด</span>
+              </div>
+            </button>
+            <button type="button" id="tripPushPreviews" onclick="toggleTripPushPreviews()" hidden role="switch" aria-checked="false"
+              aria-labelledby="tripPushPreviewsLabel" aria-describedby="tripPushPreviewsHint" class="settings-alert-row w-full text-left">
+              <span class="flex items-center justify-between gap-2">
+                <span class="min-w-0">
+                  <span class="block font-semibold text-sm text-main" id="tripPushPreviewsLabel">แสดงชื่อและข้อความ</span>
+                  <small class="block text-xs text-soft mt-0.5" id="tripPushPreviewsHint">ตัวอย่างบนหน้าจอล็อกขึ้นกับการตั้งค่า iPhone</small>
+                </span>
+                <span class="settings-alert-state" id="tripPushPreviewsValue" aria-hidden="true">ปิด</span>
+              </span>
+            </button>
+            <button type="button" id="zledgerToggle" onclick="toggleLedgerPush()" role="switch" aria-checked="false" hidden
+                aria-labelledby="zledgerLabel" aria-describedby="zledgerHint" class="settings-alert-row w-full text-left">
+              <span class="flex items-center justify-between gap-2">
+                <span class="min-w-0">
+                  <span id="zledgerLabel" class="block font-semibold text-sm text-main">แจ้งเตือนรายจ่ายและเงินคืน</span>
+                  <small id="zledgerHint" class="block text-xs text-soft mt-0.5">รายจ่ายใหม่และเงินคืนที่บันทึกถึงคุณ</small>
+                </span>
+                <span id="zledgerValue" class="settings-alert-state" aria-hidden="true">ปิด</span>
+              </span>
+            </button>
+          </section>
+        <section class="settings-card surface rounded-xl p-4 shadow-soft border border-themed" id="zchatSettings" aria-labelledby="zchatSettingsTitle">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 accent-bg-soft accent-text" aria-hidden="true"><i data-lucide="message-circle" class="h-5 w-5"></i></div>
+                <div class="min-w-0">
+                  <h3 id="zchatSettingsTitle" class="font-semibold text-main text-sm" data-i18n="zchat_title">แชททริป</h3>
+                  <p id="zchatSettingHint" class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="zchat_setting_hint">เปิดแท็บแชทสำหรับทริปนี้</p>
+                </div>
+              </div>
+              <label class="pool-switch shrink-0">
+                <input type="checkbox" id="zchatToggle" onchange="toggleTripChat()" aria-labelledby="zchatSettingsTitle" aria-describedby="zchatSettingHint">
+                <span class="pool-switch-slider"></span>
+              </label>
+            </div>
+          </section>
+        <div class="settings-card settings-badge-row surface">
+          <button type="button" id="homeSettleBadgeToggle" onclick="toggleSettleHomeBadge()" hidden role="switch" aria-checked="false"
+            aria-labelledby="homeSettleBadgeName" aria-describedby="homeSettleBadgeHint" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+            <i data-lucide="bell" class="h-4 w-4 text-soft shrink-0" aria-hidden="true"></i>
+            <span class="home-badge-copy text-left">
+              <span id="homeSettleBadgeName" class="font-medium text-main" data-i18n="settle_home_badge">เลขยอดค้างบนไอคอนแอป</span>
+              <small id="homeSettleBadgeHint" data-i18n="settle_home_badge_hint">อัปเดตตอนเปิดแอป</small>
+            </span>
+            <span class="home-badge-state text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="homeSettleBadgeState" aria-hidden="true"></span>
+          </button>
         </div>
       </div>
-      <label class="pool-switch shrink-0">
-        <input type="checkbox" id="poolToggle" onchange="togglePool()">
-        <span class="pool-switch-slider"></span>
-      </label>
-    </div>
-  </div>
-
-  <!-- Plan toggle (แผนการเดินทาง) -->
-  <div class="surface rounded-xl p-4 shadow-soft border border-themed">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-start gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-lg" style="background: color-mix(in srgb, var(--primary) 12%, transparent);">🗺️</div>
-        <div class="min-w-0">
-          <div class="font-semibold text-main text-sm" data-i18n="plan_title">แผนการเดินทาง</div>
-          <div class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="plan_hint">ตารางวัน เวลา สถานที่ พร้อมลิงก์ Google Maps</div>
-        </div>
-      </div>
-      <label class="pool-switch shrink-0">
-        <input type="checkbox" id="planToggle" onchange="togglePlan()">
-        <span class="pool-switch-slider"></span>
-      </label>
-    </div>
-  </div>
-
-  <section class="surface rounded-xl p-4 shadow-soft border border-themed" aria-labelledby="screenPinSettingTitle">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-start gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-lg accent-bg-soft" aria-hidden="true">🔒</div>
-        <div class="min-w-0">
-          <h3 id="screenPinSettingTitle" class="font-semibold text-main text-sm" data-i18n="sp_setting_title">ล็อคทริปนี้</h3>
-          <p id="screenPinSettingHint" class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="sp_setting_hint">ถาม PIN ครั้งแรกที่เข้าทริปในแต่ละเครื่อง</p>
-        </div>
-      </div>
-      <label class="pool-switch shrink-0">
-        <input type="checkbox" role="switch" id="screenPinToggle" onchange="toggleScreenPinSetting(this)" aria-labelledby="screenPinSettingTitle" aria-describedby="screenPinSettingHint" disabled>
-        <span class="pool-switch-slider"></span>
-      </label>
-    </div>
-    <button type="button" id="screenPinControl" onclick="openScreenPinSettings()" aria-haspopup="dialog" hidden>
-      <span data-i18n="sp_manage">จัดการ PIN</span>
-      <i data-lucide="chevron-right" aria-hidden="true"></i>
-    </button>
-    <button type="button" id="screenPinDrive" class="zchat-quiet-btn" onclick="openZPhotoAccess('settings')" aria-haspopup="dialog" hidden></button>
-  </section>
-
-  <section class="surface rounded-xl p-4 shadow-soft border border-themed" id="zchatSettings" aria-labelledby="zchatSettingsTitle">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-start gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 accent-bg-soft accent-text" aria-hidden="true"><i data-lucide="message-circle" class="h-5 w-5"></i></div>
-        <div class="min-w-0">
-          <h3 id="zchatSettingsTitle" class="font-semibold text-main text-sm" data-i18n="zchat_title">แชททริป</h3>
-          <p id="zchatSettingHint" class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="zchat_setting_hint">เปิดแท็บแชทสำหรับทริปนี้</p>
-        </div>
-      </div>
-      <label class="pool-switch shrink-0">
-        <input type="checkbox" id="zchatToggle" onchange="toggleTripChat()" aria-labelledby="zchatSettingsTitle" aria-describedby="zchatSettingHint">
-        <span class="pool-switch-slider"></span>
-      </label>
-    </div>
-  </section>
-
-  <section id="tripNotifySetting" class="surface rounded-xl p-4 shadow-soft border border-themed" aria-labelledby="tripNotifyTitle" hidden>
-    <div class="flex items-start gap-3">
-      <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 accent-bg-soft accent-text" aria-hidden="true">
-        <i data-lucide="bell" class="h-5 w-5"></i>
-      </div>
-      <div class="min-w-0">
-        <h3 id="tripNotifyTitle" class="font-semibold text-main text-sm">การแจ้งเตือนทริป</h3>
-        <p id="tripNotifyHint" class="text-xs text-soft mt-0.5 leading-snug" aria-live="polite"></p>
-      </div>
-    </div>
-    <button type="button" id="tripNotifyAll" onclick="enableAllTripAlerts()" class="btn-primary w-full mt-3 py-2.5 rounded-lg text-sm font-semibold min-h-[44px]" hidden>เปิดทั้งหมด</button>
-    <button type="button" id="tripPushToggle" onclick="toggleTripPush()" hidden role="switch" aria-checked="false"
-      aria-labelledby="tripPushLabel" aria-describedby="tripPushHint" class="w-full mt-2 rounded-lg surface-2 p-2.5 text-left">
-      <div class="flex items-center justify-between gap-2">
-        <span class="min-w-0">
-          <span class="block font-semibold text-sm text-main" id="tripPushLabel">แจ้งเตือนแชททริปนี้</span>
-          <small class="block text-xs text-soft mt-0.5" id="tripPushHint">แจ้งได้แม้ปิดแอป</small>
+    </details>
+    <details id="settings-group-money" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
+      <summary>
+        <span class="settings-group-icon" aria-hidden="true"><i data-lucide="wallet"></i></span>
+        <span>
+          <span class="settings-group-title" data-i18n="settings_group_money">รายจ่ายและกองกลาง</span>
+          <small class="settings-group-hint" data-i18n="settings_group_money_hint">หมวดรายจ่าย · สกุลเงิน · เงินกองกลาง</small>
         </span>
-        <span class="text-xs surface-3 px-2 py-1 rounded-full font-semibold shrink-0" id="tripPushValue" aria-hidden="true">ปิด</span>
+        <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+      </summary>
+      <div class="settings-group-content">
+        <!-- Categories -->
+          <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
+            <div class="flex justify-between items-center mb-3">
+              <h3 class="font-bold text-main flex items-center gap-2 text-sm">
+                <i data-lucide="tag" class="h-4 w-4 accent-text"></i>
+                <span data-i18n="categories_title">หมวดหมู่</span>
+              </h3>
+              <span class="text-[11px] text-muted" id="categoriesCount">0</span>
+            </div>
+            <button onclick="openNewCategoryModal()" class="w-full surface-2 text-soft border border-themed border-dashed px-3 py-2 rounded-lg text-sm font-medium mb-3 flex items-center justify-center gap-2">
+              <i data-lucide="plus" class="h-4 w-4"></i> <span data-i18n="add_category">เพิ่มหมวดหมู่</span>
+            </button>
+            <div id="categoriesListDisplay" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        <!-- Currencies -->
+          <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
+            <div class="flex justify-between items-center mb-3">
+              <h3 class="font-bold text-main flex items-center gap-2 text-sm">
+                <i data-lucide="dollar-sign" class="h-4 w-4 accent-text"></i>
+                <span data-i18n="currencies_title">สกุลเงิน</span>
+              </h3>
+              <span class="text-[11px] text-muted" id="currenciesCount">0</span>
+            </div>
+            <button onclick="openNewCurrencyModal()" class="w-full surface-2 text-soft border border-themed border-dashed px-3 py-2 rounded-lg text-sm font-medium mb-3 flex items-center justify-center gap-2">
+              <i data-lucide="plus" class="h-4 w-4"></i> <span data-i18n="add_currency">เพิ่มสกุลเงิน</span>
+            </button>
+            <div id="currenciesListDisplay" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        <!-- Pool toggle (เงินกองกลาง) -->
+          <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-lg" style="background: color-mix(in srgb, var(--accent) 12%, transparent);">🏦</div>
+                <div class="min-w-0">
+                  <div class="font-semibold text-main text-sm" data-i18n="pool_title">เงินกองกลาง</div>
+                  <div class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="pool_hint">รวมเงินกันก่อนทริป แล้วใช้จ่ายจากกองนี้</div>
+                </div>
+              </div>
+              <label class="pool-switch shrink-0">
+                <input type="checkbox" id="poolToggle" onchange="togglePool()">
+                <span class="pool-switch-slider"></span>
+              </label>
+            </div>
+          </div>
       </div>
-    </button>
-    <button type="button" id="tripPushPreviews" onclick="toggleTripPushPreviews()" hidden role="switch" aria-checked="false"
-      aria-labelledby="tripPushPreviewsLabel" aria-describedby="tripPushPreviewsHint" class="w-full mt-2 rounded-lg surface-2 p-2.5 text-left">
-      <span class="flex items-center justify-between gap-2">
-        <span class="min-w-0">
-          <span class="block font-semibold text-sm text-main" id="tripPushPreviewsLabel">แสดงชื่อและข้อความ</span>
-          <small class="block text-xs text-soft mt-0.5" id="tripPushPreviewsHint">ตัวอย่างบนหน้าจอล็อกขึ้นกับการตั้งค่า iPhone</small>
+    </details>
+    <details id="settings-group-privacy" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
+      <summary>
+        <span class="settings-group-icon" aria-hidden="true"><i data-lucide="lock-keyhole"></i></span>
+        <span>
+          <span class="settings-group-title" data-i18n="settings_group_privacy">PIN และรูปแนบ</span>
+          <small class="settings-group-hint" data-i18n="settings_group_privacy_hint">ล็อกทริป · การเข้าถึงรูปในทริป</small>
         </span>
-        <span class="text-xs surface-3 px-2 py-1 rounded-full font-semibold shrink-0" id="tripPushPreviewsValue" aria-hidden="true">ปิด</span>
-      </span>
-    </button>
-    <button type="button" id="zledgerToggle" onclick="toggleLedgerPush()" role="switch" aria-checked="false" hidden
-        aria-labelledby="zledgerLabel" aria-describedby="zledgerHint" class="w-full mt-2 rounded-lg surface-2 p-2.5 text-left">
-      <span class="flex items-center justify-between gap-2">
-        <span class="min-w-0">
-          <span id="zledgerLabel" class="block font-semibold text-sm text-main">แจ้งเตือนรายจ่ายและเงินคืน</span>
-          <small id="zledgerHint" class="block text-xs text-soft mt-0.5">รายจ่ายใหม่และเงินคืนที่บันทึกถึงคุณ</small>
-        </span>
-        <span id="zledgerValue" class="text-xs surface-3 px-2 py-1 rounded-full font-semibold shrink-0" aria-hidden="true">ปิด</span>
-      </span>
-    </button>
-  </section>
-
-  <!-- Friends -->
-  <div class="surface rounded-xl p-4 shadow-soft border border-themed">
-    <div class="flex justify-between items-center mb-3">
-      <h3 class="font-bold text-main flex items-center gap-2 text-sm">
-        <i data-lucide="users" class="h-4 w-4 accent-text"></i>
-        <span data-i18n="friends_title">รายชื่อเพื่อน</span>
-      </h3>
-      <span class="text-[11px] text-muted" id="friendsCount">0</span>
-    </div>
-    <button onclick="openNewFriendModal()" class="w-full accent-bg-soft border border-themed border-dashed px-3 py-2 rounded-lg text-sm font-medium mb-3 flex items-center justify-center gap-2">
-      <i data-lucide="user-plus" class="h-4 w-4"></i> <span data-i18n="add_friend">เพิ่มเพื่อนร่วมทริป</span>
-    </button>
-    <div id="friendsListDisplay" class="flex flex-wrap gap-1.5"></div>
-  </div>
-
-  <!-- Categories -->
-  <div class="surface rounded-xl p-4 shadow-soft border border-themed">
-    <div class="flex justify-between items-center mb-3">
-      <h3 class="font-bold text-main flex items-center gap-2 text-sm">
-        <i data-lucide="tag" class="h-4 w-4 accent-text"></i>
-        <span data-i18n="categories_title">หมวดหมู่</span>
-      </h3>
-      <span class="text-[11px] text-muted" id="categoriesCount">0</span>
-    </div>
-    <button onclick="openNewCategoryModal()" class="w-full surface-2 text-soft border border-themed border-dashed px-3 py-2 rounded-lg text-sm font-medium mb-3 flex items-center justify-center gap-2">
-      <i data-lucide="plus" class="h-4 w-4"></i> <span data-i18n="add_category">เพิ่มหมวดหมู่</span>
-    </button>
-    <div id="categoriesListDisplay" class="flex flex-wrap gap-1.5"></div>
-  </div>
-
-  <!-- Currencies -->
-  <div class="surface rounded-xl p-4 shadow-soft border border-themed">
-    <div class="flex justify-between items-center mb-3">
-      <h3 class="font-bold text-main flex items-center gap-2 text-sm">
-        <i data-lucide="dollar-sign" class="h-4 w-4 accent-text"></i>
-        <span data-i18n="currencies_title">สกุลเงิน</span>
-      </h3>
-      <span class="text-[11px] text-muted" id="currenciesCount">0</span>
-    </div>
-    <button onclick="openNewCurrencyModal()" class="w-full surface-2 text-soft border border-themed border-dashed px-3 py-2 rounded-lg text-sm font-medium mb-3 flex items-center justify-center gap-2">
-      <i data-lucide="plus" class="h-4 w-4"></i> <span data-i18n="add_currency">เพิ่มสกุลเงิน</span>
-    </button>
-    <div id="currenciesListDisplay" class="flex flex-wrap gap-1.5"></div>
-  </div>
-
-  <!-- App preferences -->
-  <div class="surface rounded-xl p-4 shadow-soft border border-themed">
-    <h3 class="font-bold text-main mb-3 flex items-center gap-2 text-sm">
-      <i data-lucide="settings-2" class="h-4 w-4 accent-text"></i>
-      <span data-i18n="settings_app">แอป</span>
-    </h3>
-    <div class="space-y-1.5">
-      <div class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="languages" class="h-4 w-4 text-soft shrink-0"></i>
-        <span class="font-medium text-main flex-1 text-left">Language / ภาษา</span>
-        <div class="lang-seg" role="group" aria-label="Language"><button type="button" data-lang="th" onclick="setLang('th')">ไทย</button><button type="button" data-lang="en" onclick="setLang('en')">English</button></div>
+        <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+      </summary>
+      <div class="settings-group-content">
+        <section class="settings-card surface rounded-xl p-4 shadow-soft border border-themed" aria-labelledby="screenPinSettingTitle">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-lg accent-bg-soft" aria-hidden="true">🔒</div>
+                <div class="min-w-0">
+                  <h3 id="screenPinSettingTitle" class="font-semibold text-main text-sm" data-i18n="sp_setting_title">ล็อคทริปนี้</h3>
+                  <p id="screenPinSettingHint" class="text-[11px] text-soft mt-0.5 leading-snug" data-i18n="sp_setting_hint">ถาม PIN ครั้งแรกที่เข้าทริปในแต่ละเครื่อง</p>
+                </div>
+              </div>
+              <label class="pool-switch shrink-0">
+                <input type="checkbox" role="switch" id="screenPinToggle" onchange="toggleScreenPinSetting(this)" aria-labelledby="screenPinSettingTitle" aria-describedby="screenPinSettingHint" disabled>
+                <span class="pool-switch-slider"></span>
+              </label>
+            </div>
+            <button type="button" id="screenPinControl" onclick="openScreenPinSettings()" aria-haspopup="dialog" hidden>
+              <span data-i18n="sp_manage">จัดการ PIN</span>
+              <i data-lucide="chevron-right" aria-hidden="true"></i>
+            </button>
+            <button type="button" id="screenPinDrive" class="zchat-quiet-btn" onclick="openZPhotoAccess('settings')" aria-haspopup="dialog" hidden></button>
+          </section>
       </div>
-      <button onclick="toggleTheme()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="sun-moon" class="h-4 w-4 text-soft shrink-0" id="navThemeIcon"></i>
-        <span class="font-medium text-main flex-1 text-left" data-i18n="settings_theme">ธีม / โหมดมืด</span>
-        <span class="text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="themeBadge">Light</span>
-      </button>
-      <button type="button" id="homeSettleBadgeToggle" onclick="toggleSettleHomeBadge()" hidden role="switch" aria-checked="false"
-        aria-labelledby="homeSettleBadgeName" aria-describedby="homeSettleBadgeHint" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="bell" class="h-4 w-4 text-soft shrink-0" aria-hidden="true"></i>
-        <span class="home-badge-copy text-left">
-          <span id="homeSettleBadgeName" class="font-medium text-main" data-i18n="settle_home_badge">เลขยอดค้างบนไอคอนแอป</span>
-          <small id="homeSettleBadgeHint" data-i18n="settle_home_badge_hint">อัปเดตตอนเปิดแอป</small>
+    </details>
+    <details id="settings-group-app" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
+      <summary>
+        <span class="settings-group-icon" aria-hidden="true"><i data-lucide="sliders-horizontal"></i></span>
+        <span>
+          <span class="settings-group-title" data-i18n="settings_group_app">หน้าตาและการใช้งาน</span>
+          <small class="settings-group-hint" data-i18n="settings_group_app_hint">ภาษา · ธีม · วิธีใช้ · อัปเดต</small>
         </span>
-        <span class="home-badge-state text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="homeSettleBadgeState" aria-hidden="true"></span>
-      </button>
-      <button type="button" id="exportImgBtn" onclick="exportTripImage(this)" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="image-down" class="h-4 w-4 text-soft shrink-0"></i>
-        <span class="font-medium text-main flex-1 text-left" data-i18n="settings_export_img">บันทึกสรุปทริปเป็นรูป</span>
-        <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
-      </button>
-      <button onclick="startOnboarding(true)" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="help-circle" class="h-4 w-4 text-soft shrink-0"></i>
-        <span class="font-medium text-main flex-1 text-left" data-i18n="settings_howto">วิธีใช้งาน</span>
-        <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
-      </button>
-      <button id="checkUpdateBtn" onclick="checkForUpdate()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="refresh-cw" class="h-4 w-4 text-soft shrink-0" id="checkUpdateIcon"></i>
-        <span class="font-medium text-main flex-1 text-left" data-i18n="settings_update">ตรวจหาอัปเดต</span>
-        <span class="text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="versionBadge">v2</span>
-      </button>
-      <button id="deadLetterBtn" onclick="openDeadLetterModal()" class="hidden w-full items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-        <i data-lucide="alert-triangle" class="h-4 w-4 shrink-0" style="color: var(--danger, #dc2626);"></i>
-        <span class="font-medium text-main flex-1 text-left" data-i18n="settings_failed_sync">รายการที่ sync ไม่สำเร็จ</span>
-        <span class="text-xs px-2 py-0.5 rounded-full font-semibold" id="deadLetterCount" style="background: var(--danger, #dc2626); color: white;">0</span>
-      </button>
-    </div>
+        <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+      </summary>
+      <div class="settings-group-content">
+        <!-- App preferences -->
+          <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
+            <h3 class="font-bold text-main mb-3 flex items-center gap-2 text-sm">
+              <i data-lucide="settings-2" class="h-4 w-4 accent-text"></i>
+              <span data-i18n="settings_app">แอป</span>
+            </h3>
+            <div class="space-y-1.5">
+              <div class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+                <i data-lucide="languages" class="h-4 w-4 text-soft shrink-0"></i>
+                <span class="font-medium text-main flex-1 text-left">Language / ภาษา</span>
+                <div class="lang-seg" role="group" aria-label="Language"><button type="button" data-lang="th" onclick="setLang('th')">ไทย</button><button type="button" data-lang="en" onclick="setLang('en')">English</button></div>
+              </div>
+              <button onclick="toggleTheme()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+                <i data-lucide="sun-moon" class="h-4 w-4 text-soft shrink-0" id="navThemeIcon"></i>
+                <span class="font-medium text-main flex-1 text-left" data-i18n="settings_theme">ธีม / โหมดมืด</span>
+                <span class="text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="themeBadge">Light</span>
+              </button>
+              <button onclick="startOnboarding(true)" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+                <i data-lucide="help-circle" class="h-4 w-4 text-soft shrink-0"></i>
+                <span class="font-medium text-main flex-1 text-left" data-i18n="settings_howto">วิธีใช้งาน</span>
+                <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
+              </button>
+              <button id="checkUpdateBtn" onclick="checkForUpdate()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+                <i data-lucide="refresh-cw" class="h-4 w-4 text-soft shrink-0" id="checkUpdateIcon"></i>
+                <span class="font-medium text-main flex-1 text-left" data-i18n="settings_update">ตรวจหาอัปเดต</span>
+                <span class="text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="versionBadge">v2</span>
+              </button>
+            </div>
+          </div>
+      </div>
+    </details>
   </div>
-
   <div class="bottom-spacer" style="height: 24px;"></div>
 </main>
 
@@ -4677,6 +4760,17 @@
       nav_friends: 'เพื่อน',
       nav_settle: 'เคลียร์',
       nav_settings: 'ตั้งค่า',
+      settings_menu_hint: 'แตะหมวดที่ต้องการจัดการ',
+      settings_group_trip: 'ทริปและเพื่อน',
+      settings_group_trip_hint: 'จัดการทริป · สมาชิก · แผนเดินทาง',
+      settings_group_alerts: 'แชทและแจ้งเตือน',
+      settings_group_alerts_hint: 'แชทใหม่ · รายจ่าย · เงินคืน',
+      settings_group_money: 'รายจ่ายและกองกลาง',
+      settings_group_money_hint: 'หมวดรายจ่าย · สกุลเงิน · เงินกองกลาง',
+      settings_group_privacy: 'PIN และรูปแนบ',
+      settings_group_privacy_hint: 'ล็อกทริป · การเข้าถึงรูปในทริป',
+      settings_group_app: 'หน้าตาและการใช้งาน',
+      settings_group_app_hint: 'ภาษา · ธีม · วิธีใช้ · อัปเดต',
       settings_trip: 'ทริป',
       settings_app: 'แอป',
       settings_theme: 'ธีม / โหมดมืด',
@@ -4940,6 +5034,17 @@
       nav_friends: 'Friends',
       nav_settle: 'Settle',
       nav_settings: 'Settings',
+      settings_menu_hint: 'Choose a section to manage',
+      settings_group_trip: 'Trips and friends',
+      settings_group_trip_hint: 'Manage trips · people · itinerary',
+      settings_group_alerts: 'Chat and notifications',
+      settings_group_alerts_hint: 'New chat · expenses · repayments',
+      settings_group_money: 'Expenses and shared pool',
+      settings_group_money_hint: 'Categories · currencies · shared pool',
+      settings_group_privacy: 'PIN and photos',
+      settings_group_privacy_hint: 'Trip lock · access to attachments',
+      settings_group_app: 'Appearance and help',
+      settings_group_app_hint: 'Language · theme · help · updates',
       settings_trip: 'Trip',
       settings_app: 'App',
       settings_theme: 'Theme / Dark mode',
@@ -8515,7 +8620,27 @@ function settlementRowsSignature(rows) {
     myBalanceSpotlightTimer = setTimeout(() => box.classList.remove('my-balance-spotlight'), 1000);
   }
 
-  function switchTab(tabId, { scrollToTop = true } = {}) {
+  // Native details work with touch, keyboard and VoiceOver. Keep one open
+  // even on older engines that don’t implement grouped details.
+  function settingsGroupToggled(group) {
+    if (!group.open) return;
+    const menu = document.getElementById('settingsMenu');
+    if (!menu || group.parentElement !== menu) return;
+    for (const other of menu.children) if (other !== group && other.open) other.open = false;
+    const scroller = document.getElementById('appContent');
+    const row = group.querySelector('summary');
+    if (!scroller || !row || !document.getElementById('view-settings')?.classList.contains('active')) return;
+    const viewport = scroller.getBoundingClientRect(), bounds = row.getBoundingClientRect();
+    if (bounds.top < viewport.top || bounds.bottom > viewport.bottom)
+      row.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
+  function resetSettingsMenu(groupId) {
+    const menu = document.getElementById('settingsMenu');
+    if (!menu) return;
+    for (const group of menu.children) group.open = group.id === 'settings-group-' + groupId;
+  }
+
+  function switchTab(tabId, { scrollToTop = true, settingsGroup = null } = {}) {
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
     const previousTab = document.querySelector('.page-view.active')?.id;
     if (previousTab === 'view-history' && tabId !== 'view-history') {
@@ -8554,7 +8679,8 @@ function settlementRowsSignature(rows) {
     document.querySelector(`[data-target="${tabId}"]`).classList.add('active');
     { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
-    if (scrollToTop && scroller) scroller.scrollTo({ top: 0, behavior: tabId === 'view-settle' ? 'instant' : 'smooth' });
+    if (tabId === 'view-settings') resetSettingsMenu(settingsGroup);
+    if (scrollToTop && scroller) scroller.scrollTo({ top: 0, behavior: tabId === 'view-settle' || tabId === 'view-settings' ? 'instant' : 'smooth' });
     if (tabId === 'view-settings') { updateScreenPinControl(); void zpushRefresh(); void zledgerRefresh(); }
     if (tabId === 'view-add') paintReceiptPhoto();
     if (tabId === 'view-settle') { renderTripEndCard(); renderSettlementLockControl(); }
@@ -8947,7 +9073,7 @@ function settlementRowsSignature(rows) {
     const diffIndicator = document.getElementById('customDiffIndicator');
 
     if (appState.participants.length === 0) {
-      list.innerHTML = `<div class="text-center text-sm text-muted py-3">ยังไม่มีรายชื่อ <button onclick="switchTab('view-settings')" class="accent-text underline">เพิ่มเพื่อน</button></div>`;
+      list.innerHTML = `<div class="text-center text-sm text-muted py-3">ยังไม่มีรายชื่อ <button onclick="switchTab('view-settings', {settingsGroup:'trip'})" class="accent-text underline">เพิ่มเพื่อน</button></div>`;
       diffIndicator.classList.add('hidden');
       return;
     }
