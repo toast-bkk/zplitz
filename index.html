@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.26">
+  <meta name="zplitz-build" content="v4.27">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -1613,6 +1613,11 @@
       --receipt-close-time:420ms;
       box-sizing:border-box; width:min(406px,calc(100% - 30px)); max-width:none; max-height:none;
       padding:0; margin:auto; border:0; overflow:visible; background:transparent; color:var(--text);
+    }
+    /* WebKit may briefly focus a dialog container when leaving its nested photo viewer. */
+    dialog#historyReceipt:focus, dialog.receipt-photo-full:focus { outline:none; }
+    .receipt-photo-thumb:focus-visible, .receipt-photo-full button:focus-visible {
+      outline:2px solid var(--primary); outline-offset:2px;
     }
     #historyReceipt:not([open]) { display:none; }
     #historyReceipt::backdrop { background:rgba(22,17,13,.55); animation:receiptFadeIn 220ms ease-out both; }
@@ -10279,7 +10284,7 @@ function settlementRowsSignature(rows) {
       }
     });
   }
-  function showReceiptPhotoFull(src){
+  function showReceiptPhotoFull(src,returnTo){
     const view=document.createElement('dialog');
     view.className='receipt-photo-full';
     view.ariaLabel=zchatCopy('รูปแนบเต็มจอ','Full-size attachment');
@@ -10288,7 +10293,11 @@ function settlementRowsSignature(rows) {
     img.src=src;img.alt=zchatCopy('รูปแนบรายการ','Record attachment');
     close.onclick=()=>view.close();
     view.addEventListener('click',event=>{if(event.target===view)view.close();});
-    view.addEventListener('close',()=>view.remove(),{once:true});
+    view.addEventListener('close',()=>{
+      view.remove();
+      if(returnTo?.isConnected && returnTo.closest('#historyReceipt')?.open)
+        returnTo.focus({preventScroll:true});
+    },{once:true});
     view.append(close,img);document.body.append(view);view.showModal();
     return view;
   }
@@ -10301,7 +10310,7 @@ function settlementRowsSignature(rows) {
       !screenPinGate && String(appState.activeTripId)===trip && screenUnlocked(screenTrip(appState,trip));
     const load=async()=>{
       if(!active() || loading)return;
-      if(src){if(zphotoProvider(trip))full=showReceiptPhotoFull(src);return;}
+      if(src){if(zphotoProvider(trip))full=showReceiptPhotoFull(src,button);return;}
       loading=true;
       try{
         await syncZPhotoAccess(trip);
