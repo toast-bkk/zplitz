@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.49">
+  <meta name="zplitz-build" content="v4.50">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -6087,14 +6087,21 @@
     document.getElementById('currency').value = currency;
     handleCurrencyChange();
   }
+  // DOM rows are alphabetical. Keep the prior canonical order for calculations,
+  // including fractional rounding ties and edit signatures.
+  function recordMemberControls(selector,nameOf) {
+    const order=new Map((appState.participants||[]).map((name,i)=>[name,i]));
+    return Array.from(document.querySelectorAll(selector)).sort((a,b)=>
+      (order.get(nameOf(a))??order.size)-(order.get(nameOf(b))??order.size));
+  }
   function currentSplitSignature(type, payer) {
     const read = id => document.getElementById(id)?.value || '';
     if (type === 'Repayment') return JSON.stringify([type, payer, read('repaymentTarget')]);
     if (payer === '__POOL__') return JSON.stringify([type,payer,appState.participants]);
     const mode = read('currentSplitMode');
-    const picks = mode === 'equal' ? [...document.querySelectorAll('.involved-chk:checked')].map(e=>e.value)
+    const picks = mode === 'equal' ? recordMemberControls('.involved-chk:checked',e=>e.value).map(e=>e.value)
       : mode === 'share' ? appState.participants.map(p=>[p,getShareMultiplier(p)])
-        : [...document.querySelectorAll('.custom-amount-input')].map(e=>[e.dataset.name,e.value]);
+        : recordMemberControls('.custom-amount-input',e=>e.dataset.name).map(e=>[e.dataset.name,e.value]);
     return JSON.stringify([type,payer,mode,picks]);
   }
 
@@ -8536,7 +8543,7 @@ function settlementRowsSignature(rows) {
     const hasPool = appState && appState.hasPool === true;
     const placeholderOption = `<option value="" disabled selected>— เลือกผู้จ่าย —</option>`;
     const poolOption = hasPool ? `<option value="__POOL__">🏦 กองกลาง</option>` : '';
-    const pOptions = appState.participants.map(f =>
+    const pOptions = sortedParticipantNames().map(f =>
       `<option value="${escapeHtml(f)}">${escapeHtml(participantText(f))}</option>`
     ).join('');
     // payer มี placeholder ว่างเป็น default เพื่อกันลงผิด
@@ -9179,10 +9186,11 @@ function settlementRowsSignature(rows) {
       return;
     }
 
+    const people=sortedParticipantNames();
     if (mode === 'equal') {
       diffIndicator.classList.add('hidden');
-      list.innerHTML = appState.participants.map(f => `
-        <label class="flex items-center justify-between p-2.5 surface-2 rounded-xl cursor-pointer checkbox-wrapper border border-transparent">
+      list.innerHTML = people.map(f => `
+        <label data-participant-row="${escapeHtml(f)}" class="flex items-center justify-between p-2.5 surface-2 rounded-xl cursor-pointer checkbox-wrapper border border-transparent">
           <div class="flex items-center gap-3">
             <input type="checkbox" class="involved-chk" value="${escapeHtml(f)}" checked onchange="calculateSplit()">
             <span class="text-sm font-medium text-main" data-member-label="${escapeHtml(f)}">${escapeHtml(participantText(f))}</span>
@@ -9198,12 +9206,12 @@ function settlementRowsSignature(rows) {
       appState.participants.forEach(p => {
         if (!Object.hasOwn(_shareMultipliers, p)) _shareMultipliers[p] = 1;
       });
-      list.innerHTML = appState.participants.map(f => {
+      list.innerHTML = people.map(f => {
         const mult = getShareMultiplier(f);
         const active = mult > 0;
         const safeId = escapeHtml(f).replace(/'/g, "\\'");
         return `
-        <div class="share-row ${active ? 'active' : ''}" data-name="${escapeHtml(f)}">
+        <div class="share-row ${active ? 'active' : ''}" data-name="${escapeHtml(f)}" data-participant-row="${escapeHtml(f)}">
           <input type="checkbox" class="involved-chk share-chk" value="${escapeHtml(f)}" ${active ? 'checked' : ''} onchange="onShareCheck('${safeId}', this.checked)">
           <span class="share-name" data-member-label="${escapeHtml(f)}">${escapeHtml(participantText(f))}</span>
           <div class="share-info">
@@ -9220,8 +9228,8 @@ function settlementRowsSignature(rows) {
       calculateSplit();
     } else {
       diffIndicator.classList.remove('hidden');
-      list.innerHTML = appState.participants.map(f => `
-        <div class="flex items-center justify-between p-2.5 surface-2 rounded-xl border border-transparent focus-within:border-themed relative" data-calc-host>
+      list.innerHTML = people.map(f => `
+        <div class="flex items-center justify-between p-2.5 surface-2 rounded-xl border border-transparent focus-within:border-themed relative" data-calc-host data-participant-row="${escapeHtml(f)}">
           <span class="text-sm font-medium text-main" data-member-label="${escapeHtml(f)}">${escapeHtml(participantText(f))}</span>
           <div class="relative w-28">
             <span class="absolute left-2 top-1/2 -translate-y-1/2 text-muted text-sm pointer-events-none">฿</span>
@@ -9323,7 +9331,7 @@ function settlementRowsSignature(rows) {
         return parseFloat(v) || 0;
       };
       let sum = 0;
-      document.querySelectorAll('.custom-amount-input').forEach(i => {
+      recordMemberControls('.custom-amount-input',e=>e.dataset.name).forEach(i => {
         sum += parseField(i.value);
       });
       const diff = baseAmount - sum;
@@ -9670,7 +9678,7 @@ function settlementRowsSignature(rows) {
       // Expense ปกติ
       const mode = document.getElementById('currentSplitMode').value;
       if (mode === 'equal') {
-        const chks = document.querySelectorAll('.involved-chk:checked');
+        const chks = recordMemberControls('.involved-chk:checked',e=>e.value);
         if (chks.length === 0) return showToast('เลือกคนหารอย่างน้อย 1 คน');
         const per = baseAmount / chks.length;
         chks.forEach(c => splitDetails[c.value] = per);
@@ -9685,7 +9693,7 @@ function settlementRowsSignature(rows) {
       } else {
         // custom mode — รองรับ expression ในแต่ละช่อง
         let sum = 0;
-        document.querySelectorAll('.custom-amount-input').forEach(i => {
+        recordMemberControls('.custom-amount-input',e=>e.dataset.name).forEach(i => {
           let v;
           if (isCalcExpr(i.value)) {
             const r = safeEvalExpr(i.value);
@@ -13883,15 +13891,14 @@ function settlementRowsSignature(rows) {
     if(tripChatWatch)clearTripChatNotice(tripChatWatch);
     paintTripChatActivity(tripChatWatch);
   }
-  function pickMe(i) {
-    const p = (appState.participants || [])[i];
-    if (p !== undefined) setMe(p);
+  function pickMe(name) {
+    if((appState.participants||[]).includes(name))setMe(name);
   }
   function openMePicker(opts={}) {
     const en = getLang() === 'en';
     const tripId = appState.activeTripId;
     const inTrip = () => appState.activeTripId === tripId;
-    const people = appState.participants || [];
+    const people = sortedParticipantNames();
     if(opts.forChat && !people.length)return showToast(t('zc_add_member'),'info');
     let me = null; try { me = localStorage.getItem(meKey()); } catch (e) {}
     askChoice({
@@ -13932,7 +13939,7 @@ function settlementRowsSignature(rows) {
         <p class="text-sm font-semibold text-main mb-0.5">${en ? 'Who are you?' : 'คุณคือใคร?'}</p>
         <p class="text-xs text-soft mb-3">${en ? 'Pick your name to see who you pay or receive from' : 'เลือกชื่อของคุณ เพื่อดูว่าต้องโอนให้ใครหรือรอรับจากใคร'}</p>
         <div class="flex flex-wrap gap-2">
-          ${people.map((p, i) => `<button onclick="pickMe(${i})" class="px-3 py-1.5 rounded-full surface-2 border border-themed text-sm font-medium text-main">${escapeHtml(participantText(p))}</button>`).join('')}
+          ${sortedParticipantNames(people).map(p => `<button type="button" data-name="${escapeHtml(p)}" onclick="pickMe(this.dataset.name)" class="px-3 py-1.5 rounded-full surface-2 border border-themed text-sm font-medium text-main">${escapeHtml(participantText(p))}</button>`).join('')}
           <button type="button" onclick="openNewFriendModal({asSelf:true})" class="px-3 py-2 rounded-full accent-bg-soft text-sm font-semibold text-main">${zchatCopy('เพิ่มชื่อของฉัน','Add my name')}</button>
           <button onclick="setMe('__none__')" class="px-3 py-1.5 rounded-full text-xs text-muted">${en ? 'Skip' : 'ข้าม'}</button>
         </div></div>`;
@@ -14434,12 +14441,20 @@ function settlementRowsSignature(rows) {
   }
 
   function refreshParticipantDisplay() {
-    for (const option of document.querySelectorAll('#payer option, #repaymentTarget option')) {
-      if (appState.participants.includes(option.value)) option.textContent = participantText(option.value);
+    for(const id of ['payer','mixedAdvancePayer','repaymentTarget']){
+      const select=document.getElementById(id);
+      if(!select)continue;
+      const value=select.value, hadSelection=select.selectedIndex>=0;
+      for(const option of select.options)
+        if(appState.participants.includes(option.value))option.textContent=participantText(option.value);
+      moveMemberRowsInOrder(select,select.options,option=>option.value);
+      if(hadSelection)select.value=value;else select.selectedIndex=-1;
     }
     for (const label of document.querySelectorAll('[data-member-label]')) {
       label.textContent = participantText(label.dataset.memberLabel);
     }
+    const involved=document.getElementById('involvedList');
+    if(involved)moveMemberRowsInOrder(involved,involved.querySelectorAll('[data-participant-row]'),row=>row.dataset.participantRow);
     renderFriendsTab();
     updateSummaryUI();
     updateHistoryUI();
@@ -15461,7 +15476,7 @@ function settlementRowsSignature(rows) {
       <i data-lucide="${icon}" aria-hidden="true"></i>${label}
       <span class="balance-pill-value">${baht(value)}</span>
     </span>`;
-    list.innerHTML = appState.participants.map(name => {
+    list.innerHTML = sortedParticipantNames().map(name => {
       const totals = actionable.get(name) || { out: 0, in: 0 };
       const b = appState.balances?.[name] || {};
       const diffs = ledgerCents.has(name) && ledgerCents.get(name) !== totals.in - totals.out;
@@ -15867,6 +15882,24 @@ function settlementRowsSignature(rows) {
     if (label !== fallback && (appState.participants || []).some(other => other !== name &&
         categoryNameKey(rawMemberProfile(other).label) === categoryNameKey(label))) return `${label} (${fallback})`;
     return label;
+  }
+
+  // Sort the visible roster, never the stored member order used by the ledger.
+  const participantNameCollator = new Intl.Collator('th', {sensitivity:'base',numeric:true,ignorePunctuation:true});
+  function memberSortLabel(name) {
+    return String(displayName(name)||'').normalize('NFC')
+      .replace(/[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}|\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\uFE0E\uFE0F\u200D\u{E0020}-\u{E007F}]/gu,'').trim();
+  }
+  function sortedParticipantNames(people=appState.participants||[]) {
+    return Array.from(people,name=>({name,label:memberSortLabel(name)})).sort((a,b)=>
+      Number(!a.label)-Number(!b.label)||participantNameCollator.compare(a.label,b.label)).map(p=>p.name);
+  }
+  function moveMemberRowsInOrder(container,rows,nameOf) {
+    if(!container)return;
+    const order=new Map(sortedParticipantNames().map((name,i)=>[name,i]));
+    const list=Array.from(rows).filter(el=>order.has(nameOf(el)));
+    const sorted=list.slice().sort((a,b)=>order.get(nameOf(a))-order.get(nameOf(b)));
+    if(sorted.some((el,i)=>el!==list[i]))container.append(...sorted);
   }
 
   function participantText(name) {
@@ -17533,7 +17566,7 @@ function settlementRowsSignature(rows) {
       return;
     }
     const en = getLang() === 'en';
-    div.replaceChildren(...appState.participants.map(name => {
+    div.replaceChildren(...sortedParticipantNames().map(name => {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'chip category-edit-chip surface-2 text-main border border-themed';
