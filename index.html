@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.54">
+  <meta name="zplitz-build" content="v4.55">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -5548,7 +5548,12 @@
     ['เสื้อผ้า','Clothing'],['ของใช้','Supplies'],['ของใช้ส่วนตัว','Toiletries'],['ค่าซักรีด','Laundry'],
     ['ซิมและอินเทอร์เน็ต','SIM and internet'],['ประกันเดินทาง','Travel insurance'],['ค่าวีซ่า','Visa fees'],
     ['ค่าธรรมเนียม','Fees'],['ทิป','Tips'],['ค่ารักษาพยาบาล','Medical expenses'],['ยา','Medicine'],
-    ['ของขวัญ','Gifts'],['ค่าจัดส่ง','Delivery fees'],['ท่องเที่ยว','Travel'],['ค่าบริการ','Service charge']
+    ['ของขวัญ','Gifts'],['ค่าจัดส่ง','Delivery fees'],['ท่องเที่ยว','Travel'],['ค่าบริการ','Service charge'],
+    ['ตั๋วเครื่องบิน','Flight ticket'],['เที่ยวบิน','Flight'],['ค่ารถไปสนามบิน','Airport transfer'],
+    ['รถบัส','Bus'],['ค่าเช่ามอเตอร์ไซค์','Motorbike rental'],
+    ['โฮสเทล','Hostel'],['รีสอร์ต','Resort'],['มัดจำที่พัก','Accommodation deposit'],
+    ['ค่า eSIM','eSIM'],['ซิมการ์ด','SIM card'],['แพ็กเกจเน็ต','Data plan'],
+    ['ค่าโรมมิ่ง','Roaming charges'],['ค่าธรรมเนียมแลกเงิน','Currency exchange fees']
   ];
   const categoryGlossary={th:new Map(),en:new Map()};
   for(const [th,en] of CATEGORY_TERMS){
@@ -5558,6 +5563,13 @@
   categoryGlossary.en.set('อื่น ๆ','Other');
   categoryGlossary.th.set('cafe','คาเฟ่');
   categoryGlossary.th.set('souvenir','ของฝาก');
+  // Aliases are one-way; they must not replace the standard translation back.
+  for (const [th,en] of [
+    ['ค่าเครื่องบิน','Airfare'],['ค่าที่พัก','Accommodation'],['รีสอร์ท','Resort'],
+    ['ค่าesim','eSIM'],['อีซิม','eSIM'],['ค่าอีซิม','eSIM'],['eซิม','eSIM'],['ค่า e-sim','eSIM'],
+    ['ค่าซิม','SIM card'],['ค่าซิมการ์ด','SIM card'],['แพ็คเกจเน็ต','Data plan']
+  ]) categoryGlossary.en.set(categoryGlossaryKey(th),en);
+  categoryGlossary.th.set('e-sim','ค่า eSIM');
 
   const categoryTranslationLanguage = name => TH_RE.test(String(name??''))?'en':'th';
   const categoryDictionaryLabel=(name,lang)=>categoryGlossary[lang]?.get(categoryGlossaryKey(name))||'';
