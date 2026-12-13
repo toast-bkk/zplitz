@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.43';
+const CACHE_VERSION = 'v4.44';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -204,7 +204,11 @@ function staleWhileRevalidate(event) {
     if(keys.length>limit)keys.sort((a,b)=>obj[a].at-obj[b].at).slice(0,keys.length-limit).forEach(key=>delete obj[key]);
   }
   function notice(data){
-    return self.registration.showNotification('Zplitz',{body:data.lang==='en'?'New message in trip chat':'มีข้อความใหม่ในแชททริป',
+    const p=data.preview;
+    const preview=p && typeof p.title==='string' && p.title.length>0 && p.title.length<=80 &&
+      typeof p.body==='string' && p.body.length>0 && p.body.length<=160?p:null;
+    return self.registration.showNotification(preview?.title||'Zplitz',{body:preview?.body||
+      (data.lang==='en'?'New message in trip chat':'มีข้อความใหม่ในแชททริป'),
       icon:new URL('icon-192.png',appURL).href,
       tag:'zplitz-chat-'+data.scope,data:{kind:'zplitz-chat-v1',scope:data.scope}});
   }
@@ -237,6 +241,8 @@ function staleWhileRevalidate(event) {
         }
         return false;
       }).then(closed=>closed?closeNotice(d.scope):null));
+    }else if(d?.type==='ZP_HIDE_PREVIEW'&&valid(d.scope,scopeRE)){
+      event.waitUntil(closeNotice(d.scope));
     }else if(d?.type==='ZP_MUTE_TRIP'&&valid(d.scope,scopeRE)){
       event.waitUntil(transact(state=>{delete state.rooms[d.scope];delete state.read[d.scope];}).then(()=>closeNotice(d.scope)));
     }
