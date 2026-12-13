@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.50">
+  <meta name="zplitz-build" content="v4.51">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -485,15 +485,15 @@
     /* Header & Nav ไม่ย่อ ไม่เลื่อน */
     header { flex-shrink: 0; }
     .glass-nav { flex-shrink: 0; }
-    /* Do not dock the app's navigation above the system keyboard. */
-    html.zp-native-keyboard body > nav.glass-nav {
+    /* Keep navigation out of the way while a phone keyboard is open. */
+    html:is(.zp-native-keyboard,.zp-web-pad-open) body > nav.glass-nav {
       position: absolute !important;
       inset-inline: 0;
       bottom: 0;
       visibility: hidden;
       pointer-events: none;
     }
-    html.zp-native-keyboard #recordWheelScrim { display: none !important; }
+    html:is(.zp-native-keyboard,.zp-web-pad-open) #recordWheelScrim { display: none !important; }
     #recordManualRate[hidden] { display:none !important; }
 
     /* กัน element ใดๆ ที่ใช้ position: fixed/sticky หลุดออกขอบขวา */
@@ -1617,6 +1617,23 @@
     }
     .category-edit-chip span { font-size: 16px; color: var(--text-2); }
     .category-edit-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+    .category-order-list { display:grid; gap:5px; }
+    .category-order-row { display:flex; align-items:stretch; min-height:44px; min-width:0; border:1px solid var(--border);
+      border-radius:10px; background:var(--surface-2); }
+    .category-order-edit { flex:1; min-width:0; text-align:start; display:flex; align-items:center; gap:7px;
+      padding:7px 9px; color:var(--text); font-size:.84rem; border-radius:9px; }
+    .category-order-name { flex:1; min-width:0; overflow-wrap:anywhere; text-align:start; }
+    .category-order-arrow { color:var(--text-2); font-size:1rem; }
+    .category-order-grip { width:44px; flex:0 0 44px; touch-action:none; cursor:grab; display:grid; place-items:center;
+      -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; color:var(--text-3); border-radius:9px; }
+    .category-order-grip svg { width:18px; height:18px; pointer-events:none; }
+    .category-order-edit:focus-visible,.category-order-grip:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+    .category-order-placeholder { border-style:dashed; background:transparent; }
+    .category-order-placeholder > * { visibility:hidden; }
+    .category-order-ghost { position:fixed; pointer-events:none; z-index:100; margin:0; top:0; left:0;
+      box-shadow:var(--shadow-strong,0 8px 24px rgba(0,0,0,.19)); border-color:var(--primary); transition:none !important; }
+    #categoryOrderHint[hidden] { display:none; }
+    #appContent.category-order-scrolling { scroll-behavior:auto; overflow-anchor:none; }
     #confirmModal.above-category-editor { z-index: 94; }
     #confirmPaidPhoto[hidden], #confirmPaidPhoto [hidden] { display:none !important; }
     #confirmPaidPhoto { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 10px;
@@ -2258,7 +2275,17 @@
       pointer-events: auto;
       transform: translateY(0);
     }
+    .calc-strip.zp-web-pad-leaving {
+      visibility:visible;
+      opacity:0;
+      pointer-events:none;
+      transform:translateY(100%);
+      transition:transform .23s cubic-bezier(.22,.66,.38,1), opacity .22s ease-in;
+    }
+    @media (prefers-reduced-motion:reduce) { .calc-strip.zp-web-pad-leaving { transition:none; } }
     /* The phone keypad is only an extension of the existing amount calc strip. */
+    .calc-strip.zp-mobile-amount-pad { padding-bottom:0; }
+    .calc-strip.zp-mobile-amount-pad .calc-btn { height:44px; }
     .zp-amount-pad { display: none; }
     .calc-strip.zp-number-native .calc-strip-inner {
       justify-content: flex-end;
@@ -2301,13 +2328,14 @@
     .calc-strip.zp-mobile-amount-pad .zp-amount-pad {
       display: grid;
       grid-template-columns: repeat(3,minmax(0,1fr));
-      gap: 5px;
-      padding: 6px;
+      gap: 6px;
+      padding: 7px 7px calc(12px + env(safe-area-inset-bottom,0px));
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-bottom: 0;
+      border-radius: 12px 12px 0 0;
       margin-top: 4px;
-      max-block-size: min(52dvh, 280px, var(--zp-number-pad-fit, 280px));
+      max-block-size: min(calc(52dvh + env(safe-area-inset-bottom,0px)), calc(280px + env(safe-area-inset-bottom,0px)), var(--zp-number-pad-fit, 340px));
       overflow: auto;
       overscroll-behavior: contain;
     }
@@ -2417,6 +2445,36 @@
       min-width: 48px;
     }
     .calc-btn.calc-eq:active { background: var(--primary-hover); }
+
+    /* Only the phone keypad surfaces are translucent. Keep glyphs, focus
+       rings, and the confirmation keys opaque for legibility. */
+    @supports (background:color-mix(in srgb, white 90%, transparent)) {
+      .calc-strip.zp-mobile-amount-pad .zp-amount-pad,
+      .calc-strip:is(.zp-mobile-amount-pad,.zp-switch-inline) .calc-strip-inner {
+        background:color-mix(in srgb, var(--surface) 89%, transparent);
+        -webkit-backdrop-filter:blur(12px) saturate(1.12);
+        backdrop-filter:blur(12px) saturate(1.12);
+      }
+      .calc-strip.zp-mobile-amount-pad .zp-amount-pad button:not(.zp-pad-done) { color:var(--text); }
+      .calc-strip.zp-mobile-amount-pad .zp-amount-pad button:not(.zp-pad-done,.zp-pad-utility,:active,.zp-key-pressed),
+      .calc-strip:is(.zp-mobile-amount-pad,.zp-switch-inline) .calc-btn:not(.calc-eq,:active) {
+        background:color-mix(in srgb, var(--surface-2) 84%, transparent);
+      }
+      .calc-strip.zp-mobile-amount-pad .zp-amount-pad .zp-pad-utility:not(:active,.zp-key-pressed) {
+        background:color-mix(in srgb, var(--surface-3) 86%, transparent);
+      }
+    }
+    @media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+      .calc-strip.zp-mobile-amount-pad .zp-amount-pad,
+      .calc-strip:is(.zp-mobile-amount-pad,.zp-switch-inline) .calc-strip-inner {
+        background:var(--surface);
+        -webkit-backdrop-filter:none;
+        backdrop-filter:none;
+      }
+      .calc-strip.zp-mobile-amount-pad .zp-amount-pad button:not(.zp-pad-done,.zp-pad-utility,:active,.zp-key-pressed),
+      .calc-strip:is(.zp-mobile-amount-pad,.zp-switch-inline) .calc-btn:not(.calc-eq,:active) { background:var(--surface-2); }
+      .calc-strip.zp-mobile-amount-pad .zp-amount-pad .zp-pad-utility:not(:active,.zp-key-pressed) { background:var(--surface-3); }
+    }
 
     /* ===== Share stepper (proportional split) ===== */
     .share-row {
@@ -4471,7 +4529,9 @@
             <button onclick="openNewCategoryModal()" class="w-full surface-2 text-soft border border-themed border-dashed px-3 py-2 rounded-lg text-sm font-medium mb-3 flex items-center justify-center gap-2">
               <i data-lucide="plus" class="h-4 w-4"></i> <span data-i18n="add_category">เพิ่มหมวดหมู่</span>
             </button>
-            <div id="categoriesListDisplay" class="flex flex-wrap gap-1.5"></div>
+            <p id="categoryOrderHint" class="text-xs text-soft mb-2" hidden></p>
+            <div id="categoriesListDisplay" class="category-order-list"></div>
+            <span id="categoryOrderStatus" class="sr-only" role="status" aria-live="polite"></span>
           </div>
         <!-- Currencies -->
           <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
@@ -5373,10 +5433,16 @@
     const defs=[['อาหาร','🍽️'],['ที่พัก','🏨'],['เดินทาง','🚕'],['กิจกรรม','🎟️'],['ช้อปปิ้ง','🛍️'],['อื่นๆ','📦']];
     return Object.fromEntries(defs.map(([name,icon],i)=>['c'+String(i+1).padStart(4,'0'),{name,icon}]));
   }
+  function tripCategoryKeys(items) {
+    const order=k=>Number.isSafeInteger(items[k]?.sortOrder)&&items[k].sortOrder>=0?items[k].sortOrder:Number.MAX_SAFE_INTEGER;
+    return Object.keys(items||{}).sort().filter(k=>String(items[k]?.name??'').trim())
+      .sort((a,b)=>order(a)-order(b));
+  }
   function tripCategoryList(items) {
-    return Object.keys(items||{}).sort().map(k=>items[k]||{})
-      .filter(c=>c.name!=null&&String(c.name).trim())
-      .map(c=>({name:String(c.name).trim(),icon:c.icon||'📦',displayName:String(c.displayName??'').trim(),prepaidDefault:c.prepaidDefault===true}));
+    return tripCategoryKeys(items).map(k=>{
+      const c=items[k];
+      return {name:String(c.name).trim(),icon:c.icon||'📦',displayName:String(c.displayName??'').trim(),prepaidDefault:c.prepaidDefault===true};
+    });
   }
   function itemsForNewTrip(template) {
     if(template==null)return defaultTripCategoryItems();
@@ -7758,6 +7824,25 @@ function settlementRowsSignature(rows) {
       return getAppData(tripId);
     }
 
+    async function reorderTripCategories(tripId,before,after) {
+      const set=new Set(Array.isArray(before)?before:[]);
+      if(!Array.isArray(before)||!Array.isArray(after)||before.length<2||set.size!==before.length||
+         before.length!==after.length||new Set(after).size!==set.size||
+         before.some(n=>typeof n!=='string'||!n.trim())||after.some(n=>!set.has(n)))
+        throw Error(mixedText('ลำดับหมวดไม่ถูกต้อง','Invalid category order.'));
+      const categories=await mutateTripCategories(tripId,obj=>{
+        const keys=tripCategoryKeys(obj);
+        const keysByName=new Map(keys.map(k=>[String(obj[k].name).trim(),k]));
+        if(keysByName.size!==keys.length||keys.length!==before.length||
+           keys.some((k,i)=>String(obj[k].name).trim()!==before[i]))
+          throw Error(mixedText('หมวดเปลี่ยนจากอีกเครื่อง ลองจัดลำดับอีกครั้ง','Categories changed on another device. Try reordering again.'));
+        const next={...obj};
+        after.forEach((name,i)=>{const k=keysByName.get(name);next[k]={...obj[k],sortOrder:i};});
+        return next;
+      });
+      return {tripId:String(tripId),categories};
+    }
+
     // Serialize lock operations and scoped "paid" actions across updated clients.
     // This lease is temporary metadata, not a bill or a money movement.
     async function withSettlementLockOperation(tripId, run) {
@@ -7905,7 +7990,7 @@ function settlementRowsSignature(rows) {
     const API = { getAppData, addExpense, editExpense, deleteExpense, addTopupAll, refundPool,
                   addConfirmedPoolExpense:addExpense, editConfirmedPoolExpense:editExpense, saveMixedPoolExpense, deleteMixedPoolExpense,
                   addTrip, renameTrip, deleteTrip, setTripPool, addParticipant, editParticipant, deleteParticipant,
-                  addCategory, editCategory, deleteCategory, getNewTripTemplate, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan,
+                  addCategory, editCategory, deleteCategory, reorderTripCategories, getNewTripTemplate, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan,
                   setSettlementLock, markLockedSettlementPaid, closeCompletedSettlementLock, setTripScreenPin, setTripChat };
     // ตำแหน่ง arg ที่ใช้เก็บ idempotency key — stamp ลง array เดิม (ตัวเดียวกับที่แอป queue) เพื่อให้ retry ใช้ id เดิม
     const IDEM_POS = { addTopupAll: 5, refundPool: 1, addTrip: 1 };
@@ -8731,7 +8816,10 @@ function settlementRowsSignature(rows) {
   // Native details work with touch, keyboard and VoiceOver. Keep one open
   // even on older engines that don’t implement grouped details.
   function settingsGroupToggled(group) {
-    if (!group.open) return;
+    if (!group.open) {
+      if(group.id==='settings-group-money')finishCategoryDrag(false);
+      return;
+    }
     const menu = document.getElementById('settingsMenu');
     if (!menu || group.parentElement !== menu) return;
     for (const other of menu.children) if (other !== group && other.open) other.open = false;
@@ -8751,6 +8839,7 @@ function settlementRowsSignature(rows) {
   function switchTab(tabId, { scrollToTop = true, settingsGroup = null } = {}) {
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
     const previousTab = document.querySelector('.page-view.active')?.id;
+    if(previousTab==='view-settings')finishCategoryDrag(false);
     if (previousTab === 'view-history' && tabId !== 'view-history') {
       closeHistorySwipeDrawer();
       document.querySelector('#historyReceipt[open]')?.close();
@@ -17583,38 +17672,232 @@ function settlementRowsSignature(rows) {
     }));
   }
 
-  function renderCategoriesTab() {
-    const div = document.getElementById('categoriesListDisplay');
-    const countEl = document.getElementById('categoriesCount');
-    const en = getLang() === 'en';
-    if (countEl) countEl.innerText = appState.categories.length;
-    if (appState.categories.length === 0) {
-      div.innerHTML = `<span class="text-sm text-muted">${en ? 'No categories yet' : 'ยังไม่มีหมวดหมู่'}</span>`;
+  // ---------- Category ordering: the floating row follows raw pointer coordinates ----------
+  let categoryDrag=null, categoryOrderPending=null, categoryDragMuteUntil=0;
+  const categoryOrderTrip=()=>String(appState.activeTripId||'');
+  const categoryOrderStamp=()=>JSON.stringify(appState.categories||[]);
+  const categoryRows=list=>Array.from(list.children).filter(row=>Object.hasOwn(row.dataset,'categoryRow'));
+  const categoryRowNames=list=>categoryRows(list).map(row=>row.dataset.categoryRow);
+  function placeCategoryRows(list,names) {
+    const rows=new Map(categoryRows(list).map(row=>[row.dataset.categoryRow,row]));
+    if(rows.size===names.length&&names.every(n=>rows.has(n)))list.append(...names.map(n=>rows.get(n)));
+  }
+  function syncCategoryOrderOptions() {
+    const select=document.getElementById('category');
+    if(!select)return;
+    const selected=select.value, hadSelection=select.selectedIndex>=0, firstTail=Array.from(select.options).find(o=>o.value==='__NEW__')||null;
+    const byName=new Map(Array.from(select.options).map(o=>[o.value,o]));
+    for(const category of appState.categories||[]){
+      const option=byName.get(category.name);
+      if(option)select.insertBefore(option,firstTail);
+    }
+    if(hadSelection)select.value=selected;else select.selectedIndex=-1;
+  }
+  async function saveCategoryOrder(trip,before,after,focusName=null) {
+    if(trip!==categoryOrderTrip()||categoryOrderPending||before.every((n,i)=>n===after[i]))return;
+    const list=document.getElementById('categoriesListDisplay');
+    if(!isOnline()){
+      placeCategoryRows(list,before);
+      showToast(mixedText('ต่อเน็ตก่อนจัดลำดับหมวด','Connect to reorder categories.'),'info');
       return;
     }
-    div.replaceChildren(...appState.categories.map(c => {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'chip category-edit-chip surface-2 text-main border border-themed';
-      const label = String(catLabel(c.name));
-      chip.textContent = c.icon + ' ' + label;
-      if (c.prepaidDefault) {
-        const mark = document.createElement('span');
-        mark.className = 'category-prepaid-mark';
-        mark.setAttribute('aria-hidden', 'true');
-        mark.textContent = '●';
-        chip.append(mark);
+    const pending=categoryOrderPending={trip,stamp:categoryOrderStamp()};
+    list.dataset.saving='true';
+    const status=document.getElementById('categoryOrderStatus');
+    if(status)status.textContent=mixedText('กำลังบันทึกลำดับ','Saving category order.');
+    let saved=false;
+    try{
+      const result=await fetchAPI('reorderTripCategories',[trip,before,after]);
+      if(categoryOrderTrip()!==trip||categoryOrderPending!==pending)return;
+      if(result?.tripId!==trip||!Array.isArray(result.categories))throw Error(mixedText('ยังยืนยันลำดับไม่ได้','Could not verify the order.'));
+      const current=categoryOrderStamp();
+      if(current===pending.stamp||current===JSON.stringify(result.categories))appState.categories=result.categories;
+      persistActiveCache();
+      syncCategoryOrderOptions();
+      renderHistoryFilters();
+      saved=true;
+      if(status)status.textContent=mixedText('บันทึกลำดับแล้ว','Category order saved.');
+    }catch(e){
+      if(categoryOrderTrip()===trip){
+        showToast(e?.message||mixedText('ยังบันทึกลำดับไม่ได้','Could not save the order.'),'error');
+        if(status)status.textContent=mixedText('ยังบันทึกลำดับไม่ได้','Could not save the order.');
       }
-      const chevron = document.createElement('span');
-      chevron.setAttribute('aria-hidden', 'true');
-      chevron.textContent = '›';
-      chip.append(chevron);
-
-      chip.setAttribute('aria-label', (en ? 'Edit ' : 'แก้ไข ') + label +
-        (c.prepaidDefault ? (en ? ', prepaid by default' : ', จ่ายล่วงหน้าเป็นค่าเริ่มต้น') : ''));
-      chip.setAttribute('aria-haspopup', 'dialog');
-      chip.addEventListener('click', () => openEditCategoryModal(c));
-      return chip;
+    }finally{
+      if(categoryOrderPending===pending)categoryOrderPending=null;
+      delete list.dataset.saving;
+      if(categoryOrderTrip()===trip){
+        renderCategoriesTab();
+        if(focusName!==null){
+          const row=categoryRows(list).find(r=>r.dataset.categoryRow===focusName);
+          row?.querySelector('.category-order-grip')?.focus({preventScroll:true});
+        }
+        if(!saved)syncCategoryOrderOptions();
+      }
+    }
+  }
+  function categoryStep(name,direction,focus=true){
+    const trip=categoryOrderTrip(), list=document.getElementById('categoriesListDisplay');
+    if(!trip||!list||categoryOrderPending||categoryDrag)return;
+    const before=(appState.categories||[]).map(c=>c.name), index=before.indexOf(name), to=index+direction;
+    if(index<0||to<0||to>=before.length)return;
+    const after=before.slice();[after[index],after[to]]=[after[to],after[index]];
+    placeCategoryRows(list,after);
+    void saveCategoryOrder(trip,before,after,focus?name:null);
+  }
+  function askCategoryMove(name){
+    if(categoryDrag||categoryOrderPending||performance.now()<categoryDragMuteUntil)return;
+    const names=(appState.categories||[]).map(c=>c.name), idx=names.indexOf(name), trip=categoryOrderTrip();
+    if(idx<0||!trip||names.length<2)return;
+    if(!isOnline())return showToast(mixedText('ต่อเน็ตก่อนจัดลำดับหมวด','Connect to reorder categories.'),'info');
+    const move=dir=>()=>{if(categoryOrderTrip()===trip)categoryStep(name,dir);};
+    askChoice({title:mixedText('ย้ายหมวด: ','Move category: ')+catLabel(name),msg:'',
+      buttons:[...(idx>0?[{label:mixedText('เลื่อนขึ้น','Move up'),onClick:move(-1)}]:[]),
+        ...(idx<names.length-1?[{label:mixedText('เลื่อนลง','Move down'),onClick:move(1)}]:[]),
+        {label:t('cancel'),kind:'plain'}]});
+  }
+  function startCategoryDrag(event,row,list) {
+    if(event.button!==0||event.isPrimary===false||categoryDrag||categoryOrderPending||!isOnline()||!categoryOrderTrip())return;
+    const before=categoryRowNames(list);
+    if(before.length<2||new Set(before).size!==before.length)return;
+    const rect=row.getBoundingClientRect();
+    if(!rect.height||!rect.width)return;
+    try{list.setPointerCapture(event.pointerId);}catch{return;}
+    categoryDrag={row,list,trip:categoryOrderTrip(),stamp:categoryOrderStamp(),before,pointer:event.pointerId,rect,
+      x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,ghost:null,frame:0,
+      scroll:document.getElementById('appContent')};
+  }
+  function positionCategoryDrag(drag) {
+    const dx=drag.x-drag.startX, dy=drag.y-drag.startY;
+    if(!drag.ghost){
+      if(Math.hypot(dx,dy)<3)return;
+      const ghost=drag.row.cloneNode(true);
+      ghost.classList.add('category-order-ghost');
+      ghost.setAttribute('aria-hidden','true');
+      ghost.inert=true;
+      ghost.style.width=drag.rect.width+'px';
+      ghost.style.height=drag.rect.height+'px';
+      document.body.append(ghost);
+      drag.ghost=ghost;
+      drag.scroll?.classList.add('category-order-scrolling');
+      drag.row.classList.add('category-order-placeholder');
+    }
+    // Immediate position write: no transition, easing, or long-press delay.
+    const left=drag.rect.left+dx, top=drag.rect.top+dy;
+    drag.ghost.style.transform=`translate3d(${left}px,${top}px,0)`;
+    const center=top+drag.rect.height/2;
+    const other=categoryRows(drag.list).filter(row=>row!==drag.row);
+    const next=other.find(row=>{const r=row.getBoundingClientRect();return center<r.top+r.height/2;})||null;
+    if(drag.row.nextElementSibling!==next)drag.list.insertBefore(drag.row,next);
+  }
+  function categoryDragAutoScroll(drag) {
+    drag.frame=0;
+    if(categoryDrag!==drag||!drag.ghost||!drag.scroll)return;
+    const rect=drag.scroll.getBoundingClientRect(), edge=Math.min(56,rect.height/4);
+    const down=Math.max(0,Math.min(edge,drag.y-(rect.bottom-edge))), up=Math.max(0,Math.min(edge,rect.top+edge-drag.y));
+    const speed=edge?(down-up)/edge*14:0;
+    if(!speed)return;
+    const previous=drag.scroll.scrollTop;
+    drag.scroll.scrollTo({top:previous+speed,behavior:'instant'});
+    if(previous!==drag.scroll.scrollTop){
+      positionCategoryDrag(drag);
+      drag.frame=requestAnimationFrame(()=>categoryDragAutoScroll(drag));
+    }
+  }
+  function categoryDragMove(event,list) {
+    const drag=categoryDrag;
+    if(!drag||drag.list!==list||event.pointerId!==drag.pointer)return;
+    if(event.cancelable)event.preventDefault();
+    drag.x=event.clientX;drag.y=event.clientY;
+    positionCategoryDrag(drag);
+    if(drag.ghost&&!drag.frame)drag.frame=requestAnimationFrame(()=>categoryDragAutoScroll(drag));
+  }
+  function finishCategoryDrag(commit,event) {
+    const drag=categoryDrag;
+    if(!drag||(event&&event.pointerId!==drag.pointer))return;
+    if(commit&&event){drag.x=event.clientX;drag.y=event.clientY;positionCategoryDrag(drag);}
+    categoryDrag=null;
+    if(drag.frame)cancelAnimationFrame(drag.frame);
+    if(drag.ghost){drag.ghost.remove();categoryDragMuteUntil=performance.now()+500;}
+    drag.row.classList.remove('category-order-placeholder');
+    drag.scroll?.classList.remove('category-order-scrolling');
+    try{if(drag.list.hasPointerCapture(drag.pointer))drag.list.releasePointerCapture(drag.pointer);}catch{}
+    const after=categoryRowNames(drag.list);
+    if(!commit||drag.trip!==categoryOrderTrip()||categoryOrderStamp()!==drag.stamp){
+      placeCategoryRows(drag.list,drag.before);
+      return;
+    }
+    if(drag.ghost)void saveCategoryOrder(drag.trip,drag.before,after);
+    else if(event){
+      askCategoryMove(drag.row.dataset.categoryRow);
+      categoryDragMuteUntil=performance.now()+350;
+    }
+  }
+  function initCategoryOrder(list) {
+    if(list.dataset.orderBound)return;
+    list.dataset.orderBound='1';
+    list.addEventListener('pointermove',e=>categoryDragMove(e,list),{passive:false});
+    list.addEventListener('pointerup',e=>finishCategoryDrag(true,e));
+    list.addEventListener('pointercancel',e=>finishCategoryDrag(false,e));
+    list.addEventListener('lostpointercapture',e=>finishCategoryDrag(false,e));
+  }
+  function renderCategoriesTab() {
+    const div=document.getElementById('categoriesListDisplay'), count=document.getElementById('categoriesCount');
+    if(!div)return;
+    const trip=categoryOrderTrip(), stamp=categoryOrderStamp(), en=getLang()==='en';
+    const cats=appState.categories||[], hint=document.getElementById('categoryOrderHint');
+    if(categoryDrag){
+      if(trip===categoryDrag.trip&&stamp===categoryDrag.stamp)return;
+      finishCategoryDrag(false);
+    }
+    if(categoryOrderPending?.trip===trip&&categoryOrderPending.stamp===stamp)return;
+    initCategoryOrder(div);
+    if(count)count.textContent=String(cats.length);
+    const movable=cats.length>1&&new Set(cats.map(c=>c.name)).size===cats.length;
+    if(hint){
+      hint.hidden=!movable;
+      hint.textContent=en?'Drag the handle to reorder.':'ลากที่จับด้านขวาเพื่อจัดลำดับ';
+    }
+    if(!cats.length){
+      div.innerHTML=`<span class="text-sm text-muted">${en?'No categories yet':'ยังไม่มีหมวดหมู่'}</span>`;
+      return;
+    }
+    div.replaceChildren(...cats.map(c=>{
+      const row=document.createElement('div');
+      row.className='category-order-row';
+      row.dataset.categoryRow=c.name;
+      const edit=document.createElement('button'), label=String(catLabel(c.name));
+      edit.type='button';
+      edit.className='category-order-edit';
+      edit.setAttribute('aria-label',(en?'Edit ':'แก้ไข ')+label+
+        (c.prepaidDefault?(en?', prepaid by default':', จ่ายล่วงหน้าเป็นค่าเริ่มต้น'):''));
+      edit.setAttribute('aria-haspopup','dialog');
+      const icon=document.createElement('span'), text=document.createElement('span'), chevron=document.createElement('span');
+      icon.textContent=c.icon;icon.setAttribute('aria-hidden','true');
+      text.textContent=label;text.className='category-order-name';
+      chevron.textContent='›';chevron.className='category-order-arrow';chevron.setAttribute('aria-hidden','true');
+      edit.append(icon,text);
+      if(c.prepaidDefault){
+        const mark=document.createElement('span');mark.className='category-prepaid-mark';mark.textContent='●';mark.setAttribute('aria-hidden','true');edit.append(mark);
+      }
+      edit.append(chevron);
+      edit.addEventListener('click',()=>{if(!categoryDrag&&!categoryOrderPending)openEditCategoryModal(c);});
+      row.append(edit);
+      if(movable){
+        const grip=document.createElement('button');
+        grip.type='button';grip.className='category-order-grip';
+        grip.setAttribute('aria-label',(en?'Reorder ':'จัดลำดับ ')+label);
+        grip.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown');
+        grip.setAttribute('aria-describedby','categoryOrderHint');
+        grip.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.6"/><circle cx="15" cy="5" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="19" r="1.6"/><circle cx="15" cy="19" r="1.6"/></svg>';
+        grip.addEventListener('pointerdown',e=>startCategoryDrag(e,row,div));
+        grip.addEventListener('click',()=>askCategoryMove(c.name));
+        grip.addEventListener('keydown',e=>{
+          if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;
+          e.preventDefault();categoryStep(c.name,e.key==='ArrowUp'?-1:1);
+        });
+        row.append(grip);
+      }
+      return row;
     }));
   }
 
@@ -18521,7 +18804,7 @@ function settlementRowsSignature(rows) {
   // - scroll → ปิด numpad + ปิด calc (blur input)
   let _calcActiveInput = null;
   let _calcKbHeight = 0;
-  let _calcScrollTop = 0;
+  let _calcScrollTop = 0, _calcExitTimer=0;
   let _suppressBlurUntil = 0;   // กด +−×÷= แล้วช่วงสั้นๆ ไม่ปิด strip (หมดอายุเอง — ไม่ค้างจนกลืน blur จริง)
 
   function isCalcExpr(s) {
@@ -18609,6 +18892,7 @@ function settlementRowsSignature(rows) {
     const modal = active && input.closest('#inputModal');
     setPhoneNumericMode(input);
     strip.classList.toggle('zp-mobile-amount-pad', visible);
+    document.documentElement.classList.toggle('zp-web-pad-open',visible);
     strip.classList.toggle('zp-number-native', native && !isLegacyCalcField(input));
     strip.classList.toggle('zp-switch-inline', native && isLegacyCalcField(input));
     strip.classList.toggle('zp-number-modal', !!modal);
@@ -19019,6 +19303,9 @@ function settlementRowsSignature(rows) {
   function showCalcStrip(input) {
     const strip = document.getElementById('calcStrip');
     if (!strip) return;
+    clearTimeout(_calcExitTimer);_calcExitTimer=0;
+    strip.classList.remove('zp-web-pad-leaving');
+    strip.inert=false;
     _calcActiveInput = input;
     getPlainNumberPad(input);
     strip.classList.add('show');
@@ -19029,15 +19316,34 @@ function settlementRowsSignature(rows) {
     updateCalcPreview();
   }
 
-  function hideCalcStrip() {
-    const strip = document.getElementById('calcStrip');
-    if (!strip) return;
-    strip.classList.remove('show');
-    strip.setAttribute('aria-hidden', 'true');
-    _calcActiveInput = null;
-    _plainNumberPad = null;
+  function finishCalcStripExit(strip) {
+    clearTimeout(_calcExitTimer);_calcExitTimer=0;
+    strip.classList.remove('zp-web-pad-leaving');
     syncAmountWebPad();
     resetCalcFieldVisibility(strip);
+  }
+  function hideCalcStrip() {
+    const strip = document.getElementById('calcStrip');
+    if (!strip || strip.classList.contains('zp-web-pad-leaving')) return;
+    const animate=strip.classList.contains('show')&&strip.classList.contains('zp-mobile-amount-pad')&&
+      !document.hidden&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    strip.setAttribute('aria-hidden','true');strip.inert=true;
+    _calcActiveInput=null;_plainNumberPad=null;
+    if(animate)strip.classList.add('zp-web-pad-leaving');
+    strip.classList.remove('show');
+    if(!animate){finishCalcStripExit(strip);return;}
+    document.getElementById('amountWebPad')?.setAttribute('aria-hidden','true');
+    // Keep the whole grid present while it slides out; restore nav at the end.
+    _calcExitTimer=setTimeout(()=>finishCalcStripExit(strip),245);
+  }
+  function dismissPhoneAmountPad() {
+    if(!isAmountPadVisible())return false;
+    const input=_calcActiveInput;
+    _suppressBlurUntil=0;
+    if(document.activeElement===input)input.blur();
+    else if(isLegacyCalcField(input))onAmountBlur(input);
+    hideCalcStrip();
+    return true;
   }
 
   function resetCalcFieldVisibility(strip) {
@@ -19073,7 +19379,8 @@ function settlementRowsSignature(rows) {
       // Keep room for the field even in landscape. The grid already scrolls internally.
       const controlsHeight = panel.height - grid.getBoundingClientRect().height;
       const limit = Math.max(56, Math.floor(panel.bottom - top - controlsHeight - field.height - gap * 2 - openingShift));
-      if (limit < 280) {
+      const safePadHeight=280+Math.max(0,(parseFloat(getComputedStyle(grid).paddingBottom)||12)-12);
+      if (limit < safePadHeight) {
         const size = limit + 'px';
         if (strip.style.getPropertyValue('--zp-number-pad-fit') !== size) {
           strip.style.setProperty('--zp-number-pad-fit', size);
@@ -19105,15 +19412,18 @@ function settlementRowsSignature(rows) {
   // วาง strip ให้ลอยเหนือคีย์บอร์ดเสมอ (ไม่ผูกกับตำแหน่งช่อง input)
   function positionCalcStrip() {
     const strip = document.getElementById('calcStrip');
-    if (!strip) return;
+    if (!strip || strip.classList.contains('zp-web-pad-leaving')) return;
     if (strip.parentElement !== document.body) document.body.appendChild(strip);   // กัน parent ที่มี transform ทำให้ fixed เพี้ยน
     const vv = window.visualViewport;
     const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
     const nav = document.querySelector('nav.glass-nav');
-    const navH = nav && !document.documentElement.classList.contains('zp-native-keyboard') ? nav.offsetHeight : 0;
-    // มีคีย์บอร์ดบนจอ → เกาะเหนือคีย์บอร์ด / ไม่มี (เช่น เดสก์ท็อป) → เกาะเหนือแถบเมนูล่าง
+    const nativeOpen=document.documentElement.classList.contains('zp-native-keyboard');
+    const webPad=strip.classList.contains('zp-mobile-amount-pad');
+    const navH=nav&&!nativeOpen&&!webPad?nav.offsetHeight:0;
+    // A native keyboard gets the accessory strip above it; the in-app
+    // keypad docks at the bottom with its own safe-area padding.
     const inModal = strip.classList.contains('zp-number-modal');
-    strip.style.bottom = (kb > 80 ? kb : inModal ? 0 : navH) + 'px';
+    strip.style.bottom = (kb > 80 ? kb : (inModal||webPad) ? 0 : navH) + 'px';
     if (inModal) {
       document.getElementById('inputModal')?.style.setProperty(
         '--zp-number-pad-inset', strip.getBoundingClientRect().height + 'px'
@@ -19297,6 +19607,12 @@ function settlementRowsSignature(rows) {
     }
     window.addEventListener('resize', positionCalcStrip);
     const isCalcField = a => isLegacyCalcField(a) || isPhoneNumericField(a);
+    document.addEventListener('pointerdown',e=>{
+      const target=e.target;
+      if(e.button!==0||e.isPrimary===false||!isAmountPadVisible()||!(target instanceof Element)||
+         strip.contains(target)||isPhoneNumericField(target)||isPhoneNumericField(target.closest('label')?.control))return;
+      dismissPhoneAmountPad();
+    },{capture:true,passive:true});
     document.addEventListener('focusin', e => {
       if (isPhoneNumericField(e.target)) {
         if (!isLegacyCalcField(e.target)) showCalcStrip(e.target);
@@ -19390,7 +19706,8 @@ function settlementRowsSignature(rows) {
         _calcScrollTop = top;
         // Safari and the viewport handler can scroll inline fields into view during docking.
         // Intentional swipes still dismiss via touchmove below.
-        if (diff > 4 && !document.documentElement.classList.contains('zp-inline-keyboard')) blurActiveInput();
+        if (diff > 4 && !document.documentElement.classList.contains('zp-inline-keyboard') &&
+            !dismissPhoneAmountPad()) blurActiveInput();
       }, { passive: true });
     }
 
@@ -19412,7 +19729,7 @@ function settlementRowsSignature(rows) {
       if (Math.abs(y - _touchStartY) > 12) {
         // ไม่ blur ถ้านิ้วลากอยู่บนตัว input เอง (อาจกำลังเลือกข้อความ)
         if (active !== document.elementFromPoint(e.touches[0].clientX, e.touches[0].clientY)) {
-          active.blur();
+          if(!dismissPhoneAmountPad())active.blur();
         }
       }
     }, { passive: true });
