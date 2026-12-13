@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.34">
+  <meta name="zplitz-build" content="v4.35">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -989,43 +989,70 @@
     .zchat-swipe-ready::before { background-color:var(--primary-soft); border-color:var(--primary); }
     @media (prefers-reduced-motion:reduce) { .zchat-swipe-return { transition:none; } }
 
-    .history-swipe-shell { position:relative; --history-chat-width:58px; touch-action:pan-y pinch-zoom; }
+    .history-swipe-shell {
+      position:relative; --history-chat-width:58px; --history-action-width:56px;
+      --history-edit-width:var(--history-action-width); touch-action:pan-y pinch-zoom;
+    }
+    .history-swipe-shell:has(.history-edit-actions button + button) { --history-edit-width:calc(2 * var(--history-action-width)); }
+    .history-swipe-shell:is(.is-open,.is-closing,:has(.zchat-swiping,.zchat-swipe-return)) {
+      overflow:clip; overflow-clip-margin:4px;
+    }
     .history-swipe-shell > .history-chat-swipeable { z-index:1; }
     .history-swipe-shell > .history-chat-swipeable.zchat-swiping::before { content:none; }
     .history-swipe-shell > .history-chat-swipeable.zchat-swiping,
     .history-swipe-shell > .history-chat-swipeable.zchat-swipe-return,
     .history-swipe-shell.is-open > .history-chat-swipeable { animation:none; }
+    .history-swipe-shell > .history-chat-swipeable.zchat-swiping { transition:none; }
+    .history-swipe-shell > .history-chat-swipeable.zchat-swipe-return { transition:transform 155ms ease-out; }
     .history-swipe-shell.is-open > .history-chat-swipeable:not(.zchat-swiping):not(.zchat-swipe-return) {
       transform:translateX(var(--history-chat-width));
+    }
+    .history-swipe-shell.is-edit-open > .history-chat-swipeable:not(.zchat-swiping):not(.zchat-swipe-return) {
+      transform:translateX(calc(-1 * var(--history-edit-width)));
     }
     .history-swipe-shell.is-closing > .history-chat-swipeable:not(.zchat-swiping):not(.zchat-swipe-return) {
       transform:translateX(0);
       transition:transform 155ms ease-out;
     }
-    .history-chat-action {
-      position:absolute; inset-inline-start:0; top:50%; transform:translateY(-50%);
-      width:var(--history-chat-width); height:62px; z-index:0;
-      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
-      background:none; border-radius:12px; color:var(--text);
-      font-size:11px; font-weight:750; opacity:0; pointer-events:none;
-      touch-action:manipulation; -webkit-tap-highlight-color:transparent;
-      transition:opacity 130ms ease-out;
+    .history-chat-action, .history-edit-actions {
+      position:absolute; top:50%; transform:translateY(-50%); z-index:0;
+      opacity:0; pointer-events:none; transition:opacity 130ms ease-out;
     }
+    .history-chat-action { inset-inline-start:0; width:var(--history-chat-width); }
+    .history-edit-actions { inset-inline-end:0; display:flex; width:var(--history-edit-width); }
+    .history-chat-action, .history-edit-actions button {
+      height:62px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+      background:none; border-radius:12px; color:var(--text);
+      font-size:11px; font-weight:750; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+    }
+    .history-edit-actions button { flex:0 0 var(--history-action-width); min-width:0; }
     .history-chat-action-icon {
       width:36px; height:36px; display:grid; place-items:center; border-radius:50%;
       background:var(--primary); color:var(--primary-text);
     }
-    .history-swipe-shell:has(.zchat-swiping) > .history-chat-action,
-    .history-swipe-shell:has(.zchat-swipe-return) > .history-chat-action,
-    .history-swipe-shell.is-open > .history-chat-action,
-    .history-chat-action:focus-visible { opacity:1; }
-    .history-swipe-shell.is-open:not(:has(.zchat-swiping)) > .history-chat-action { pointer-events:auto; }
-    .history-chat-action:focus-visible { outline:2px solid var(--primary); outline-offset:-3px; }
+    .history-edit-actions button[data-history-drawer-action="edit"] .history-chat-action-icon {
+      background:var(--primary-soft); color:color-mix(in srgb, var(--primary) 66%, var(--text));
+    }
+    .history-edit-actions button[data-history-drawer-action="delete"] .history-chat-action-icon {
+      background:var(--danger-soft); color:color-mix(in srgb, var(--danger) 72%, var(--text));
+    }
+    .history-swipe-shell.is-dragging-chat > .history-chat-action,
+    .history-swipe-shell.is-open:not(.is-edit-open):not(:has(.zchat-swiping)) > .history-chat-action,
+    .history-chat-action:focus-visible,
+    .history-swipe-shell.is-dragging-edit > .history-edit-actions,
+    .history-swipe-shell.is-edit-open:not(:has(.zchat-swiping)) > .history-edit-actions { opacity:1; }
+    .history-swipe-shell.is-open:not(.is-edit-open):not(:has(.zchat-swiping)) > .history-chat-action,
+    .history-swipe-shell.is-edit-open:not(:has(.zchat-swiping)) > .history-edit-actions { pointer-events:auto; }
+    .history-chat-action:focus-visible, .history-edit-actions button:focus-visible {
+      outline:2px solid var(--primary); outline-offset:-3px;
+    }
     button.history-chat-action:active:not(:disabled) { transform:translateY(-50%); }
-    .history-chat-action:active .history-chat-action-icon { filter:brightness(.9); }
+    .history-chat-action:active .history-chat-action-icon,
+    .history-edit-actions button:active .history-chat-action-icon { filter:brightness(.9); }
     @media (prefers-reduced-motion:reduce) {
       .history-swipe-shell.is-closing > .history-chat-swipeable:not(.zchat-swiping):not(.zchat-swipe-return),
-      .history-swipe-shell > .history-chat-swipeable.zchat-swipe-return, .history-chat-action { transition:none; }
+      .history-swipe-shell > .history-chat-swipeable.zchat-swipe-return,
+      .history-chat-action, .history-edit-actions { transition:none; }
     }
 
     html:has(#view-chat.active, #view-add.active), #appContent:has(#view-chat.active, #view-add.active) { overscroll-behavior-y:none; }
@@ -7990,7 +8017,7 @@ function settlementRowsSignature(rows) {
 
   // ============ TABS ============
   function openHistoryFromNav() {
-    closeHistoryChatDrawer();
+    closeHistorySwipeDrawer();
     if (document.getElementById('view-history')?.classList.contains('active')) {
       closeRecordWheel();
       if (jumpToBottomHistoryNotice()) return;
@@ -8002,7 +8029,7 @@ function settlementRowsSignature(rows) {
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
     const previousTab = document.querySelector('.page-view.active')?.id;
     if (previousTab === 'view-history' && tabId !== 'view-history') {
-      closeHistoryChatDrawer();
+      closeHistorySwipeDrawer();
       document.querySelector('#historyReceipt[open]')?.close();
     }
     if (tabId === 'view-add' && previousTab && previousTab !== 'view-add') recordFormReturnTab = previousTab;
@@ -11367,12 +11394,22 @@ function settlementRowsSignature(rows) {
     }catch{if(tripChatWatch===w)showToast(t('zchat_send_error'),'error');}
     finally{if(picture)picture.uploading=false;w.busy=false;if(tripChatWatch===w)tripChatSetPhase(tripChatPhase);}
   }
-  function installZplitzRightSwipe(list,selector,canStart,complete,ignore,options={}){
+  function installZplitzSwipe(list,selector,canStart,complete,ignore,options={}){
     if(!list || list.dataset.swipeReady==='true')return;
     list.dataset.swipeReady='true';
     const activation=42, deadzone=9, dominance=1.25;
     let active=null, suppress=null;
     const rest=row=>options.rest?.(row)||0;
+    const endpoint=(s,dx,dy)=>{
+      const room=dx>0?window.innerWidth-s.x:s.x;
+      const threshold=Math.max(25,Math.min(activation,room-8));
+      const distance=Math.abs(dx), x=s.base+dx;
+      if(distance<threshold || distance<dy*dominance)return s.base;
+      // From an open side, a short reverse drag closes it. A longer drag
+      // through center can open the other side, without firing any action.
+      if(dx<0)return s.min<0 && x<=-threshold ? s.min : s.base>0 ? 0 : s.base;
+      return s.max>0 && x>=threshold ? s.max : s.base<0 ? 0 : s.base;
+    };
     const returns=new WeakMap();
     const rowAt=target=>target instanceof Element?target.closest(selector):null;
     const settle=()=>{
@@ -11383,6 +11420,7 @@ function settlementRowsSignature(rows) {
       if(!s.claimed)return;
       s.row.classList.add('zchat-swipe-return');
       s.row.style.setProperty('--zchat-swipe-x',rest(s.row)+'px');
+      options.preview?.(s.row,0);
       const token={};
       returns.set(s.row,token);
       setTimeout(()=>{
@@ -11400,10 +11438,10 @@ function settlementRowsSignature(rows) {
       settle();
       const row=rowAt(event.target);
       if(event.button!==0 || !row || !list.contains(row) || !canStart(row) || event.target.closest(ignore))return;
-      const base=rest(row),direction=base>0?-1:1;
-      const room=direction>0?window.innerWidth-event.clientX:event.clientX;
-      active={row,base,direction,tripId:String(appState.activeTripId),id:event.pointerId,x:event.clientX,y:event.clientY,
-        threshold:Math.max(25,Math.min(activation,room-8)),at:performance.now(),claimed:false};
+      const base=rest(row),[min,max]=options.range?.(row)??[0,62];
+      if(min===max)return;
+      active={row,base,min,max,tripId:String(appState.activeTripId),id:event.pointerId,x:event.clientX,y:event.clientY,
+        at:performance.now(),claimed:false};
     },{passive:true});
     list.addEventListener('pointermove',event=>{
       const s=active;
@@ -11413,7 +11451,8 @@ function settlementRowsSignature(rows) {
       if(!s.claimed){
         if(Math.abs(dx)<deadzone && dy<deadzone)return;
         const selected=window.getSelection();
-        if(dx*s.direction<deadzone || dx*s.direction<dy*dominance || performance.now()-s.at>450 ||
+        const d=Math.abs(dx), canMove=dx<0?s.min<s.base:s.max>s.base;
+        if(!canMove || d<deadzone || d<dy*dominance || performance.now()-s.at>450 ||
             (selected?.isCollapsed===false && s.row.contains(selected.anchorNode))){
           if(dy>deadzone && dy>Math.abs(dx))options.onVertical?.(s.row);
           settle();return;
@@ -11424,19 +11463,20 @@ function settlementRowsSignature(rows) {
         s.row.classList.add('zchat-swiping');
         try{s.row.setPointerCapture(s.id);}catch{}
       }
-      const distance=Math.max(0,dx*s.direction);
-      s.row.style.setProperty('--zchat-swipe-x',Math.max(0,Math.min(options.limit??62,s.base+dx*.83))+'px');
-      s.row.classList.toggle('zchat-swipe-ready',distance>=s.threshold && distance>=dy*dominance);
+      const x=Math.max(s.min,Math.min(s.max,s.base+dx*(options.fingerTracking?1:.83)));
+      s.row.style.setProperty('--zchat-swipe-x',x+'px');
+      options.preview?.(s.row,x);
+      s.row.classList.toggle('zchat-swipe-ready',endpoint(s,dx,dy)!==s.base);
     },{passive:true});
     list.addEventListener('pointerup',event=>{
       const s=active;
       if(!s || event.pointerId!==s.id)return;
       const dx=event.clientX-s.x,dy=Math.abs(event.clientY-s.y);
       if(s.claimed)suppress={row:s.row,until:performance.now()+450};
-      const distance=dx*s.direction;
-      const committed=s.claimed && distance>=s.threshold && distance>=dy*dominance && s.row.isConnected &&
+      const next=endpoint(s,dx,dy);
+      const committed=s.claimed && next!==s.base && s.row.isConnected &&
         s.tripId===String(appState.activeTripId) && canStart(s.row);
-      if(committed && options.rest)complete(s.row,s.direction>0);
+      if(committed && options.rest)complete(s.row,next);
       settle();
       if(committed && !options.rest)complete(s.row);
     },{passive:true});
@@ -11456,13 +11496,13 @@ function settlementRowsSignature(rows) {
     },true);
   }
   function installTripChatSwipe(){
-    installZplitzRightSwipe(tc('zchatList'),'.zchat-message[data-chat-message]',
+    installZplitzSwipe(tc('zchatList'),'.zchat-message[data-chat-message]',
       row=>isOnline() && tripChatTabOpen() && tripChatAccess() && zchatKey(row.dataset.chatMessage) && !!tripChatWatch?.rows,
       row=>{
         const message=tripChatWatch?.rows?.find(m=>m.key===row.dataset.chatMessage);
         if(message)startTripChatReply(message);
       },'.zchat-reply,.zphoto-bubble');
-    installHistoryChatDrawer(tc('historyList'));
+    installHistorySwipeDrawers(tc('historyList'));
   }
   function initTripChat(){
     initZPhotoDraft();
@@ -15358,7 +15398,7 @@ function settlementRowsSignature(rows) {
   function updateHistoryUI() {
     const receipt = document.querySelector('#historyReceipt[open]');
     if (receipt && receipt.dataset.trip !== String(appState.activeTripId)) receipt.close();
-    closeHistoryChatDrawer();
+    closeHistorySwipeDrawer();
     // Filter by category
     const marks = readHistoryReviewMarks(appState.activeTripId);
     const bills = historyBills(appState.history);
@@ -15458,76 +15498,119 @@ function settlementRowsSignature(rows) {
     return tripChatBillEligible(row) && String(row.id) === id ? row : null;
   }
 
-  let historyChatOpenShell=null, historyChatOpenTop=0;
-  function closeHistoryChatDrawer(){
-    const shell=historyChatOpenShell;
+  let historySwipeOpenShell=null, historySwipeOpenTop=0;
+  function setHistoryEditActions(shell,enabled){
+    const actions=shell.querySelector('.history-edit-actions');
+    if(!actions)return;
+    actions.inert=!enabled;
+    actions.setAttribute('aria-hidden',String(!enabled));
+  }
+  function closeHistorySwipeDrawer(){
+    const shell=historySwipeOpenShell;
     if(!shell)return;
-    historyChatOpenShell=null;
+    historySwipeOpenShell=null;
     shell.classList.add('is-closing');
-    shell.classList.remove('is-open');
+    shell.classList.remove('is-open','is-edit-open');
+    setHistoryEditActions(shell,false);
     clearTimeout(shell.historySwipeClosing);
     shell.historySwipeClosing=setTimeout(()=>shell.classList.remove('is-closing'),175);
   }
-  function setHistoryChatDrawer(row,open){
+  function historySwipeRange(row){
+    const shell=row.parentElement;
+    return [-(shell?.querySelector('.history-edit-actions')?.offsetWidth || 0),
+      tripChatAccess() ? (shell?.querySelector('.history-chat-action')?.offsetWidth || 0) : 0];
+  }
+  function setHistorySwipeDrawer(row,offset){
     const shell=row?.parentElement;
     if(!shell?.classList.contains('history-swipe-shell'))return;
-    if(!open){
-      if(historyChatOpenShell===shell)closeHistoryChatDrawer();
+    const [min,max]=historySwipeRange(row);
+    if(!offset || (offset<0?!min:!max)){
+      if(historySwipeOpenShell===shell)closeHistorySwipeDrawer();
       return;
     }
-    if(historyChatOpenShell===shell)return;
-    closeHistoryChatDrawer();
+    if(historySwipeOpenShell!==shell)closeHistorySwipeDrawer();
     clearTimeout(shell.historySwipeClosing);
     shell.classList.remove('is-closing');
     shell.classList.add('is-open');
-    historyChatOpenShell=shell;
-    historyChatOpenTop=tc('appContent')?.scrollTop ?? 0;
+    shell.classList.toggle('is-edit-open',offset<0);
+    setHistoryEditActions(shell,offset<0);
+    historySwipeOpenShell=shell;
+    historySwipeOpenTop=tc('appContent')?.scrollTop ?? 0;
   }
-  function historyChatRest(row){
-    return row.parentElement===historyChatOpenShell
-      ? historyChatOpenShell.querySelector('.history-chat-action').offsetWidth : 0;
+  function historySwipeRest(row){
+    if(row.parentElement!==historySwipeOpenShell)return 0;
+    const [min,max]=historySwipeRange(row);
+    return historySwipeOpenShell.classList.contains('is-edit-open')?min:max;
   }
-  function installHistoryChatDrawer(list){
-    if(!list || list.dataset.chatDrawerReady==='true')return;
-    list.dataset.chatDrawerReady='true';
+  function historySwipePreview(row,x){
+    row.parentElement?.classList.toggle('is-dragging-chat',x>0);
+    row.parentElement?.classList.toggle('is-dragging-edit',x<0);
+  }
+  function installHistorySwipeDrawers(list){
+    if(!list || list.dataset.historyDrawerReady==='true')return;
+    list.dataset.historyDrawerReady='true';
     const isHistory=()=>!!tc('view-history')?.classList.contains('active');
+    const drawerControl='.history-chat-action,.history-edit-actions button';
     document.addEventListener('pointerdown',event=>{
-      if(historyChatOpenShell && !historyChatOpenShell.contains(event.target))closeHistoryChatDrawer();
+      if(historySwipeOpenShell && !historySwipeOpenShell.contains(event.target))closeHistorySwipeDrawer();
     },{capture:true,passive:true});
     list.addEventListener('focusin',event=>{
       const el=event.target;
       if(el.matches?.('.history-chat-action:focus-visible') && isHistory() && tripChatAccess()){
-        setHistoryChatDrawer(el.parentElement.querySelector('.history-chat-swipeable'),true);
+        const row=el.parentElement.querySelector('.history-chat-swipeable');
+        setHistorySwipeDrawer(row,el.offsetWidth);
       }
     });
     list.addEventListener('focusout',event=>{
-      if(event.target.matches?.('.history-chat-action') && event.target.parentElement===historyChatOpenShell){
-        closeHistoryChatDrawer();
-      }
+      if(event.target.matches?.(drawerControl) && historySwipeOpenShell?.contains(event.target) &&
+          !historySwipeOpenShell.contains(event.relatedTarget))closeHistorySwipeDrawer();
     });
-    installZplitzRightSwipe(list,'.history-chat-swipeable[data-hid]',
-      ()=>isHistory() && tripChatAccess(),setHistoryChatDrawer,
+    installZplitzSwipe(list,'.history-chat-swipeable[data-hid]',isHistory,setHistorySwipeDrawer,
       'input,textarea,select,[contenteditable]',
-      {rest:historyChatRest,mouse:true,onVertical:row=>setHistoryChatDrawer(row,false)});
+      {rest:historySwipeRest,range:historySwipeRange,preview:historySwipePreview,fingerTracking:true,mouse:true,
+        onVertical:row=>setHistorySwipeDrawer(row,0)});
     tc('appContent')?.addEventListener('scroll',event=>{
-      if(!historyChatOpenShell || !isHistory() || Math.abs(event.currentTarget.scrollTop-historyChatOpenTop)<1)return;
-      if(historyChatOpenShell.querySelector('.history-chat-action:focus-visible'))return;
-      closeHistoryChatDrawer();
+      if(!historySwipeOpenShell || !isHistory() || Math.abs(event.currentTarget.scrollTop-historySwipeOpenTop)<1)return;
+      if(historySwipeOpenShell.querySelector('.history-chat-action:focus-visible,.history-edit-actions button:focus-visible'))return;
+      closeHistorySwipeDrawer();
     },{passive:true});
     // Handle tap-away after the swipe's synthetic click has been suppressed.
     list.addEventListener('click',event=>{
       const card=event.target.closest?.('.history-chat-swipeable');
-      if(!card || card.parentElement!==historyChatOpenShell || event.detail===0)return;
+      if(!card || card.parentElement!==historySwipeOpenShell || event.detail===0)return;
+      if(event.target.closest?.('[data-history-action]')){closeHistorySwipeDrawer();return;}
       event.preventDefault();
       event.stopPropagation();
-      closeHistoryChatDrawer();
+      closeHistorySwipeDrawer();
     },true);
     document.addEventListener('keydown',event=>{
-      if(event.key!=='Escape' || !historyChatOpenShell || !isHistory())return;
-      if(document.activeElement?.matches('.history-chat-action'))document.activeElement.blur();
-      closeHistoryChatDrawer();
+      if(event.key!=='Escape' || !historySwipeOpenShell || !isHistory())return;
+      const el=document.activeElement;
+      if(el?.matches('.history-chat-action'))el.blur();
+      const fallback=el?.matches('.history-edit-actions button')
+        ? historySwipeOpenShell.querySelector('[data-history-action="'+el.dataset.historyDrawerAction+'"]') : null;
+      closeHistorySwipeDrawer();
+      fallback?.focus({preventScroll:true});
       event.preventDefault();
     });
+  }
+
+  function historyBillEditActions(canEdit,canDelete){
+    const action=(name,icon)=>`<button type="button" data-history-drawer-action="${name}" onclick="activateHistoryDrawerAction(this)">
+      <span class="history-chat-action-icon" aria-hidden="true"><i data-lucide="${icon}" class="h-4 w-4"></i></span>
+      <span>${t(name)}</span></button>`;
+    return `<div class="history-edit-actions zp-static-control" inert aria-hidden="true">
+      ${canEdit?action('edit','edit-2'):''}${canDelete?action('delete','trash-2'):''}</div>`;
+  }
+  function activateHistoryDrawerAction(button){
+    const shell=button.closest('.history-swipe-shell');
+    if(!shell || shell!==historySwipeOpenShell || !shell.classList.contains('is-edit-open') ||
+        shell.querySelector('.zchat-swiping') || !tc('view-history')?.classList.contains('active'))return;
+    const action=button.dataset.historyDrawerAction;
+    if(action!=='edit' && action!=='delete')return;
+    const original=shell.querySelector('[data-history-action="'+action+'"]');
+    closeHistorySwipeDrawer();
+    original?.click(); // Keep edit/delete availability, validation and confirmation identical.
   }
 
   function historyBillChatAction(){
@@ -15542,7 +15625,7 @@ function settlementRowsSignature(rows) {
     if (!row || !document.getElementById('view-history')?.classList.contains('active') || !tripChatAccess()) return;
     const id = row.dataset.hid;
     if (!findTripChatBill(id)) return showToast(mixedText('ไม่พบรายการนี้ในประวัติ','This record is no longer in History.'),'info');
-    closeHistoryChatDrawer();
+    closeHistorySwipeDrawer();
     stageTripChatCard({kind:'bill',id});
   }
 
@@ -15714,7 +15797,7 @@ function settlementRowsSignature(rows) {
           String(appState.activeTripId)===dialog.dataset.trip) card.querySelector('.history-receipt-trigger')?.focus({preventScroll:true});
     },{once:true});
     document.querySelector('#historySearch:focus')?.blur();
-    closeHistoryChatDrawer();
+    closeHistorySwipeDrawer();
     document.body.appendChild(dialog);
     dialog.showModal();
     attachReceiptPhotoView(dialog,zphotoMedia(h.receiptPhoto));
@@ -15772,6 +15855,7 @@ function settlementRowsSignature(rows) {
 
     // Refund and Topup ห้ามแก้ไข (เป็น batch operation)
     const canEdit = !isTopup && !isRefund && !h.brokenMixed;
+    const canDelete = !h.brokenMixed;
     const legValue = amount => h.currency === 'THB' ? baht(amount, 2) : fmt(amount) + ' ' + h.currency;
     const sources = h.mixedPoolAmount ? `<div class="flex gap-1.5 flex-wrap mt-2 text-xs">
       <span class="accent-bg-soft text-main py-1 px-2 rounded-lg">🏦 ${mixedText('กองกลาง','Pool')} ${escapeHtml(legValue(h.mixedPoolAmount))}</span>
@@ -15787,12 +15871,13 @@ function settlementRowsSignature(rows) {
 
     const review = historyReviewStatus(h, marks, viewer);
     const canDiscuss = tripChatBillEligible(h) && tripChatAccess();
+    const canSwipe = canDiscuss || canEdit || canDelete;
     const hasReceipt = expenseReceiptEligible(h);
     const itemTitle = escapeHtml(h.item), hasPhoto=hasReceipt && !!zphotoMedia(h.receiptPhoto);
     const photoLabel=hasPhoto?escapeHtml(mixedText('มีรูปแนบ','Photo attached')):'';
     const receiptTitle = escapeHtml(mixedText('ดูสลิป ','View receipt for ') + h.item);
     const card = `
-      <div data-hid="${escapeHtml(String(h.id))}" data-review-outline="${review}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 history-review-card${kindClass}${canDiscuss ? ' history-chat-swipeable' : ' card-hover'}${hasReceipt ? ' history-receipt-card' : ''}${flashCls}"${flashStyle}${hasReceipt ? ' onclick="showHistoryReceipt(event,this)"' : ''}>
+      <div data-hid="${escapeHtml(String(h.id))}" data-review-outline="${review}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 history-review-card${kindClass}${canSwipe ? ' history-chat-swipeable' : ''}${canDiscuss ? '' : ' card-hover'}${hasReceipt ? ' history-receipt-card' : ''}${flashCls}"${flashStyle}${hasReceipt ? ' onclick="showHistoryReceipt(event,this)"' : ''}>
         <div class="history-review-rail zp-static-control">
           <div class="w-10 h-10 rounded-full flex items-center justify-center text-xl ${iconBgClass} shrink-0">${cIcon}</div>
           ${historyReviewButton(h, review)}
@@ -15819,17 +15904,17 @@ function settlementRowsSignature(rows) {
               ${h.type === 'Expense' && !h.brokenMixed ? `<button type="button" onclick="repeatExpense(this.closest('[data-hid]').dataset.hid)" class="surface-2 text-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium whitespace-nowrap">
                 <i data-lucide="copy" class="h-3 w-3" aria-hidden="true"></i> ${getLang() === 'en' ? 'Use again' : 'ใช้รายการนี้อีกครั้ง'}
               </button>` : ''}
-              ${canEdit ? `<button onclick="editRecord('${String(h.id).replace(/'/g, "\\'")}')" class="accent-bg-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium">
+              ${canEdit ? `<button type="button" data-history-action="edit" onclick="editRecord('${String(h.id).replace(/'/g, "\\'")}')" class="accent-bg-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium">
                 <i data-lucide="edit-2" class="h-3 w-3"></i> ${t('edit')}
               </button>` : ''}
-              ${!h.brokenMixed ? `<button onclick="deleteRecord('${String(h.id).replace(/'/g, "\\'")}')" class="danger-bg-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium">
+              ${canDelete ? `<button type="button" data-history-action="delete" onclick="deleteRecord('${String(h.id).replace(/'/g, "\\'")}')" class="danger-bg-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium">
                 <i data-lucide="trash-2" class="h-3 w-3"></i> ${t('delete')}
               </button>` : ''}
             </div>
           </div>
         </div>
       </div>`;
-    return canDiscuss ? `<div class="history-swipe-shell">${historyBillChatAction()}${card}</div>` : card;
+    return canSwipe ? `<div class="history-swipe-shell">${canDiscuss?historyBillChatAction():''}${canEdit || canDelete?historyBillEditActions(canEdit,canDelete):''}${card}</div>` : card;
   }
 
   // ============ RENDER: Friends / Categories ============
@@ -17109,6 +17194,8 @@ function settlementRowsSignature(rows) {
       startButtonTap(ctx);
     }).catch(() => {});
   }
+  // Original embedded PCM shared by the Web Audio and HTML audio playback paths.
+  const RECORD_SAVE_CHIME = 'data:audio/wav;base64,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HAAcABoAFgARAAoAAAD2/+z/4//e/97/4v/r//j/BQARABsAIQAkACMAIAAaABMACwABAPb/6//g/9f/0f/Q/9T/3v/r//r/CQAWACAAJgAoACgAJQAhABsAEwAKAP//9P/p/+D/2v/Z/9z/4//t//j/AgALABEAFQAXABYAFQATAA8ACQACAPr/8v/r/+b/5f/n/+7/9/8BAAsAFAAZABwAHAAaABYAEAAKAAMA+v/x/+n/4f/c/9r/3f/j/+3/+f8EAA8AFwAdAB8AHwAeABsAFgAQAAkAAQD4//D/6P/j/+H/4//o/+//+P8AAAcADAAQABEAEQARAA8ADAAIAAMA/f/3//H/7f/r/+z/8f/3////BwAOABIAFQAVABQAEQANAAkAAwD9//b/8P/q/+X/5P/l/+n/8P/5/wIACgAQABUAFwAYABcAFAARAA0ACAACAPz/9f/v/+v/6f/q/+3/8v/4////BAAIAAsADQANAAwACwAJAAcAAwD///r/9v/y//H/8f/0//n//v8EAAkADQAPAA8ADwANAAoABwADAP//+v/1//H/7v/s/+z/7//0//n/AAAGAAsADgAQABEAEAAPAA0ACgAHAAMA/v/6//X/8v/x//H/8v/2//r//v8CAAUABwAIAAkACQAIAAcABQADAAAA/f/6//f/9v/2//j/+v/+/wIABQAIAAkACgAJAAgABwAFAAMAAAD9//r/9//1//T/9P/1//j/+////wMABgAIAAoACgAKAAkACAAGAAQAAgD///3/+v/4//f/9//4//r//P/+/wEAAwAEAAUABQAFAAQABAADAAIAAAD///3//P/7//v//P/9////AAACAAMABAAFAAQABAADAAIAAQAAAP///v/9//z/+//7//z//f/+////AQACAAMAAwADAAMAAwACAAIAAQABAAAA/////////v////////8AAAAAAAA=';
   // Preserve the two-note save sound through delayed acknowledgments and interrupted audio.
   let recordChimeContext, recordChimeBuffer, recordChimeMedia, recordChimePrimed;
   let recordChimeMediaPrime, recordChimeMediaUnlocked=false, recordChimeSerial=0;
