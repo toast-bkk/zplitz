@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.52">
+  <meta name="zplitz-build" content="v4.53">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -87,9 +87,10 @@
         (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
       const textFields = 'textarea, input:not([type]), input:is([type="text"],[type="search"],[type="tel"],[type="url"],[type="email"],[type="password"],[type="number"]), [contenteditable]';
       let restingHeight = 0, previousWidth = window.innerWidth, keyboardOpen = false;
-      let inlineDocked = false, revealFrame = 0;
+      let inlineDocked = false, revealFrame = 0, categoryRevealFrame = 0;
       const heightsByWidth = new Map();
       const inlinePage = '#appContent > .page-view.active:not(#view-chat)';
+      const categoryEditor = '#inputModal:not(.hidden):not(.opacity-0):has(#categoryTranslationSection)';
       function revealInlineField() {
         revealFrame = 0;
         if (!root.classList.contains('zp-inline-keyboard')) return;
@@ -109,6 +110,20 @@
         const delta = rect.height > bottom - top || rect.top < top ? rect.top - top
           : rect.bottom > bottom ? rect.bottom - bottom : 0;
         if (Math.abs(delta) > 2) pane.scrollTo({top:pane.scrollTop + delta,behavior:'instant'});
+      }
+      function revealCategoryField() {
+        categoryRevealFrame = 0;
+        const field = document.activeElement?.closest?.(textFields);
+        const pane = field?.closest('#inputModalBody');
+        if (!root.classList.contains('zp-native-keyboard') || !pane?.closest(categoryEditor)) return;
+        const bounds = pane.getBoundingClientRect();
+        const rect = field.getBoundingClientRect();
+        if (!rect.height || !bounds.height) return;
+        const gap = bounds.height >= rect.height + 12 ? 6 : 0;
+        const top = bounds.top + gap, bottom = bounds.bottom - gap;
+        const delta = rect.height > bottom - top || rect.top < top ? rect.top - top
+          : rect.bottom > bottom ? rect.bottom - bottom : 0;
+        if (Math.abs(delta) > 1) pane.scrollTop += delta;
       }
       function update() {
         const visible = vv?.height || window.innerHeight;
@@ -146,6 +161,9 @@
         }
         root.classList.toggle('zp-inline-keyboard',inlineDocked);
         if (inlineDocked && editing && !revealFrame) revealFrame = requestAnimationFrame(revealInlineField);
+        if (keyboardOpen && editing && field.closest(categoryEditor) && !categoryRevealFrame) {
+          categoryRevealFrame = requestAnimationFrame(revealCategoryField);
+        }
       }
       vv?.addEventListener('resize', update);
       vv?.addEventListener('scroll', update);
@@ -1546,6 +1564,39 @@
       padding-bottom: 12px;
     }
     html.zp-native-keyboard #inputModal .modal-box { margin: 0 auto; }
+    /* A tall category editor must shrink with the visible area, not overflow
+       the top when the input dialog is bottom-aligned above the keyboard. */
+    #inputModal:has(#categoryTranslationSection) {
+      overflow: hidden;
+      padding-top: max(12px, calc(env(safe-area-inset-top, 0px) - var(--vv-top, 0px)));
+      padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    }
+    html.zp-native-keyboard #inputModal:has(#categoryTranslationSection) {
+      padding-bottom: 12px;
+    }
+    #inputModal:has(#categoryTranslationSection) .modal-box {
+      display: flex;
+      flex-direction: column;
+      max-height: 100%;
+      overflow: hidden;
+      padding-block: clamp(8px, calc(var(--vv-height, 100dvh) * .04), 20px);
+    }
+    #inputModal:has(#categoryTranslationSection) :is(#inputModalTitle, #inputModalBody + div) {
+      flex: none;
+    }
+    #inputModal:has(#categoryTranslationSection) #inputModalTitle {
+      margin-bottom: clamp(6px, calc(var(--vv-height, 100dvh) * .03), 16px);
+    }
+    #inputModal:has(#categoryTranslationSection) #inputModalTitle:focus { outline: none; }
+    #inputModal:has(#categoryTranslationSection) #inputModalBody {
+      flex: 0 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      scroll-padding-block: 6px;
+      margin-bottom: clamp(6px, calc(var(--vv-height, 100dvh) * .04), 20px);
+    }
     /* The dialog follows the shortened visible viewport; its scrim does not.
        Keep the actual page dimmed behind the translucent keyboard toolbar. */
     #inputModalBackdrop {
@@ -3821,7 +3872,7 @@
 <div id="inputModalBackdrop" aria-hidden="true"></div>
 <div id="inputModal" class="fixed inset-0 modal-overlay z-50 hidden items-center justify-center p-4 opacity-0 transition-opacity">
   <div class="rounded-2xl w-full max-w-sm p-5 shadow-strong modal-box">
-    <h3 class="text-lg font-bold mb-4 text-main" id="inputModalTitle">...</h3>
+    <h3 class="text-lg font-bold mb-4 text-main" id="inputModalTitle" tabindex="-1">...</h3>
     <div id="inputModalBody" class="space-y-3 mb-5"></div>
     <div class="flex gap-3">
       <button onclick="closeModal('inputModal')" class="flex-1 py-2.5 rounded-xl font-medium text-soft surface-2" data-i18n="cancel">ยกเลิก</button>
@@ -14174,8 +14225,9 @@ function settlementRowsSignature(rows) {
       prepaidDefault: category.prepaidDefault === true, translation:categoryTranslationRecord(category.translation) };
     const modal = document.getElementById('inputModal');
     const submit = document.getElementById('inputModalSubmit');
-    document.getElementById('inputModalTitle').innerText = en ? 'Edit category' : 'แก้ไขหมวดหมู่';
-    document.getElementById('inputModalBody').innerHTML = `
+    const title = document.getElementById('inputModalTitle'), body = document.getElementById('inputModalBody');
+    title.innerText = en ? 'Edit category' : 'แก้ไขหมวดหมู่';
+    body.innerHTML = `
       <label class="block text-sm text-soft">${en ? 'Category name' : 'ชื่อหมวดหมู่'}
         <input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" maxlength="60" autocomplete="off">
       </label>
@@ -14221,9 +14273,9 @@ function settlementRowsSignature(rows) {
       deleteCategoryPrompt(category.name, true);
     });
     toggleModal('inputModal', true);
-    setTimeout(() => {
-      if (!modal.classList.contains('hidden') && name.isConnected && !confirming()) name.focus({ preventScroll: true });
-    }, 250);
+    body.scrollTop = 0;
+    // Let the user choose which field to edit before opening the phone keyboard.
+    title.focus({ preventScroll: true });
     const save = async () => {
       if (submit.disabled || confirming() || !sameTrip()) return;
       if (!isOnline()) return showToast(en ? 'Reconnect to edit a category.' : 'เชื่อมต่ออินเทอร์เน็ตก่อนแก้ไขหมวด', 'info');
