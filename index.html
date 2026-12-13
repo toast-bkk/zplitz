@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.28">
+  <meta name="zplitz-build" content="v4.29">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -1521,6 +1521,13 @@
     .category-edit-chip span { font-size: 16px; color: var(--text-2); }
     .category-edit-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
     #confirmModal.above-category-editor { z-index: 94; }
+    #confirmPaidPhoto[hidden], #confirmPaidPhoto [hidden] { display:none !important; }
+    #confirmPaidPhoto { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 10px;
+      margin-bottom:12px; border:1px solid var(--border); border-radius:12px; }
+    #confirmPaidPhotoPreview { width:38px; height:38px; object-fit:cover; border-radius:7px; }
+    #confirmPaidPhotoNote { flex:1; font-size:11px; color:var(--text-2); }
+    #confirmPaidPhoto button { min-height:34px; }
+    #confirmModal button:disabled { opacity:.55; }
     .friend-chip { position: relative; padding-right: 28px !important; }
     .friend-chip-del {
       position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
@@ -3486,8 +3493,15 @@
     </div>
     <h3 class="text-lg font-bold text-center mb-2 text-main" id="confirmModalTitle" data-i18n="confirm_delete">ยืนยันการลบ?</h3>
     <p class="text-soft text-center text-sm mb-5" id="confirmModalMsg" data-i18n="confirm_delete_msg">รายการนี้จะถูกลบและคำนวณยอดใหม่ทันที</p>
+    <div id="confirmPaidPhoto" hidden>
+      <button id="confirmPaidPhotoChoose" type="button" class="zchat-quiet-btn">แนบสลิป</button>
+      <input id="confirmPaidPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden>
+      <img id="confirmPaidPhotoPreview" alt="" hidden>
+      <span id="confirmPaidPhotoNote" role="status"></span>
+      <button id="confirmPaidPhotoRemove" type="button" class="zchat-quiet-btn" hidden>เอารูปออก</button>
+    </div>
     <div class="flex gap-3">
-      <button onclick="closeModal('confirmModal')" class="flex-1 py-2.5 rounded-xl font-medium text-soft surface-2" data-i18n="cancel">ยกเลิก</button>
+      <button id="confirmCancelBtn" type="button" onclick="closeModal('confirmModal')" class="flex-1 py-2.5 rounded-xl font-medium text-soft surface-2" data-i18n="cancel">ยกเลิก</button>
       <button id="confirmActionBtn" class="flex-1 py-2.5 rounded-xl font-medium text-white" style="background: var(--danger);" data-i18n="confirm">ยืนยัน</button>
     </div>
   </div>
@@ -5881,6 +5895,10 @@
   }
 
   function toggleModal(id, show) {
+    if(!show && id==='confirmModal'){
+      if(paidPhotoConfirm?.committing)return;
+      closePaidPhotoConfirm();
+    }
     const modal = document.getElementById(id);
     if (!show && id === 'inputModal' && _calcActiveInput && modal.contains(_calcActiveInput)) hideCalcStrip();
     if (show) {
@@ -7000,7 +7018,7 @@ function settlementRowsSignature(rows) {
       });
     }
 
-    async function markLockedSettlementPaid(tripId, lockId, selection, shownRows) {
+    async function markLockedSettlementPaid(tripId, lockId, selection, shownRows, receiptPhoto) {
       return withSettlementLockOperation(tripId, async ({tripId,checkLease}) => {
         const state=await getAppData(tripId);
         if (state.error || state.activeTripId!==tripId || state.settlementLock?.id!==lockId) {
@@ -7015,7 +7033,7 @@ function settlementRowsSignature(rows) {
         const recipients=Object.fromEntries([[row.to,row.amount]]);
         const record=expenseFields({
           payer:row.from, item:'จ่ายคืน', amount:row.amount, currency:'THB', exchangeRate:'1',
-          splitDetails:recipients, note:'บันทึกจากยอด'+(row.bucket==='locked'?'ที่ล็อก':'ใหม่'),type:'Repayment'
+          splitDetails:recipients, note:'บันทึกจากยอด'+(row.bucket==='locked'?'ที่ล็อก':'ใหม่'),type:'Repayment',receiptPhoto
         },'Repayment');
         // This metadata only affects projection while this exact lock is active.
         record.settlementLockId=lockId; record.settlementLockBucket=row.bucket;
@@ -9769,8 +9787,9 @@ function settlementRowsSignature(rows) {
     }
     return {kind:'settlement',rows};
   }
-  function tripChatCardTitle(card){
-    if(card.kind==='bill')return zchatCopy('รายการรายจ่าย','Expense');
+  function tripChatCardTitle(card,bill=card.kind==='bill'?findTripChatBill(card.id):null){
+    if(card.kind==='bill')return bill?.type==='Repayment'?
+      zchatCopy('รายการจ่ายคืน','Repayment'):zchatCopy('รายการรายจ่าย','Expense');
     if(card.kind==='reply')return zchatCopy('ตอบกลับ','Reply');
     return zchatCopy('สรุปยอดโอน','Trip transfers');
   }
@@ -9806,8 +9825,8 @@ function settlementRowsSignature(rows) {
       behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
   function renderTripChatCard(card,{draft=false,keys}={}){
-    const kind=card.kind,title=tripChatCardTitle(card);
-    const bill=kind==='bill'?findTripChatBill(card.id):null;
+    const kind=card.kind, bill=kind==='bill'?findTripChatBill(card.id):null;
+    const title=tripChatCardTitle(card,bill);
     const canOpen=!draft && ((kind==='bill' && !!bill) || (kind==='reply' && keys?.has(card.id)));
     const box=tripChatEl(canOpen?'button':'div','zchat-card zchat-card--'+kind);
     if(canOpen){
@@ -9817,7 +9836,7 @@ function settlementRowsSignature(rows) {
     const head=tripChatEl('span','zchat-card-label',title);
     box.append(head);
     if(kind==='bill'){
-      const label=bill ? String(bill.item||title) : zchatCopy('ไม่พบรายการนี้ในทริป','This expense is unavailable');
+      const label=bill ? String(bill.item||title) : zchatCopy('ไม่พบรายการนี้ในทริป','This record is unavailable');
       const amount=bill ? (bill.currency==='THB'?baht(bill.amount)
         :fmt(bill.amount)+' '+String(bill.currency||'')) : '';
       const detail=tripChatEl('span','zchat-bill-line');
@@ -10992,6 +11011,7 @@ function settlementRowsSignature(rows) {
   function initTripChat(){
     initZPhotoDraft();
     initReceiptPhoto();
+    initPaidPhotoConfirm();
     tc('zphotoAccess')?.addEventListener('close',()=>{const f=tc('zphotoAccessCode');f.value='';f.readOnly=false;});
     const photoDialog=tc('zphotoViewer');
     photoDialog?.addEventListener('close',()=>{
@@ -11887,7 +11907,7 @@ function settlementRowsSignature(rows) {
           <div class="text-sm font-bold" style="color:${pay ? 'var(--danger)' : 'var(--success)'}">${baht(s.amount)}</div>
           ${s.bucket ? `<div class="text-[10px] text-soft">${settlementBucketName(s.bucket,en)}</div>` : ''}
         </div>
-        <button onclick="markAsPaid(${idx}${pay ? '' : ', true'})" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${pay ? (en ? 'Paid' : 'จ่ายแล้ว') : (en ? 'Received' : 'ได้รับแล้ว')}</button>
+        <button onclick="markAsPaid(${idx}${pay ? ', false, true' : ', true'})" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${pay ? (en ? 'Paid' : 'จ่ายแล้ว') : (en ? 'Received' : 'ได้รับแล้ว')}</button>
       </div>`;
     }).join('');
     box.innerHTML = `<section aria-labelledby="myBalanceTitle" class="surface my-balance-panel rounded-2xl p-4 shadow-soft border">
@@ -12115,14 +12135,143 @@ function settlementRowsSignature(rows) {
     };
   }
 
+  let paidPhotoConfirm=null;
+  function paidPhotoProvider(d){
+    if(!d || paidPhotoConfirm!==d || String(appState.activeTripId)!==d.trip || screenPinGate || screenPinSetup ||
+       !isOnline() || getOfflineQueue().length)return null;
+    return zphotoProvider(d.trip);
+  }
+  function paintPaidPhotoConfirm(){
+    const row=sp('confirmPaidPhoto'), d=paidPhotoConfirm;
+    if(!row)return;
+    row.hidden=!d;
+    if(!d)return;
+    const image=sp('confirmPaidPhotoPreview'), choose=sp('confirmPaidPhotoChoose'), remove=sp('confirmPaidPhotoRemove');
+    const provider=paidPhotoProvider(d), busy=d.picking || d.uploading || d.committing;
+    choose.disabled=busy || !provider;
+    choose.textContent=d.file?zchatCopy('เปลี่ยนสลิป','Replace slip'):zchatCopy('แนบสลิป','Attach slip');
+    image.hidden=!d.file;
+    if(d.file && image.getAttribute('src')!==d.file.url)image.src=d.file.url;
+    if(!d.file)image.removeAttribute('src');
+    remove.hidden=!d.file;remove.disabled=busy;remove.textContent=zchatCopy('เอารูปออก','Remove photo');
+    sp('confirmPaidPhotoNote').textContent=d.committing?zchatCopy('กำลังบันทึก…','Saving…'):
+      d.uploading?zchatCopy('กำลังแนบสลิป…','Attaching slip…'):
+      d.picking?zchatCopy('กำลังเตรียมรูป…','Preparing photo…'):
+      !isOnline()?zchatCopy('ต่อเน็ตเพื่อแนบสลิป','Connect to attach a slip'):
+      d.file?zchatCopy('รูปจะถูกแนบเมื่อกดยืนยัน','The slip will be attached on confirmation'):
+      zchatCopy('ไม่บังคับ','Optional');
+    sp('confirmActionBtn').disabled=!!busy;
+    sp('confirmCancelBtn').disabled=!!d.committing;
+  }
+  function closePaidPhotoConfirm(){
+    const d=paidPhotoConfirm;
+    if(!d)return;
+    paidPhotoConfirm=null;
+    d.controller?.abort();
+    if(d.file)URL.revokeObjectURL(d.file.url);
+    const row=sp('confirmPaidPhoto'), input=sp('confirmPaidPhotoInput'), img=sp('confirmPaidPhotoPreview');
+    row.hidden=true;input.value='';img.removeAttribute('src');
+    sp('confirmActionBtn').disabled=false;sp('confirmCancelBtn').disabled=false;
+  }
+  function beginPaidPhotoConfirm(trip,validate){
+    const id=String(trip||''), record=screenTrip(appState,id);
+    if(!id || !screenUnlocked(record) || screenPinRecord(record?.screenPin)?.v!==2)return null;
+    const d=paidPhotoConfirm={trip:id,validate,file:null,controller:null,picking:false,uploading:false,committing:false};
+    paintPaidPhotoConfirm();
+    if(isOnline())Promise.resolve(syncZPhotoAccess(id)).then(()=>{if(paidPhotoConfirm===d)paintPaidPhotoConfirm();});
+    return d;
+  }
+  function initPaidPhotoConfirm(){
+    const input=sp('confirmPaidPhotoInput');
+    sp('confirmPaidPhotoChoose')?.addEventListener('click',()=>{
+      if(paidPhotoProvider(paidPhotoConfirm))input.click();
+    });
+    sp('confirmPaidPhotoRemove')?.addEventListener('click',()=>{
+      const d=paidPhotoConfirm;if(!d?.file || d.picking || d.uploading || d.committing)return;
+      URL.revokeObjectURL(d.file.url);d.file=null;
+      paintPaidPhotoConfirm();
+    });
+    input?.addEventListener('change',async()=>{
+      const d=paidPhotoConfirm, file=input.files?.[0];input.value='';
+      if(!file || !paidPhotoProvider(d) || d.picking || d.uploading || d.committing)return;
+      d.picking=true;paintPaidPhotoConfirm();
+      try{
+        const ready=await prepareZPhoto(file);
+        if(paidPhotoConfirm!==d)return;
+        if(d.file)URL.revokeObjectURL(d.file.url);
+        d.file={...ready,url:URL.createObjectURL(ready.blob),request:crypto.randomUUID(),tempId:newTempId()};
+      }catch{if(paidPhotoConfirm===d)showToast(zchatCopy('เปิดรูปนี้ไม่ได้ ลองเลือกรูป JPEG ที่เล็กลง','Try a smaller JPEG image.'),'error');}
+      finally{d.picking=false;if(paidPhotoConfirm===d)paintPaidPhotoConfirm();}
+    });
+    addEventListener('offline',paintPaidPhotoConfirm);
+    addEventListener('online',()=>{
+      if(paidPhotoConfirm)Promise.resolve(syncZPhotoAccess(paidPhotoConfirm.trip)).then(paintPaidPhotoConfirm);
+    });
+  }
+  async function confirmPaidPhoto(d,onConfirm){
+    if(d!==paidPhotoConfirm || d.picking || d.uploading || d.committing)return;
+    if(!d.file){closeModal('confirmModal');return onConfirm();}
+    if(!d.validate())return;
+    const provider=paidPhotoProvider(d);
+    if(!provider)return showToast(zchatCopy('ต่อเน็ตและรอซิงก์เพื่อแนบสลิป หรือเอารูปออกเพื่อบันทึกแบบเดิม',
+      'Connect and finish syncing to attach the slip, or remove it to record without a photo.'),'info');
+    let timer;
+    try{
+      if(!d.file.uploaded){
+        d.uploading=true;paintPaidPhotoConfirm();
+        const {request,w,h,blob}=d.file;
+        d.controller=new AbortController();
+        timer=setTimeout(()=>d.controller.abort(),45000);
+        d.file.uploaded=zphotoMedia(await provider.upload({trip:d.trip,key:request,w,h,blob,signal:d.controller.signal}));
+      }
+      if(paidPhotoConfirm!==d)return;
+      if(!d.file.uploaded)throw Error('Attachment missing');
+      d.uploading=false;
+      if(!d.validate() || !paidPhotoProvider(d))return;
+      d.committing=true;paintPaidPhotoConfirm();
+      const saved=await onConfirm(d.file.uploaded,d.file.tempId);
+      if(saved && paidPhotoConfirm===d){
+        d.committing=false;
+        closeModal('confirmModal');
+      }
+    }catch{
+      if(paidPhotoConfirm===d)showToast(zchatCopy('แนบสลิปไม่สำเร็จ ยังไม่ได้บันทึกการจ่ายคืน','Could not attach the slip. No payment was recorded.'),'error');
+    }finally{
+      clearTimeout(timer);d.uploading=false;d.committing=false;d.controller=null;
+      if(paidPhotoConfirm===d)paintPaidPhotoConfirm();
+    }
+  }
+  async function savePaidWithPhoto(method,args,tripId,photo){
+    if(settlementLockBusy || String(appState.activeTripId)!==String(tripId) || !isOnline())return false;
+    settlementLockBusy=true;renderSettlementLockControl();showProgress();
+    try{
+      const result=await fetchAPI(method,args);
+      const id=String(result?._newId||'');
+      if(result?.error || !id || !result?.history?.some(h=>String(h.id)===id && h.type==='Repayment' && h.receiptPhoto?.id===photo.id))
+        throw Error(result?.error || zchatCopy('ยังยืนยันรูปแนบในรายการไม่ได้','Could not confirm the attached slip.'));
+      if(String(appState.activeTripId)===String(tripId) && String(result.activeTripId)===String(tripId)){
+        appState=result;persistActiveCache();updateAllUI();
+      }
+      showToast(t('paid_recorded'),'success');
+      return true;
+    }catch(e){
+      showToast(e?.message||zchatCopy('ยังยืนยันการบันทึกไม่ได้','Could not confirm the payment.'),'error');
+      if(String(appState.activeTripId)===String(tripId))loadInitialData(tripId,{skipSkeletons:true,silent:true});
+      return false;
+    }finally{settlementLockBusy=false;renderSettlementLockControl();hideProgress();}
+  }
+
   function confirmAction(title, msg, onConfirm, options) {
+    if(paidPhotoConfirm?.committing)return;
+    closePaidPhotoConfirm();
     document.getElementById('confirmModal').classList.toggle('above-category-editor', options?.aboveCategoryEditor === true);
     document.getElementById('confirmModalTitle').innerText = title;
     document.getElementById('confirmModalMsg').innerText = msg;
     toggleModal('confirmModal', true);
     const confirmButton = document.getElementById('confirmActionBtn');
     confirmButton.textContent = options?.confirmLabel || t('confirm');
-    confirmButton.onclick = () => {
+    const d=options?.paymentPhoto && beginPaidPhotoConfirm(options.paymentPhoto.tripId,options.paymentPhoto.validate);
+    confirmButton.onclick = d ? ()=>confirmPaidPhoto(d,onConfirm) : () => {
       closeModal('confirmModal');
       onConfirm();
     };
@@ -13342,7 +13491,7 @@ function settlementRowsSignature(rows) {
   // ============ Mark as Paid ============
   // เมื่อกด "จ่ายแล้ว" จะสร้างรายการ Repayment อัตโนมัติ (from → to ด้วยจำนวนเงินนั้น)
   // ทำให้ยอดในระบบ balanced โดยไม่ต้องเปิดหน้าบันทึก
-  function markAsPaid(settlementIdx, received = false) {
+  function markAsPaid(settlementIdx, received = false, fromMyCard = false) {
     const rows=visibleSettlementRows();
     const s = rows[settlementIdx];
     if (!s || settlementLockBusy) return;
@@ -13358,18 +13507,29 @@ function settlementRowsSignature(rows) {
     if (lockId && !settlementLockActionReady()) {
       return settlementLockNotice(getLang()==='en'?'Sync before marking a locked transfer paid.':'ซิงก์ยอดก่อนกดจ่ายแล้วในชุดที่ล็อก');
     }
+    const validate=()=>{
+      if(settlementLockBusy)return false;
+      if (appState.activeTripId!==tripId || (appState.settlementLock?.id || '')!==lockId ||
+          settlementRowsSignature(visibleSettlementRows())!==shown) {
+        showToast(getLang()==='en'?'The transfer changed. Please check the latest amount.':'ยอดโอนเปลี่ยนแล้ว กรุณาตรวจยอดใหม่');
+        return false;
+      }
+      if(!sameReceiver()){showReceiverChanged();return false;}
+      if(lockId && !settlementLockActionReady()){
+        settlementLockNotice(getLang()==='en'?'Sync this trip first.':'กรุณาซิงก์ทริปก่อน');
+        return false;
+      }
+      return true;
+    };
     confirmAction(
       t('mark_paid_confirm'),
       (s.bucket ? settlementBucketName(s.bucket)+' · ' : '') + t('mark_paid_msg', { from: participantText(s.from), to: participantText(s.to), amount: baht(s.amount) }),
-      () => {
-        if (appState.activeTripId!==tripId || (appState.settlementLock?.id || '')!==lockId ||
-            settlementRowsSignature(visibleSettlementRows())!==shown) {
-          return showToast(getLang()==='en'?'The transfer changed. Please check the latest amount.':'ยอดโอนเปลี่ยนแล้ว กรุณาตรวจยอดใหม่');
-        }
-        if (!sameReceiver()) return showReceiverChanged();
+      (photo,tempId) => {
+        if(!validate())return false;
         if (lockId) {
-          if (!settlementLockActionReady()) return settlementLockNotice(getLang()==='en'?'Sync this trip first.':'กรุณาซิงก์ทริปก่อน');
-          return runSettlementLockAction('markLockedSettlementPaid',[tripId,lockId,settlementRowsSignature([s]),shown],tripId,t('paid_recorded'),receipt);
+          const args=[tripId,lockId,settlementRowsSignature([s]),shown];
+          if(photo)return savePaidWithPhoto('markLockedSettlementPaid',[...args,photo],tripId,photo);
+          return runSettlementLockAction('markLockedSettlementPaid',args,tripId,t('paid_recorded'),receipt);
         }
         const repaymentData = {
           tripId: appState.activeTripId,
@@ -13384,12 +13544,14 @@ function settlementRowsSignature(rows) {
           note: 'จ่ายคืนแล้ว / Paid'
         };
         if (receipt) repaymentData._receivedHere = receipt.recipient;
+        if(photo)return savePaidWithPhoto('addExpense',[{...repaymentData,receiptPhoto:photo,_tempId:tempId}],tripId,photo);
         callBackend('addExpense', [repaymentData], res => {
           appState = res;
           updateAllUI();
           showToast(t('paid_recorded'), 'success');
         });
-      }
+      },
+      fromMyCard && !received ? {paymentPhoto:{tripId,validate}} : undefined
     );
   }
 
@@ -14685,7 +14847,7 @@ function settlementRowsSignature(rows) {
   }
 
   function tripChatBillEligible(row) {
-    if (!row || (row.type || 'Expense') !== 'Expense' || row._pending || row.brokenMixed) return false;
+    if (!row || !['Expense','Repayment'].includes(row.type || 'Expense') || row._pending || row.brokenMixed) return false;
     const id = String(row.id ?? '');
     return /^[A-Za-z0-9_-]{1,100}$/.test(id) && !id.startsWith('off_');
   }
@@ -14770,7 +14932,7 @@ function settlementRowsSignature(rows) {
   }
 
   function historyBillChatAction(){
-    const label=escapeHtml(mixedText('คุยเรื่องรายการนี้','Discuss this expense'));
+    const label=escapeHtml(mixedText('คุยเรื่องรายการนี้','Discuss this record'));
     return `<button type="button" class="history-chat-action zp-static-control" aria-label="${label}" title="${label}"
       onclick="discussHistoryBill(this.parentElement.querySelector('.history-chat-swipeable'))">
       <span class="history-chat-action-icon" aria-hidden="true"><i data-lucide="message-circle" class="h-4 w-4"></i></span>
@@ -14780,7 +14942,7 @@ function settlementRowsSignature(rows) {
   function discussHistoryBill(row) {
     if (!row || !document.getElementById('view-history')?.classList.contains('active') || !tripChatAccess()) return;
     const id = row.dataset.hid;
-    if (!findTripChatBill(id)) return showToast(mixedText('ไม่พบรายการนี้ในประวัติ','This expense is no longer in History.'),'info');
+    if (!findTripChatBill(id)) return showToast(mixedText('ไม่พบรายการนี้ในประวัติ','This record is no longer in History.'),'info');
     closeHistoryChatDrawer();
     stageTripChatCard({kind:'bill',id});
   }
@@ -14788,7 +14950,7 @@ function settlementRowsSignature(rows) {
   function openTripChatBill(id) {
     if (!tripChatTabOpen() || !tripChatAccess()) return;
     const record = findTripChatBill(id);
-    if (!record) return showToast(mixedText('ไม่พบรายการนี้ในประวัติ','This expense is no longer in History.'),'info');
+    if (!record) return showToast(mixedText('ไม่พบรายการนี้ในประวัติ','This record is no longer in History.'),'info');
     const tripId = appState.activeTripId;
     const list = document.getElementById('historyList');
     const findRow = () => Array.from(list?.querySelectorAll('.history-review-card[data-hid]') || [])
