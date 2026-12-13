@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.23">
+  <meta name="zplitz-build" content="v4.24">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -2947,7 +2947,8 @@
       transform: translate(18px, -50%);
     }
 
-    #screenPinControl[hidden] { display:none !important; }
+    #screenPinControl[hidden], #screenPinDrive[hidden] { display:none !important; }
+    #screenPinDrive { display:block; margin:.65rem 0 0 3rem; min-height:36px; }
     #screenPinControl {
       display:flex; align-items:center; justify-content:space-between; gap:8px;
       width:calc(100% - 48px); margin-block-start:10px; margin-inline-start:48px; min-height:44px;
@@ -3962,6 +3963,7 @@
     <button type="button" id="zphotoClose" aria-label="ปิดรูป" onclick="closeZPhoto()" autofocus>×</button>
     <img id="zphotoFull" alt="">
   </dialog>
+</main>
   <dialog id="zphotoAccess" aria-labelledby="zphotoAccessTitle">
     <form onsubmit="submitZPhotoAccess(event)">
       <h3 id="zphotoAccessTitle">สิทธิ์ดูรูป</h3>
@@ -3974,7 +3976,6 @@
       </footer>
     </form>
   </dialog>
-</main>
 
 <main id="view-plan" class="page-view w-full max-w-md mx-auto p-4 space-y-3">
   <div class="flex justify-between items-center px-1">
@@ -4093,6 +4094,7 @@
       <span data-i18n="sp_manage">จัดการ PIN</span>
       <i data-lucide="chevron-right" aria-hidden="true"></i>
     </button>
+    <button type="button" id="screenPinDrive" class="zchat-quiet-btn" onclick="openZPhotoAccess('settings')" aria-haspopup="dialog" hidden></button>
   </section>
 
   <section class="surface rounded-xl p-4 shadow-soft border border-themed" id="zchatSettings" aria-labelledby="zchatSettingsTitle">
@@ -7845,6 +7847,7 @@ function settlementRowsSignature(rows) {
     { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
     if (scrollToTop && scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+    if (tabId === 'view-settings') updateScreenPinControl();
     if (tabId === 'view-settle') { renderTripEndCard(); renderSettlementLockControl(); }
     if (tabId === 'view-plan') { renderPlan(); setTimeout(scrollPlanToToday, 150); }   // เปิดแผน → เลื่อนไปวันนี้/จุดถัดไป
     syncTripChat();
@@ -9351,6 +9354,7 @@ function settlementRowsSignature(rows) {
   let screenPinGate = null, screenPinSetup=null, screenPickerTrips=null, screenTripRequest = 0;
   const screenGrantKey = id => 'zplitz_screen_pin_v1:' + id;
   const screenGrants = new Map();
+  let screenPinOpening=null;
   const sp = id => document.getElementById(id);
   const pinRegex = /^\d{4,6}$/;
   const screenBytes = new TextEncoder();
@@ -9492,10 +9496,15 @@ function settlementRowsSignature(rows) {
     const trip=screenTrip(appState), pin=screenPinRecord(trip?.screenPin);
     const unavailable=!trip || !crypto?.subtle;
     const toggle=sp('screenPinToggle'), manage=sp('screenPinControl');
+    const waiting=screenPinOpening?.id===String(trip?.id);
     toggle.checked=!!pin;
-    toggle.disabled=unavailable;
+    toggle.disabled=unavailable || waiting;
     manage.hidden=!pin;
-    manage.disabled=unavailable;
+    manage.disabled=unavailable || waiting;
+    if(sp('view-settings')?.classList.contains('active')){
+      paintZPhotoAccess();
+      if(!unavailable)syncZPhotoAccess(String(trip.id));
+    }
   }
   function toggleScreenPinSetting(toggle) {
     const desired=toggle.checked;
@@ -9503,18 +9512,30 @@ function settlementRowsSignature(rows) {
     if(toggle.disabled || desired===toggle.checked)return;
     openScreenPinSettings(desired?'manage':'remove');
   }
-  function openScreenPinSettings(intent='manage') {
+  async function openScreenPinSettings(intent='manage') {
     const trip=screenTrip(appState);
     if(!trip || !crypto?.subtle)return showToast(t('sp_unavailable'),'error');
+    if(screenPinOpening || screenPinGate || screenPinSetup)return;
     if(!isOnline())return showToast(t('sp_online'),'error');
     const prior=screenPinRecord(trip.screenPin);
     if(intent==='remove' && !prior)return;
-    const id=String(trip.id);
-    if((intent==='photo' || prior?.v===2) && !zphotoAccess.get(id)?.owner){
-      if(zphotoEndpoint)syncZPhotoAccess(id,{force:true});
-      return showToast(zchatCopy('เฉพาะเจ้าของเท่านั้นที่จัดการ PIN นี้ได้','Only the owner can manage this PIN.'),'info');
+    const id=String(trip.id), ownerRequired=intent==='photo' || prior?.v===2;
+    let owner=zphotoDeviceIsOwner();
+    if(zphotoEndpoint && !owner && (intent!=='remove' || ownerRequired) &&
+       (!zphotoAccess.has(id) || zphotoAccess.get(id)?.uid!==zphotoAuthUid())){
+      const opening=screenPinOpening={id,from:document.querySelector('.page-view.active')?.id};
+      updateScreenPinControl();
+      try {await syncZPhotoAccess(id);}
+      finally {if(screenPinOpening===opening)screenPinOpening=null;updateScreenPinControl();}
+      const current=screenTrip(appState);
+      if(String(current?.id)!==id || (screenPinRecord(current?.screenPin)?.salt||null)!==(prior?.salt||null) ||
+         opening.from!==document.querySelector('.page-view.active')?.id || screenPinGate || screenPinSetup)return;
+      owner=zphotoDeviceIsOwner();
     }
-    const setup=screenPinSetup={id,prior,hadChat:tripChatEnabled(trip),intent,len:prior?prior.len:6,
+    if(ownerRequired && !owner)
+      return showToast(zchatCopy('เฉพาะเจ้าของเท่านั้นที่จัดการ PIN นี้ได้','Only the owner can manage this PIN.'),'info');
+    const withPhotos=ownerRequired || (owner && intent!=='remove');
+    const setup=screenPinSetup={id,prior,withPhotos,hadChat:tripChatEnabled(trip),intent,len:prior?prior.len:6,
       step:prior?(prior.v===2 && intent!=='remove'?'new':'verify'):'new',first:'',digits:'',busy:false};
     sp('screenPinGateName').textContent=trip.name||'';
     sp('screenPinBack').textContent=t('cancel');
@@ -9565,7 +9586,7 @@ function settlementRowsSignature(rows) {
     s.busy=true;s.saving=true;screenPadPaint(s);sp('screenPinRemove').disabled=true;
     try{
       let pin=null;
-      const withPhotos=s.prior?.v===2 || s.intent==='photo';
+      const withPhotos=s.prior?.v===2 || (!remove && s.withPhotos);
       if(withPhotos){
         const result=await zphotoRequest(s.id,remove?'removePin':'setPin',remove?{}:{pin:s.first});
         if(!remove){
@@ -9954,23 +9975,32 @@ function settlementRowsSignature(rows) {
     if(raw.length!==32)throw zphotoFailure('unavailable');
     return crypto.subtle.importKey('raw',raw,'AES-GCM',false,[usage]);
   }
+  function zphotoAuthUid(){return window.firebase?.auth?.()?.currentUser?.uid;}
+  function zphotoDeviceIsOwner(){
+    const uid=zphotoAuthUid();
+    return !!uid && Array.from(zphotoAccess.values()).some(a=>a.owner && a.uid===uid);
+  }
   function syncZPhotoAccess(trip,{force=false}={}){
     if(!zphotoEndpoint || !trip)return;
-    const uid=firebase.auth().currentUser?.uid;
+    const uid=zphotoAuthUid();
     if(!uid)return;
     const localVersion=()=>{const p=screenPinRecord(screenTrip(appState,trip)?.screenPin);return p?.v===2?p.salt:null;};
     const marker=localVersion(), cached=zphotoAccess.get(trip), pending=zphotoAccessLoads.get(trip);
     if(!force && cached?.uid===uid && cached.marker===marker)return;
     if(pending?.uid===uid && pending.marker===marker && !force)return pending.request;
-    const request=zphotoRequest(trip,'access').then(info=>{
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),12000);
+    const request=zphotoRequest(trip,'access',{},controller.signal).then(info=>{
       if(zphotoAccessLoads.get(trip)?.request!==request || firebase.auth().currentUser?.uid!==uid || localVersion()!==marker)return;
       zphotoAccess.set(trip,{allowed:info.allowed===true,owner:info.owner===true,ownerReady:info.ownerReady===true,
         pinEnabled:info.pinEnabled===true,version:info.version,uid,marker});
       if(tripChatTabOpen() && trip===tripChatDraftId){
         paintTripChatIdentity();
         if(tripChatWatch?.rows)renderTripChat(tripChatWatch.rows);
-      }
-    }).catch(()=>{}).finally(()=>{if(zphotoAccessLoads.get(trip)?.request===request)zphotoAccessLoads.delete(trip);});
+      }else if(sp('view-settings')?.classList.contains('active') && trip===String(appState.activeTripId))paintZPhotoAccess();
+    }).catch(()=>{}).finally(()=>{
+      clearTimeout(timer);
+      if(zphotoAccessLoads.get(trip)?.request===request)zphotoAccessLoads.delete(trip);
+    });
     zphotoAccessLoads.set(trip,{uid,marker,request});
     return request;
   }
@@ -10004,19 +10034,32 @@ function settlementRowsSignature(rows) {
   };
   // Owner connects a device once; recipients only use the trip PIN, never this private setup code.
   function paintZPhotoAccess(){
-    const button=tc('zphotoAccessButton'), trip=tripChatDraftId;
+    const button=tc('zphotoAccessButton'), settings=tc('screenPinDrive'), trip=tripChatDraftId;
+    const uid=zphotoAuthUid(), label=zchatCopy('เชื่อม Drive ของเจ้าของ','Connect owner Drive');
+    if(settings){
+      const active=zphotoAccess.get(String(appState.activeTripId));
+      settings.hidden=!zphotoEndpoint || !active || active.uid!==uid || active.ownerReady || zphotoDeviceIsOwner();
+      settings.textContent=label;
+    }
     if(!button)return;
     const a=zphotoAccess.get(trip), pin=screenPinRecord(screenTrip(appState,trip)?.screenPin);
-    button.hidden=!zphotoEndpoint || !a || (a.ownerReady && !a.owner) ||
+    button.hidden=!zphotoEndpoint || !a || a.uid!==uid || (a.ownerReady && !a.owner) ||
       (!!a.owner && a.pinEnabled && pin?.v===2 && pin.salt===a.version);
-    button.textContent=a?.owner?zchatCopy('ตั้ง PIN สำหรับรูป','Set trip PIN for photos'):zchatCopy('เชื่อม Drive ของเจ้าของ','Connect owner Drive');
+    button.textContent=a?.owner?zchatCopy('อัปเกรด PIN ทริป','Upgrade trip PIN'):label;
   }
-  function openZPhotoAccess(){
-    const trip=tripChatDraftId, a=zphotoAccess.get(trip), view=tc('zphotoAccess');
-    if(!a || !tripChatAccess() || trip!==String(appState.activeTripId) || !view || view.open)return;
+  function zphotoSetupEntry(trip,source){
+    const current=screenTrip(appState);
+    if(!current || String(current.id)!==trip || screenPinGate || screenPinSetup)return false;
+    if(source==='settings')return !!tc('view-settings')?.classList.contains('active') && screenUnlocked(current);
+    return source==='chat' && tripChatTabOpen() && tripChatAccess(current);
+  }
+  function openZPhotoAccess(source='chat'){
+    const trip=source==='settings'?String(appState.activeTripId):tripChatDraftId;
+    const a=zphotoAccess.get(trip), view=tc('zphotoAccess');
+    if(!a || a.uid!==zphotoAuthUid() || !zphotoSetupEntry(trip,source) || !view || view.open)return;
     if(a.owner)return openScreenPinSettings('photo');
     if(a.ownerReady)return;
-    view.dataset.trip=trip;
+    view.dataset.trip=trip;view.dataset.source=source;
     tc('zphotoAccessTitle').textContent=zchatCopy('เชื่อม Drive ของเจ้าของ','Connect owner Drive');
     tc('zphotoAccessLabel').textContent=zchatCopy('ใส่รหัสเชื่อมของเจ้าของที่ได้รับครั้งเดียว','Enter the one-time owner activation code');
     const field=tc('zphotoAccessCode');field.hidden=false;field.value='';field.readOnly=false;
@@ -10028,7 +10071,7 @@ function settlementRowsSignature(rows) {
     event.preventDefault();
     const host=tc('zphotoAccess'), trip=host.dataset.trip, field=tc('zphotoAccessCode');
     const btn=tc('zphotoAccessAction'), status=tc('zphotoAccessStatus'), value=field.value.trim();
-    if(!host.open || !tripChatAccess() || trip!==String(appState.activeTripId) || btn.disabled)return;
+    if(!host.open || !zphotoSetupEntry(trip,host.dataset.source) || btn.disabled)return;
     if(!/^[A-Za-z0-9_-]{43}$/.test(value)){status.textContent=zchatCopy('ตรวจรหัสเชื่อมอีกครั้ง','Check the activation code');return;}
     btn.disabled=true;
     try{
@@ -10115,7 +10158,8 @@ function settlementRowsSignature(rows) {
   function stopTripChat(){
     const w=tripChatWatch;tripChatWatch=null;
     clearZPhotoViews();
-    tc("zphotoAccess")?.close();
+    const photoSetup=tc('zphotoAccess');
+    if(photoSetup?.open && (photoSetup.dataset.source!=='settings' || !zphotoSetupEntry(photoSetup.dataset.trip,'settings')))photoSetup.close();
     if(w && String(appState.activeTripId)!==w.id && zphotoDrafts.has(w.id))dropZPhotoDraft(w.id,zphotoDrafts.get(w.id));
     if(w?.query && w.cb)w.query.off('value',w.cb);
     if(w?.noticeTimer)clearTimeout(w.noticeTimer);
