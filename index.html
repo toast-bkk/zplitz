@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.62">
+  <meta name="zplitz-build" content="v4.62.1">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -961,6 +961,7 @@
     .zchat-reader-dot { flex:none; box-sizing:border-box; display:grid; place-items:center; min-width:17px; height:17px;
       padding-inline:2px; background:var(--surface-2); border:1px solid var(--zchat-line); border-radius:999px;
       color:var(--text); font-size:9px; line-height:1; font-weight:750; }
+    .zchat-reader-dot.is-emoji { padding:0; border:0; border-radius:0; background:transparent; font-size:15px; font-weight:400; }
     .zchat-reader-dot.overflow { color:var(--text-2); font-variant-numeric:tabular-nums; }
     .zchat-receipt:focus-visible { outline:2px solid var(--primary); border-radius:3px; }
     .zchat-placeholder { margin:auto; color:var(--text-2); text-align:center; font-size:13px; padding:10px; }
@@ -12475,8 +12476,9 @@ function settlementRowsSignature(rows) {
       const label=tcName(displayName(name)) || tcName(name) || t('zchat_guest');
       members.set(id,label);
       const icon=rawMemberProfile(name)?.icon;
-      icons.set(id,typeof icon==='string' && isCategoryEmoji(icon)?icon:
-        label.match(/[\p{L}\p{N}]\p{M}*/u)?.[0]?.toLocaleUpperCase(getLang())||'?');
+      const isEmoji=typeof icon==='string' && isCategoryEmoji(icon);
+      const mark=isEmoji?icon:label.match(/[\p{L}\p{N}]\p{M}*/u)?.[0]?.toLocaleUpperCase(getLang())||'?';
+      icons.set(id,{mark,isEmoji});
     }
     return {members,icons,complete};
   }
@@ -12504,7 +12506,7 @@ function settlementRowsSignature(rows) {
       const all=names.length>0 && roster.complete && roster.members.has(author) && names.length===roster.members.size-1;
       const full=names.length?zchatCopy('อ่านแล้วโดย ','Read by ')+names.join(', '):'';
       const label=all?zchatCopy('อ่านทุกคน','Read by everyone')+' · '+full:full;
-      const dots=present.slice(0,3).map(([id])=>({mark:roster.icons.get(id),overflow:false}));
+      const dots=present.slice(0,3).map(([id])=>roster.icons.get(id));
       if(present.length>3)dots.push({mark:'+'+(present.length-3),overflow:true});
       const signature=JSON.stringify([label,dots]);
       if(el.dataset.zchatReadSignature!==signature || el.hidden!==!full)changes.push({el,label,full,dots,signature});
@@ -12513,8 +12515,8 @@ function settlementRowsSignature(rows) {
     const tail=list.scrollHeight-list.scrollTop-list.clientHeight<8 || tripChatFollowingSent();
     const top=list.scrollTop, anchor=tail?null:captureTripChatScroll(list);
     for(const {el,label,full,dots,signature} of changes){
-      el.replaceChildren(...dots.map(({mark,overflow})=>{
-        const dot=tripChatEl('span','zchat-reader-dot'+(overflow?' overflow':''),mark);
+      el.replaceChildren(...dots.map(({mark,overflow,isEmoji})=>{
+        const dot=tripChatEl('span','zchat-reader-dot'+(overflow?' overflow':isEmoji?' is-emoji':''),mark);
         dot.setAttribute('aria-hidden','true');return dot;
       }));
       el.dataset.zchatReadSignature=signature;el.title=full;el.hidden=!full;
