@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.48">
+  <meta name="zplitz-build" content="v4.49">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4361,7 +4361,12 @@
             <div class="space-y-1.5">
               <button onclick="openTripPicker()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
                 <i data-lucide="arrow-left-right" class="h-4 w-4 text-soft shrink-0"></i>
-                <span class="font-medium text-main flex-1 text-left" data-i18n="settings_switch_trip">เลือกหรือสร้างทริป</span>
+                <span class="font-medium text-main flex-1 text-left" data-i18n="settings_switch_trip">เลือกทริป</span>
+                <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
+              </button>
+              <button id="settingsNewTrip" type="button" onclick="openNewTripModal()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+                <i data-lucide="plus-circle" class="h-4 w-4 accent-text shrink-0"></i>
+                <span class="font-medium text-main flex-1 text-left" data-i18n="settings_start_trip">เริ่มทริปใหม่</span>
                 <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
               </button>
               <button onclick="renameTripPrompt()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
@@ -4449,7 +4454,7 @@
         <span class="settings-group-icon" aria-hidden="true"><i data-lucide="wallet"></i></span>
         <span>
           <span class="settings-group-title" data-i18n="settings_group_money">การบันทึกรายจ่าย</span>
-          <small class="settings-group-hint" data-i18n="settings_group_money_hint">หมวดรายจ่าย · สกุลเงิน</small>
+          <small class="settings-group-hint" data-i18n="settings_group_money_hint">หมวดของทริปนี้ · สกุลเงิน</small>
         </span>
         <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
       </summary>
@@ -4459,7 +4464,7 @@
             <div class="flex justify-between items-center mb-3">
               <h3 class="font-bold text-main flex items-center gap-2 text-sm">
                 <i data-lucide="tag" class="h-4 w-4 accent-text"></i>
-                <span data-i18n="categories_title">หมวดหมู่</span>
+                <span data-i18n="trip_categories_title">หมวดรายจ่ายของทริปนี้</span>
               </h3>
               <span class="text-[11px] text-muted" id="categoriesCount">0</span>
             </div>
@@ -4766,7 +4771,8 @@
       settings_group_alerts: 'การแจ้งเตือน',
       settings_group_alerts_hint: 'แชท · รายจ่าย · เงินคืน · เลขบนไอคอน',
       settings_group_money: 'การบันทึกรายจ่าย',
-      settings_group_money_hint: 'หมวดรายจ่าย · สกุลเงิน',
+      trip_categories_title: 'หมวดรายจ่ายของทริปนี้',
+      settings_group_money_hint: 'หมวดของทริปนี้ · สกุลเงิน',
       settings_group_privacy: 'ความเป็นส่วนตัว',
       settings_group_privacy_hint: 'PIN · การเข้าถึงรูปแนบ',
       settings_group_app: 'ตัวแอป',
@@ -4802,7 +4808,8 @@
       ob_t5_desc: 'เปิดใช้ในหน้าตั้งค่า ลงขันเงินกองกลางก่อนทริป แล้วจ่ายจากกองนี้ เหมาะกับทริปที่ออกเงินรวมกัน',
       ob_a2hs_title: 'เพิ่มไปยังหน้าจอโฮม',
       ob_trip_title: 'เริ่มทริปแรกของคุณ',
-      settings_switch_trip: 'เลือกหรือสร้างทริป',
+      settings_switch_trip: 'เลือกทริป',
+      settings_start_trip: 'เริ่มทริปใหม่',
       ob_trip_picker_title: 'เลือกทริป',
       ob_trip_picker_desc: 'เลือกทริปที่ต้องการเปิด หรือสร้างทริปใหม่',
       ob_trip_picker_enter: 'เปิดทริป',
@@ -5040,7 +5047,8 @@
       settings_group_alerts: 'Notifications',
       settings_group_alerts_hint: 'Chat · expenses · repayments · badges',
       settings_group_money: 'Recording expenses',
-      settings_group_money_hint: 'Categories · currencies',
+      trip_categories_title: 'Categories for this trip',
+      settings_group_money_hint: 'This trip’s categories · currencies',
       settings_group_privacy: 'Privacy',
       settings_group_privacy_hint: 'PIN · access to attachments',
       settings_group_app: 'App',
@@ -5076,7 +5084,8 @@
       ob_t5_desc: 'Turn it on in Settings to pool money before the trip and pay from it — great for groups that chip in together.',
       ob_a2hs_title: 'Add to Home Screen',
       ob_trip_title: 'Start your first trip',
-      settings_switch_trip: 'Choose or create a trip',
+      settings_switch_trip: 'Choose a trip',
+      settings_start_trip: 'Start a new trip',
       ob_trip_picker_title: 'Choose a trip',
       ob_trip_picker_desc: 'Choose a trip to open, or create a new one.',
       ob_trip_picker_enter: 'Open trip',
@@ -5358,6 +5367,39 @@
   }
   // ชื่อหมวด/รายการเริ่มต้นของระบบ → อังกฤษเฉพาะตอนแสดงผล (ข้อมูลจริงยังเป็นไทย)
   // Expense records keep the original category name; displayName is presentation only.
+  // The canonical names are what existing expenses reference. Store a fresh
+  // catalog for each new trip; labels/defaults never rewrite old expenses.
+  function defaultTripCategoryItems() {
+    const defs=[['อาหาร','🍽️'],['ที่พัก','🏨'],['เดินทาง','🚕'],['กิจกรรม','🎟️'],['ช้อปปิ้ง','🛍️'],['อื่นๆ','📦']];
+    return Object.fromEntries(defs.map(([name,icon],i)=>['c'+String(i+1).padStart(4,'0'),{name,icon}]));
+  }
+  function tripCategoryList(items) {
+    return Object.keys(items||{}).sort().map(k=>items[k]||{})
+      .filter(c=>c.name!=null&&String(c.name).trim())
+      .map(c=>({name:String(c.name).trim(),icon:c.icon||'📦',displayName:String(c.displayName??'').trim(),prepaidDefault:c.prepaidDefault===true}));
+  }
+  function itemsForNewTrip(template) {
+    if(template==null)return defaultTripCategoryItems();
+    if(!Array.isArray(template))throw Error('Invalid category template');
+    const rows=tripCategoryList(Object.fromEntries(template.map((row,i)=>['c'+String(i+1).padStart(6,'0'),row])));
+    return Object.fromEntries(rows.map(({name,icon,displayName,prepaidDefault},i)=>
+      ['c'+String(i+1).padStart(6,'0'),{name,icon,...(displayName?{displayName}:{}),...(prepaidDefault?{prepaidDefault:true}:{})}]));
+  }
+  function membersForNewTrip(members) {
+    if(members==null)return [];
+    if(!Array.isArray(members))throw Error('Invalid member template');
+    const seen=new Set(), result=[];
+    for(const row of members){
+      const name=typeof row?.name==='string'?row.name.trim():'';
+      if(!name||Object.hasOwn(Object.prototype,name)||['__pool__','__none__'].includes(categoryNameKey(name))||seen.has(name))continue;
+      seen.add(name);
+      const legacy=legacyMemberLabel(name);
+      const label=isMemberLabel(row.label)?row.label:legacy.label;
+      const icon=typeof row.icon==='string'&&(!row.icon||isCategoryEmoji(row.icon))?row.icon:legacy.icon;
+      result.push({name,label,icon});
+    }
+    return result;
+  }
   const categoryNameKey = name => String(name ?? '').trim().normalize('NFC').toLowerCase();
   const categoryDisplay = c => String(c?.displayName ?? '').trim() || String(c?.name ?? '').trim();
   const categoryNameMatches = (c, key) => [c?.name, categoryDisplay(c),
@@ -7072,19 +7114,7 @@ function settlementRowsSignature(rows) {
             throw Error('A newer live change arrived while loading');
           return rememberAppRead(result,paths,epoch,uid,serial);
         };
-        const [tripsObj, catsObj0, trashObj] = await Promise.all([tripRead('trips'), tripRead('categories'), tripRead('trash')]);
-        let catsObj = catsObj0;
-        // ครั้งแรกที่ยังไม่มีหมวดหมู่เลย → ใส่หมวดเริ่มต้น (เหมือนที่ Apps Script เคย setup ให้) — ทำครั้งเดียว ไม่เติมซ้ำถ้าผู้ใช้ลบเอง
-        if (!catsObj || Object.keys(catsObj).length === 0) {
-          try {
-            if (!(await read('meta/catsSeeded'))) {
-              const defs = [['อาหาร', '🍽️'], ['ที่พัก', '🏨'], ['เดินทาง', '🚕'], ['กิจกรรม', '🎟️'], ['ช้อปปิ้ง', '🛍️'], ['อื่นๆ', '📦']];
-              const u = { 'meta/catsSeeded': true }; catsObj = {};
-              defs.forEach((d, i) => { const k = 'c' + ('0000' + (i + 1)).slice(-4); catsObj[k] = { name: d[0], icon: d[1] }; u['categories/' + k] = catsObj[k]; });
-              await write(u);
-            }
-          } catch (e) { console.warn('seed categories failed', e); catsObj = catsObj0; }
-        }
+        const [tripsObj, legacyCats, trashObj] = await Promise.all([tripRead('trips'), tripRead('categories'), tripRead('trash')]);
         // ทริปที่ลบ: เก็บไว้ 7 วัน เกินแล้วลบถาวรอัตโนมัติ
         const now = Date.now(), trash = [], expired = [];
         Object.keys(trashObj || {}).forEach(id => {
@@ -7105,9 +7135,7 @@ function settlementRowsSignature(rows) {
         });
         if (trips.length === 0) {
           // ไม่มีทริปเลย (เช่น ลบหมดแล้ว) → คืนสถานะว่าง ให้แอปขึ้นหน้าสร้างทริป
-          const emptyCats = Object.keys(catsObj || {}).sort().map(k => catsObj[k] || {})
-            .filter(c => c.name !== '' && c.name != null)
-            .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim(), prepaidDefault: c.prepaidDefault === true }));
+          const emptyCats = tripCategoryList(defaultTripCategoryItems());
           return finish({ trips: [], activeTripId: null, hasPool: false, participants: [], participantProfiles: [], categories: emptyCats,
                    history: [], totalSpent: 0, settlements: [], balances: {}, pool: computePoolSummary([], []), trash, budget: 0, hasPlan: false, plan: [] });
         }
@@ -7125,9 +7153,8 @@ function settlementRowsSignature(rows) {
         const participants = records.map(p => p.name);
         const participantProfiles = memberProfiles(records, tripsObj[activeTripId]?.participantProfiles);
         const plan = toPlan(plansObj);
-        const categories = Object.keys(catsObj || {}).sort().map(k => catsObj[k] || {})
-          .filter(c => c.name !== '' && c.name != null)
-          .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim(), prepaidDefault: c.prepaidDefault === true }));
+        const catalog=tripsObj[activeTripId]?.categoryCatalog;
+        const categories=tripCategoryList(catalog?.v===1 ? catalog.items : await legacyCategoryItems(legacyCats));
 
         const rows = toRows(expObj);
         const history = rows.map(r => ({
@@ -7385,14 +7412,31 @@ function settlementRowsSignature(rows) {
     }
 
     // ---------- WRITE: Trip ----------
-    async function addTrip(tripName, idem, discardTrashIds) {
+    async function addTrip(tripName, idem, discardTrashIds, template) {
       await online();
       const tripId = idem ? String(idem) : String(uniqueTs());
       const name = String(tripName == null ? '' : tripName).trim();
-      const updates = { ['trips/' + tripId]: { name, createdAt: new Date().toISOString(), hasPool: false } };
-      // สร้างทริปใหม่แทนทริปเดิมในถังขยะ → ลบของเก่าถาวรไปพร้อมกัน
-      if (Array.isArray(discardTrashIds)) discardTrashIds.forEach(id => { updates['trash/' + id] = null; updates['trashData/' + id] = null; });
-      await write(updates);
+      const path='trips/'+tripId;
+      // A queued create may retry after its write reached Firebase. Do not
+      // replace a trip (or reset its catalog) if that id already exists.
+      if (!await read(path)) {
+        const members=membersForNewTrip(template?.members);
+        const participants={},profiles={};
+        const startId=uniqueTs(members.length||1);
+        for(const [i,person] of members.entries()){
+          const key=String(startId+i), fallback=legacyMemberLabel(person.name);
+          participants[key]=person.name;
+          if(person.label!==fallback.label||person.icon!==fallback.icon)
+            profiles[key]={canonical:person.name,label:person.label,icon:person.icon};
+        }
+        const updates = { [path]: { name, createdAt:new Date().toISOString(), hasPool:false,
+          categoryCatalog:{v:1,items:itemsForNewTrip(template?.categories)},
+          ...(Object.keys(profiles).length?{participantProfiles:profiles}:{}) },
+          ...(members.length?{['participants/'+tripId]:participants}:{}) };
+        // สร้างทริปใหม่แทนทริปเดิมในถังขยะ → ลบของเก่าถาวรไปพร้อมกัน
+        if (Array.isArray(discardTrashIds)) discardTrashIds.forEach(id => { updates['trash/' + id] = null; updates['trashData/' + id] = null; });
+        await write(updates);
+      }
       const res = await getAppData(tripId);
       res._newId = tripId;
       return res;
@@ -7574,24 +7618,90 @@ function settlementRowsSignature(rows) {
     }
 
     // ---------- WRITE: Category ----------
-    async function addCategory(name, icon, tripId, prepaidDefault) {
+    async function legacyCategoryItems(items) {
+      // The old collection is read-only in this release. The first change
+      // in a legacy trip snapshots it, so no bulk migration or ledger rewrite
+      // is needed. Honor a deliberately emptied old catalog, too.
+      if(items&&Object.keys(items).length)return items;
+      try { return await read('meta/catsSeeded') ? {} : defaultTripCategoryItems(); }
+      catch { return {}; }
+    }
+    async function readTripTemplateSource(tripId) {
       await online();
-      const nm = String(name == null ? '' : name).trim();
+      const id=String(tripId??'');
+      if(!/^[A-Za-z0-9_-]{1,100}$/.test(id)||id.startsWith('off_'))
+        throw Error(mixedText('ไม่พบทริปต้นทาง','Source trip not found.'));
+      const trip=await read('trips/'+id);
+      if(!trip)throw Error(mixedText('ไม่พบทริปต้นทาง','Source trip not found.'));
+      if(!screenUnlocked({id,screenPin:trip.screenPin}))
+        throw Error(mixedText('ปลดล็อกทริปต้นทางก่อนคัดลอก','Unlock the source trip before copying.'));
+      return {id,trip};
+    }
+    async function getNewTripTemplate(categorySource,memberSource) {
+      await online();
+      const ids=[...new Set([categorySource,memberSource].filter(Boolean).map(String))];
+      const sources=new Map(await Promise.all(ids.map(async id=>[id,await readTripTemplateSource(id)])));
+      const pick=categorySource?sources.get(String(categorySource)):null;
+      const people=memberSource?sources.get(String(memberSource)):null;
+      const readCategories=async()=>{
+        if(!pick)return null;
+        const catalog=pick.trip.categoryCatalog;
+        if(catalog&&catalog.v!==1)throw Error(mixedText('กรุณาอัปเดตแอปก่อนคัดลอกหมวด','Update Zplitz before copying categories.'));
+        const items=catalog?.v===1?catalog.items:await legacyCategoryItems(await read('categories'));
+        return tripCategoryList(items);
+      };
+      const readNames=async()=>people?
+        membersForNewTrip(memberProfiles(participantRecords(await read('participants/'+people.id)),people.trip.participantProfiles)):[];
+      // Never read source expenses, messages, photos or settlements, or
+      // expose source ids, grants, PINs or any account settings to the draft.
+      const [categories,members]=await Promise.all([readCategories(),readNames()]);
+      return {categories,members};
+    }
+    async function mutateTripCategories(tripId,mutate) {
+      await online();
+      const id=String(tripId??''), missing=()=>Error(mixedText('ไม่พบทริปนี้แล้ว','This trip no longer exists.'));
+      const versionError=()=>Error(mixedText('กรุณาอัปเดตแอปก่อนแก้ไขหมวด','Update Zplitz before editing categories.'));
+      if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))throw missing();
+      const path='trips/'+id, first=await read(path);
+      if(!first)throw missing();
+      if(first.categoryCatalog&&first.categoryCatalog.v!==1)throw versionError();
+      // Prefetch outside the retryable transaction. Reuse the current trip's
+      // committed catalog if another device creates it before this commits.
+      const legacy=first.categoryCatalog?.v===1 ? null : await legacyCategoryItems(await read('categories'));
+      let error=null;
+      const result=await withTimeout(db.ref(path).transaction(trip=>{
+        error=null;
+        if(!trip){error=missing();return;}
+        const catalog=trip.categoryCatalog;
+        if(catalog&&catalog.v!==1 || !catalog&&legacy===null){error=versionError();return;}
+        try{
+          const before=catalog?.items||(!catalog?legacy:{})||{};
+          const items=mutate(before);
+          if(catalog&&items===before)return trip;
+          return {...trip,categoryCatalog:{v:1,items:Object.keys(items).length?items:null}};
+        }catch(e){error=e;return;}
+      },undefined,false),IO_TIMEOUT);
+      if(!result.committed)throw error||Error(mixedText('ยังบันทึกหมวดไม่สำเร็จ ลองอีกครั้ง','Could not save categories. Try again.'));
+      return tripCategoryList(result.snapshot.val()?.categoryCatalog?.items);
+    }
+    async function addCategory(name, icon, tripId, prepaidDefault) {
+      const nm = String(name ?? '').trim();
       if (!nm) return getAppData(tripId);
-      const obj = (await read('categories')) || {};
-      const exists = Object.keys(obj).some(k => String((obj[k] || {}).name == null ? '' : obj[k].name).trim() === nm);
-      if (!exists) {
-        if (Object.values(obj).some(c => categoryNameMatches(c, categoryNameKey(nm)))) {
-          throw new Error(getLang() === 'en' ? 'That category name is already in use.' : 'มีหมวดชื่อเดียวกันอยู่แล้ว');
-        }
-        let key = 'c' + Date.now();
-        while (obj[key] !== undefined) key += 'x';
-        await write({ ['categories/' + key]: { name: nm, icon: icon || '📦', ...(prepaidDefault === true ? {prepaidDefault:true} : {}) } });
-      }
+      const key=categoryNameKey(nm);
+      if(nm.length>60||['__new__','all','repayment','topup','refund'].includes(key))
+        throw Error(mixedText('โปรดใส่ชื่อหมวดไม่เกิน 60 ตัวอักษร','Enter a different name (1–60 characters).'));
+      const base='c'+uniqueTs();
+      await mutateTripCategories(tripId,obj=>{
+        const rows=Object.values(obj);
+        if(rows.some(c=>String(c?.name??'').trim()===nm))return obj; // safe queued retry
+        if(rows.some(c=>categoryNameMatches(c,key)))
+          throw Error(mixedText('มีหมวดชื่อเดียวกันอยู่แล้ว','That category name is already in use.'));
+        let id=base;while(Object.hasOwn(obj,id))id+='x';
+        return {...obj,[id]:{name:nm,icon:icon||'📦',...(prepaidDefault===true?{prepaidDefault:true}:{})}};
+      });
       return getAppData(tripId);
     }
-    async function editCategory(name, previous, displayName, icon, prepaidDefault) {
-      await online();
+    async function editCategory(name, previous, displayName, icon, prepaidDefault, tripId) {
       const label = String(displayName ?? '').trim().normalize('NFC');
       icon = String(icon ?? '').trim();
       const key = categoryNameKey(label);
@@ -7599,34 +7709,26 @@ function settlementRowsSignature(rows) {
       if (!label || label.length > 60 || ['__new__', 'all', 'repayment', 'topup', 'refund'].includes(key)) {
         throw new Error(en ? 'Enter a different name (1–60 characters).' : 'โปรดใส่ชื่ออื่น ความยาวไม่เกิน 60 ตัวอักษร');
       }
-      let reason = '';
-      const ref = db.ref('categories');
-      await read('categories');
-      const result = await withTimeout(ref.transaction(obj => {
-        const entries = Object.entries(obj || {}).filter(([, c]) => c && typeof c.name === 'string');
+      const categories=await mutateTripCategories(tripId,obj=>{
+        const entries = Object.entries(obj).filter(([, c]) => c && typeof c.name === 'string');
         const hits = entries.filter(([, c]) => c.name.trim() === name);
         if (hits.length !== 1) {
-          reason = en ? 'Category no longer exists or is ambiguous.' : 'ไม่พบหมวดนี้แล้ว หรือมีหมวดเดิมซ้ำกัน';
-          return;
+          throw Error(en ? 'Category no longer exists or is ambiguous.' : 'ไม่พบหมวดนี้แล้ว หรือมีหมวดเดิมซ้ำกัน');
         }
         const [id, current] = hits[0];
-        if (!isCategoryEmoji(icon) && icon !== (current.icon || '📦')) {
-          reason = en ? 'Enter one emoji.' : 'โปรดใส่อีโมจิ 1 ตัว';
-          return;
-        }
+        if (!isCategoryEmoji(icon) && icon !== (current.icon || '📦'))
+          throw Error(en ? 'Enter one emoji.' : 'โปรดใส่อีโมจิ 1 ตัว');
         const oldDefault = current.prepaidDefault === true;
         const changeDefault = typeof prepaidDefault === 'boolean';
         const desiredDefault = changeDefault ? prepaidDefault : oldDefault;
         if (categoryDisplay(current) === label && (current.icon || '📦') === icon && desiredDefault === oldDefault) return obj;
         if (!previous || categoryDisplay(current) !== previous.name || (current.icon || '📦') !== previous.icon ||
             (changeDefault && oldDefault !== (previous.prepaidDefault === true))) {
-          reason = en ? 'Category changed. Reopen the editor and retry.' : 'หมวดนี้ถูกแก้ไปแล้ว กรุณาเปิดหน้าแก้ไขอีกครั้ง';
-          return;
+          throw Error(en ? 'Category changed. Reopen the editor and retry.' : 'หมวดนี้ถูกแก้ไปแล้ว กรุณาเปิดหน้าแก้ไขอีกครั้ง');
         }
         if (entries.some(([other, c]) => other !== id &&
             categoryNameMatches(c, key))) {
-          reason = en ? 'That category name is already in use.' : 'มีหมวดชื่อเดียวกันอยู่แล้ว';
-          return;
+          throw Error(en ? 'That category name is already in use.' : 'มีหมวดชื่อเดียวกันอยู่แล้ว');
         }
         const next = { ...current, icon };
         if (label === name) delete next.displayName;
@@ -7636,22 +7738,16 @@ function settlementRowsSignature(rows) {
           else delete next.prepaidDefault;
         }
         return { ...obj, [id]: next };
-      }, undefined, false), IO_TIMEOUT);
-      if (!result.committed) throw new Error(reason || (en ? 'Could not edit the category.' : 'แก้ไขหมวดหมู่ไม่สำเร็จ'));
-      const snapshot = result.snapshot.val();
-      seen.categories = JSON.stringify(snapshot);
-      const updated = snapshot || {};
-      return { categories: Object.keys(updated).sort().map(k => updated[k] || {})
-        .filter(c => c.name != null && String(c.name).trim())
-        .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim(), prepaidDefault: c.prepaidDefault === true })) };
+      });
+      return {tripId:String(tripId),categories};
     }
     async function deleteCategory(name, tripId) {
-      await online();
-      const nm = String(name == null ? '' : name).trim();
-      const obj = (await read('categories')) || {};
-      const hit = Object.keys(obj).sort().reverse()
-        .find(k => String((obj[k] || {}).name == null ? '' : obj[k].name).trim() === nm);
-      if (hit !== undefined) await write({ ['categories/' + hit]: null });
+      const nm=String(name??'').trim();
+      await mutateTripCategories(tripId,obj=>{
+        const hit=Object.keys(obj).sort().reverse().find(k=>String(obj[k]?.name??'').trim()===nm);
+        if(hit===undefined)return obj;
+        const next={...obj};delete next[hit];return next;
+      });
       return getAppData(tripId);
     }
 
@@ -7802,7 +7898,7 @@ function settlementRowsSignature(rows) {
     const API = { getAppData, addExpense, editExpense, deleteExpense, addTopupAll, refundPool,
                   addConfirmedPoolExpense:addExpense, editConfirmedPoolExpense:editExpense, saveMixedPoolExpense, deleteMixedPoolExpense,
                   addTrip, renameTrip, deleteTrip, setTripPool, addParticipant, editParticipant, deleteParticipant,
-                  addCategory, editCategory, deleteCategory, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan,
+                  addCategory, editCategory, deleteCategory, getNewTripTemplate, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan,
                   setSettlementLock, markLockedSettlementPaid, closeCompletedSettlementLock, setTripScreenPin, setTripChat };
     // ตำแหน่ง arg ที่ใช้เก็บ idempotency key — stamp ลง array เดิม (ตัวเดียวกับที่แอป queue) เพื่อให้ retry ใช้ id เดิม
     const IDEM_POS = { addTopupAll: 5, refundPool: 1, addTrip: 1 };
@@ -7940,6 +8036,7 @@ function settlementRowsSignature(rows) {
 
     } else if (fnName === 'addCategory') {
       const name = args[0], icon = args[1], prepaidDefault = args[3] === true;
+      if(String(args[2]??'')!==String(active??''))return;
       appState.categories = appState.categories || [];
       if (!appState.categories.some(c => c.name === name)) {
         appState.categories.push({ name, icon: icon || '📦', prepaidDefault });
@@ -7955,8 +8052,12 @@ function settlementRowsSignature(rows) {
       // เหมือนตอนออนไลน์: สร้างแล้วสลับไปที่ทริปใหม่ทันที (ทริปใหม่ยังว่าง) — เดิมออฟไลน์แล้วยังค้างอยู่ทริปเก่า
       // ทำให้คนที่เพิ่มเพื่อน/บันทึกรายการต่อไปลงผิดทริป
       appState.activeTripId = tempTripId;
+      const copiedMembers=membersForNewTrip(args[3]?.members);
+      appState.categories=tripCategoryList(itemsForNewTrip(args[3]?.categories));
       appState.hasPool = false; appState.budget = 0;
-      appState.participants = []; appState.participantProfiles = []; appState.history = []; appState.settlements = []; appState.balances = {}; appState.settlementLock = null;
+      appState.participants=copiedMembers.map(p=>p.name);
+      appState.participantProfiles=copiedMembers.map(p=>({...p,id:null}));
+      appState.history = []; appState.settlements = []; appState.balances = {}; appState.settlementLock = null;
       appState.totalSpent = 0; appState.pool = { contributed: 0, used: 0, refunded: 0, remaining: 0, contributors: {} };
       try { localStorage.setItem('trip_last_id', tempTripId); } catch (e) {}
 
@@ -10125,7 +10226,7 @@ function settlementRowsSignature(rows) {
   }
 
   // สร้างทริปชื่อเดียวกับที่เพิ่งลบ → ให้เลือก กู้คืนของเดิม หรือ สร้างใหม่ (ลบของเก่าถาวร)
-  function askTrashMatch(val, matches) {
+  function askTrashMatch(val, matches, template) {
     const isEn = getLang() === 'en';
     const latest = matches.slice().sort((a, b) => b.deletedAt - a.deletedAt)[0];
     askChoice({
@@ -10136,36 +10237,92 @@ function settlementRowsSignature(rows) {
       buttons: [
         { label: isEn ? 'Restore the old trip' : 'กู้คืนทริปเดิม', kind: 'primary', onClick: () => restoreTrashedTrip(latest.id) },
         { label: isEn ? 'Create new (delete old for good)' : 'สร้างใหม่ (ลบอันเก่าถาวร)', kind: 'danger',
-          onClick: () => createTripNow(val, matches.map(m => m.id)) },
+          onClick: () => createTripNow(val, matches.map(m => m.id), template) },
         { label: isEn ? 'Cancel' : 'ยกเลิก', kind: 'plain' }
       ]
     });
   }
 
   function openNewTripModal() {
-    document.getElementById('inputModalTitle').innerText = 'สร้างทริปใหม่';
-    document.getElementById('inputModalBody').innerHTML =
-      `<input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="ชื่อทริป เช่น โตเกียว 2026" autocomplete="off" autocorrect="off" spellcheck="false" name="trip-name" autofocus>`;
-    toggleModal('inputModal', true);
-    setTimeout(() => document.getElementById('modalInput1').focus({ preventScroll: true }), 250);
-    document.getElementById('inputModalSubmit').onclick = () => {
-      const val = document.getElementById('modalInput1').value.trim();
-      if (!val) return;
-      // กันชื่อทริปซ้ำ (ไม่สนตัวพิมพ์ใหญ่เล็ก + ช่องว่าง)
-      const normTrip = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
-      if ((appState.trips || []).some(tr => normTrip(tr.name) === normTrip(val))) {
-        showToast(getLang() === 'en' ? 'A trip with this name already exists' : 'มีทริปชื่อนี้แล้ว');
-        return;
+    const title=document.getElementById('inputModalTitle'), body=document.getElementById('inputModalBody');
+    const submit=document.getElementById('inputModalSubmit'), modal=document.getElementById('inputModal');
+    const en=getLang()==='en', onlineNow=isOnline();
+    const available=obTripOptions().filter(t=>!t._pending&&!String(t.id).startsWith('off_'));
+    const unlocked=available.filter(screenUnlocked);
+    title.textContent=en?'Create new trip':'สร้างทริปใหม่';
+    body.innerHTML=`
+      <label class="block text-sm text-soft">${en?'Trip name':'ชื่อทริป'}
+        <input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${en?'e.g. Tokyo 2026':'เช่น โตเกียว 2026'}" autocomplete="off" autocorrect="off" spellcheck="false" name="trip-name">
+      </label>
+      <label class="block text-sm text-soft">${en?'Expense categories':'ชุดหมวดรายจ่าย'}
+        <select id="newTripCategorySource" class="w-full min-w-0 py-2 px-3 input-themed rounded-lg" aria-describedby="newTripCategoryHint">
+          <option value="">${en?'Default categories':'หมวดเริ่มต้น'}</option>
+        </select>
+      </label>
+      <label class="block text-sm text-soft">${en?'Trip members':'รายชื่อเพื่อน'}
+        <select id="newTripMemberSource" class="w-full min-w-0 py-2 px-3 input-themed rounded-lg" aria-describedby="newTripCategoryHint">
+          <option value="">${en?'Start with no members':'เริ่มแบบไม่มีรายชื่อ'}</option>
+        </select>
+      </label>
+      <p id="newTripCategoryHint" class="text-xs text-soft leading-snug"></p>`;
+    const field=document.getElementById('modalInput1'), source=document.getElementById('newTripCategorySource');
+    const members=document.getElementById('newTripMemberSource'), hint=document.getElementById('newTripCategoryHint');
+    for(const select of [source,members])if(unlocked.length){
+      const group=document.createElement('optgroup');
+      group.label=en?'Copy from a trip':'คัดลอกจากทริป';
+      group.disabled=!onlineNow;
+      for(const trip of unlocked){
+        const option=document.createElement('option');
+        option.value=String(trip.id);option.textContent=String(trip.name||'');option.setAttribute('data-screen-pin-literal','');
+        group.append(option);
       }
+      select.append(group);
+    }
+    hint.textContent=!onlineNow&&available.length?
+      (en?'Connect to copy from another trip. You can still start with defaults offline.':'ต่อเน็ตเพื่อคัดลอกจากทริปอื่น หรือเริ่มด้วยค่าเริ่มต้นได้แม้ออฟไลน์'):
+      available.length&&!unlocked.length?
+      (en?'Unlock the source trip before you can select it here.':'ปลดล็อกทริปต้นทางก่อน แล้วกลับมาเลือกคัดลอกได้'):
+      (en?'Copy only names and categories. The new trip starts at zero.':'คัดลอกเฉพาะชื่อเพื่อนและหมวด ยอดในทริปใหม่เริ่มที่ ฿0');
+    const normalName = n => String(n??'').replace(/\s+/g,' ').trim().toLowerCase();
+    const stillOpen=()=>submit.onclick===save&&field.isConnected&&!modal.classList.contains('opacity-0')&&!modal.classList.contains('hidden');
+    const save=async()=>{
+      if(submit.disabled||!stillOpen())return;
+      const val=field.value.trim(), sourceId=source.value, memberId=members.value;
+      if(!val)return;
+      if(obTripOptions().some(tr=>normalName(tr.name)===normalName(val))){
+        return showToast(en?'A trip with this name already exists':'มีทริปชื่อนี้แล้ว');
+      }
+      let template=null;
+      if(sourceId||memberId){
+        if(!isOnline())return showToast(en?'Connect before copying.':'ต่อเน็ตก่อนคัดลอก','info');
+        submit.disabled=true;showProgress();
+        try{
+          const res=await fetchAPI('getNewTripTemplate',[sourceId,memberId]);
+          if(!stillOpen())return;
+          if((sourceId&&!Array.isArray(res?.categories))||(memberId&&!Array.isArray(res?.members)))
+            throw Error(en?'Could not copy the selected setup.':'ยังคัดลอกข้อมูลที่เลือกไม่ได้');
+          template={categories:sourceId?res.categories:null,members:memberId?res.members:[]};
+        }catch(e){
+          if(stillOpen())showToast(e?.message||(en?'Could not copy the selected setup.':'ยังคัดลอกข้อมูลที่เลือกไม่ได้'),'error');
+          return;
+        }finally{
+          if(submit.onclick===save)submit.disabled=false;
+          hideProgress();
+        }
+      }
+      if(!stillOpen())return;
       closeModal('inputModal');
-      // ชื่อตรงกับทริปที่ลบไว้ในถังขยะ → ถามว่าจะกู้คืนหรือสร้างใหม่
-      const trashMatch = ((appState && appState.trash) || []).filter(x => normTrip(x.name) === normTrip(val));
-      if (trashMatch.length) { askTrashMatch(val, trashMatch); return; }
-      createTripNow(val, null);
+      const trashMatch=(appState?.trash||[]).filter(x=>normalName(x.name)===normalName(val));
+      if(trashMatch.length){askTrashMatch(val,trashMatch,template);return;}
+      createTripNow(val,null,template);
     };
+    submit.disabled=false;
+    submit.onclick=save;
+    toggleModal('inputModal',true);
+    setTimeout(()=>{if(stillOpen())field.focus({preventScroll:true});},250);
   }
 
-  function createTripNow(val, discardTrashIds) {
+  function createTripNow(val, discardTrashIds, template) {
     const fromOnboarding = (() => {
       const ob = document.getElementById('onboarding');
       return ob && ob.classList.contains('show');
@@ -10174,7 +10331,7 @@ function settlementRowsSignature(rows) {
     showAppLoading(getLang() === 'en' ? 'Creating trip…' : 'กำลังเตรียมทริป...');
     const MIN_LOADING_MS = 1000;   // โชว์หน้าโหลดอย่างน้อย ~1 วินาที แม้โหลดเสร็จเร็ว (กันกะพริบ ให้รู้สึกว่ากำลังเตรียมทริปจริง)
     const startedAt = window._appLoadingShownAt || Date.now();
-    callBackend('addTrip', [val, null, discardTrashIds || null], res => {
+    callBackend('addTrip', [val, null, discardTrashIds || null, template??null], res => {
       appState = res;
       updateAllUI();   // อัปเดตข้างหลังหน้าโหลดไว้ก่อน
       const finish = () => {
@@ -13843,13 +14000,15 @@ function settlementRowsSignature(rows) {
       <input type="checkbox" id="categoryPrepaidDefault" class="mt-0.5 h-4 w-4 shrink-0" style="accent-color: var(--primary);">
       <span class="min-w-0">
         <span class="block text-sm font-semibold text-main">${en ? 'Prepaid by default' : 'จ่ายล่วงหน้าเป็นค่าเริ่มต้น'}</span>
-        <span class="block mt-0.5 text-xs text-soft">${en ? 'For new group expenses in this category across trips. They are excluded from the daily average; past records do not change.' : 'ใช้กับรายจ่ายกลุ่มใหม่ในหมวดนี้ทุกทริป และไม่นับในค่าเฉลี่ยต่อวัน รายการเก่าไม่เปลี่ยน'}</span>
+        <span class="block mt-0.5 text-xs text-soft">${en ? 'For new group expenses in this category in this trip. They are excluded from the daily average; past records do not change.' : 'ใช้กับรายจ่ายกลุ่มใหม่ในหมวดนี้ เฉพาะทริปนี้ และไม่นับในค่าเฉลี่ยต่อวัน รายการเก่าไม่เปลี่ยน'}</span>
       </span>
     </label>`;
   }
 
   function openEditCategoryModal(category) {
-    const en = getLang() === 'en';
+    const en = getLang() === 'en', tripId=appState.activeTripId;
+    if(!tripId)return;
+    const sameTrip=()=>String(appState.activeTripId)===String(tripId);
     const previous = { name: categoryDisplay(category), icon: category.icon || '📦', prepaidDefault: category.prepaidDefault === true };
     const modal = document.getElementById('inputModal');
     const submit = document.getElementById('inputModalSubmit');
@@ -13861,7 +14020,7 @@ function settlementRowsSignature(rows) {
       <label class="block text-sm text-soft">${en ? 'Emoji' : 'อีโมจิ'}
         <input type="text" id="modalInput2" class="w-full py-2 px-3 input-themed rounded-lg" maxlength="32" autocomplete="off">
       </label>
-      <p class="text-xs text-soft">${en ? 'The name and emoji update in all trips using this category. Expenses and balances stay unchanged.' : 'ชื่อและอีโมจิจะเปลี่ยนในทุกทริปที่ใช้หมวดนี้ รายการเก่าและยอดเงินไม่เปลี่ยน'}</p>
+      <p class="text-xs text-soft">${en ? 'The name and emoji change only in this trip. Existing expenses and balances stay unchanged.' : 'ชื่อและอีโมจิจะเปลี่ยนเฉพาะทริปนี้ รายการเก่าและยอดเงินไม่เปลี่ยน'}</p>
       ${categoryPrepaidDefaultField()}
       <button type="button" id="deleteCategoryFromEditor" class="block px-2 py-2 rounded-lg text-sm font-semibold" style="color: var(--danger)">
         ${en ? 'Delete category…' : 'ลบหมวด…'}
@@ -13872,7 +14031,7 @@ function settlementRowsSignature(rows) {
     const prepaid = document.getElementById('categoryPrepaidDefault');
     name.value = previous.name; emoji.value = previous.icon; prepaid.checked = previous.prepaidDefault;
     remove.addEventListener('click', () => {
-      if (submit.disabled || confirming()) return;
+      if (submit.disabled || confirming() || !sameTrip()) return;
       if (modal.contains(document.activeElement)) document.activeElement.blur();
       deleteCategoryPrompt(category.name, true);
     });
@@ -13881,14 +14040,15 @@ function settlementRowsSignature(rows) {
       if (!modal.classList.contains('hidden') && name.isConnected && !confirming()) name.focus({ preventScroll: true });
     }, 250);
     const save = async () => {
-      if (submit.disabled || confirming()) return;
+      if (submit.disabled || confirming() || !sameTrip()) return;
       if (!isOnline()) return showToast(en ? 'Reconnect to edit a category.' : 'เชื่อมต่ออินเทอร์เน็ตก่อนแก้ไขหมวด', 'info');
       const label = name.value.trim(), icon = emoji.value.trim();
       if (!label || label.length > 60) return showToast(en ? 'Enter a name (1–60 characters).' : 'โปรดใส่ชื่อหมวดไม่เกิน 60 ตัวอักษร', 'error');
       if (icon !== previous.icon && !isCategoryEmoji(icon)) return showToast(en ? 'Enter one emoji.' : 'โปรดใส่อีโมจิ 1 ตัว', 'error');
       submit.disabled = true; remove.disabled = true; showProgress();
       try {
-        const res = await fetchAPI('editCategory', [category.name, previous, label, icon, prepaid.checked]);
+        const res = await fetchAPI('editCategory', [category.name, previous, label, icon, prepaid.checked, tripId]);
+        if(!sameTrip())return;
         appState.categories = res.categories;
         persistActiveCache();
         updateAllUI();
@@ -13902,9 +14062,11 @@ function settlementRowsSignature(rows) {
   }
 
   function openNewCategoryModal() {
+    const tripId=appState.activeTripId;
+    if(!tripId)return;
     document.getElementById('inputModalTitle').innerText = 'เพิ่มหมวดหมู่ใหม่';
     document.getElementById('inputModalBody').innerHTML = `
-      <input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="ชื่อหมวดหมู่ เช่น ของฝาก" autocomplete="off" autocorrect="off" spellcheck="false" name="category-name">
+      <input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="ชื่อหมวดหมู่ เช่น ของฝาก" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" name="category-name">
       <input type="text" id="modalInput2" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="ใส่อิโมจิ 1 ตัว เช่น 🎁" maxlength="4">
       ${categoryPrepaidDefaultField()}
     `;
@@ -13913,7 +14075,7 @@ function settlementRowsSignature(rows) {
     document.getElementById('inputModalSubmit').onclick = () => {
       const name = document.getElementById('modalInput1').value.trim();
       const icon = document.getElementById('modalInput2').value.trim() || '🏷️';
-      if (!name) return;
+      if (!name || String(appState.activeTripId)!==String(tripId)) return;
       const key = categoryNameKey(name);
       if (['__new__', 'all', 'repayment', 'topup', 'refund'].includes(key) || appState.categories.some(c =>
           categoryNameMatches(c, key))) {
@@ -13921,7 +14083,8 @@ function settlementRowsSignature(rows) {
       }
       const prepaid = document.getElementById('categoryPrepaidDefault').checked;
       closeModal('inputModal');
-      callBackend('addCategory', [name, icon, appState.activeTripId, prepaid], res => {
+      callBackend('addCategory', [name, icon, tripId, prepaid], res => {
+        if(String(appState.activeTripId)!==String(tripId))return;
         appState = res;
         updateAllUI();
         showToast('เพิ่มหมวดหมู่สำเร็จ', 'success');
@@ -14385,15 +14548,19 @@ function settlementRowsSignature(rows) {
   }
 
   function deleteCategoryPrompt(name, fromEditor = false) {
-    const en = getLang() === 'en';
+    const en = getLang() === 'en', tripId=appState.activeTripId;
+    if(!tripId)return;
     confirmAction(
       en ? 'Delete category "' + catLabel(name) + '"?' : 'ลบหมวด "' + catLabel(name) + '"?',
-      en ? 'This removes the category from all trips. Existing expenses and balances stay unchanged.'
-         : 'หมวดนี้จะหายจากตัวเลือกในทุกทริป แต่รายการเก่าและยอดเงินยังอยู่',
+      en ? 'This removes the category from this trip’s choices only. Existing expenses and balances stay unchanged.'
+         : 'หมวดนี้จะหายจากตัวเลือกเฉพาะทริปนี้ รายการเก่าและยอดเงินยังอยู่',
       () => {
+        if(String(appState.activeTripId)!==String(tripId))return;
         if (fromEditor) closeModal('inputModal');
-        callBackend('deleteCategory', [name, appState.activeTripId], res => {
+        callBackend('deleteCategory', [name, tripId], res => {
+          if(String(appState.activeTripId)!==String(tripId))return;
           appState = res;
+          if(historyFilter===name)historyFilter='all';
           updateAllUI();
           showToast(en ? 'Category deleted' : 'ลบหมวดแล้ว', 'success');
         });
