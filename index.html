@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.36">
+  <meta name="zplitz-build" content="v4.37">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -5558,6 +5558,7 @@
     hasPlan: false
   };
 
+  const HISTORY_EXPENSES_ONLY = Symbol('history expenses only');
   let historyFilter = 'all';
   let categoryChartInstance = null;
   let dailyChartInstance = null;
@@ -8852,7 +8853,7 @@ function settlementRowsSignature(rows) {
       .find(row => ids.includes(row.dataset.hid));
 
     // Keep any search/category that still shows the edited entry.
-    if (historyFilter !== 'all' && historyFilter !== record.category) {
+    if (!matchesHistoryFilter(record)) {
       historyFilter = 'all';
       renderHistoryFilters();
     }
@@ -15051,11 +15052,18 @@ function settlementRowsSignature(rows) {
   }
 
   // ============ RENDER: History ============
+  function matchesHistoryFilter(bill) {
+    if (historyFilter === 'all') return true;
+    if (historyFilter === HISTORY_EXPENSES_ONLY) return (bill.type || 'Expense') === 'Expense';
+    return bill.category === historyFilter;
+  }
+
   function renderHistoryFilters() {
     const cont = document.getElementById('historyFilters');
     const en = getLang() === 'en';
     const cats = [
       ['all', en ? 'All' : 'ทั้งหมด'],
+      [HISTORY_EXPENSES_ONLY, en ? 'Expenses' : 'รายจ่าย'],
       ['Repayment', en ? '🤝 Repayment' : '🤝 คืนเงิน'],
       ...appState.categories.map(c => [c.name, c.icon + ' ' + catLabel(c.name)])
     ];
@@ -15064,6 +15072,7 @@ function settlementRowsSignature(rows) {
       btn.type = 'button';
       btn.className = 'chip border whitespace-nowrap shrink-0 ' +
         (historyFilter === key ? 'filter-chip-active' : 'surface border-themed text-soft');
+      btn.setAttribute('aria-pressed', String(historyFilter === key));
       btn.textContent = label;
       btn.addEventListener('click', () => setHistoryFilter(key));
       return btn;
@@ -15194,7 +15203,7 @@ function settlementRowsSignature(rows) {
     const findRow = () => Array.from(list.querySelectorAll('.history-review-card[data-hid]'))
       .find(row => row.dataset.hid === id);
     let row = findRow();
-    if (!row && historyFilter !== 'all' && historyFilter !== target.category) {
+    if (!row && !matchesHistoryFilter(target)) {
       historyFilter = 'all';
       renderHistoryFilters();
       updateHistoryUI();
@@ -15221,7 +15230,7 @@ function settlementRowsSignature(rows) {
         .filter(bill => historyReviewStatus(bill, marks, viewer) === state);
       if (!candidates.length) return;
       // Keep current filters if possible; remove only what's hiding all matching bills.
-      if (historyFilter !== 'all' && !candidates.some(bill => bill.category === historyFilter)) {
+      if (!candidates.some(matchesHistoryFilter)) {
         historyFilter = 'all';
         renderHistoryFilters();
         updateHistoryUI();
@@ -15404,12 +15413,12 @@ function settlementRowsSignature(rows) {
     const receipt = document.querySelector('#historyReceipt[open]');
     if (receipt && receipt.dataset.trip !== String(appState.activeTripId)) receipt.close();
     closeHistorySwipeDrawer();
-    // Filter by category
+    // Filter by transaction type or category
     const marks = readHistoryReviewMarks(appState.activeTripId);
     const bills = historyBills(appState.history);
     const viewer = historyReviewViewer();
     renderHistoryReviewSummary(bills, marks, viewer);
-    let filtered = historyFilter === 'all' ? bills : bills.filter(h => h.category === historyFilter);
+    let filtered = bills.filter(matchesHistoryFilter);
 
     // Filter by search query
     const searchInput = document.getElementById('historySearch');
@@ -15657,7 +15666,7 @@ function settlementRowsSignature(rows) {
       .find(row => row.dataset.hid === id);
     document.querySelector('#view-chat textarea:focus')?.blur();
     switchTab('view-history',{scrollToTop:false});
-    if (historyFilter !== 'all' && historyFilter !== record.category) {
+    if (!matchesHistoryFilter(record)) {
       historyFilter = 'all';
       renderHistoryFilters();
     }
