@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.29">
+  <meta name="zplitz-build" content="v4.30">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -3147,6 +3147,7 @@
       .settlement-paid-secondary:hover { background: var(--surface-2); color: var(--text); }
     }
     .settlement-paid-secondary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    [data-settlement-pending]:disabled { opacity:.72; cursor:default; background:var(--surface-2); color:var(--text-2); }
 
     /* ===== Balance Card (settle page) — redesigned ===== */
     .balance-card {
@@ -5960,7 +5961,7 @@
   // Write operations ที่ queue ได้ตอน offline
   // บันทึก/แก้/ลบรายการ: อัปเดตจอทันที แล้ว sync ขึ้น Firebase เบื้องหลัง (ผู้ใช้ไม่ต้องรอ)
   const FAST_WRITE = new Set(['addExpense', 'editExpense', 'deleteExpense']);
-  const OFFLINE_WRITABLE = new Set(['addExpense', 'editExpense', 'deleteExpense', 'addParticipant', 'deleteParticipant', 'addTrip', 'renameTrip', 'addCategory', 'setTripPool', 'addTopupAll', 'refundPool', 'setTripBudget', 'addPlanItem', 'editPlanItem', 'deletePlanItem', 'setTripPlan']);
+  const OFFLINE_WRITABLE = new Set(['addExpense', 'editExpense', 'deleteExpense', 'addParticipant', 'addTrip', 'renameTrip', 'addCategory', 'setTripPool', 'addTopupAll', 'refundPool', 'setTripBudget', 'addPlanItem', 'editPlanItem', 'deletePlanItem', 'setTripPlan']);
 
   // Helper: cache key สำหรับ getAppData ต่อ trip
   function cacheKeyFor(fnName, args) {
@@ -6838,10 +6839,19 @@ function settlementRowsSignature(rows) {
       await online();
       const nm = String(name == null ? '' : name).trim();
       const records = participantRecords(await read('participants/' + tripId));
-      // New editors specify the original id; old offline queue items may still use only a name.
+      // New editors specify the original id; old queued calls may only have a name.
       const target = records.reverse().find(p => p.name === nm &&
         (memberId == null || p.id === String(memberId)));
-      if (target) await write({ ['participants/' + tripId + '/' + target.id]: null });
+      if(!target)return getAppData(tripId);
+      const state=await getAppData(tripId);
+      if(state?.error || String(state?.activeTripId)!==String(tripId) ||
+         !state.participants?.includes(target.name) || !Number.isFinite(state.balances?.[target.name]?.net))
+        throw Error(mixedText('ยังยืนยันยอดของเพื่อนไม่ได้ ลองใหม่เมื่อออนไลน์','Could not verify this member’s balance. Try again online.'));
+      if(memberHasUnsettledBalance(state,target.name))
+        throw Error(mixedText('คนนี้ยังมียอดค้าง กรุณาเคลียร์ยอดก่อนลบ','This member has an outstanding balance. Settle it before removing them.'));
+      const change=await withTimeout(db.ref('participants/'+tripId+'/'+target.id).transaction(current=>
+        typeof current==='string' && current.trim()===target.name ? null : undefined,undefined,false),IO_TIMEOUT);
+      if(!change.committed)throw Error(mixedText('รายชื่อเพื่อนเปลี่ยนแล้ว กรุณาเปิดใหม่','The member list changed. Reopen it and try again.'));
       return getAppData(tripId);
     }
     async function editParticipant(tripId, memberId, canonical, previous, label, icon) {
@@ -7240,13 +7250,6 @@ function settlementRowsSignature(rows) {
       if (tripId === active && name) {
         appState.participants = appState.participants || [];
         if (!appState.participants.includes(name)) appState.participants.push(name);
-      }
-
-    } else if (fnName === 'deleteParticipant') {
-      const name = args[0], tripId = args[1];
-      if (tripId === active && appState.participants) {
-        appState.participants = appState.participants.filter(p => p !== name);
-        appState.participantProfiles = (appState.participantProfiles || []).filter(p => p.name !== name);
       }
 
     } else if (fnName === 'addCategory') {
@@ -11899,7 +11902,7 @@ function settlementRowsSignature(rows) {
     const color = owe ? 'var(--danger)' : get ? 'var(--success)' : 'var(--text-2)';
     const head = both ? (en ? 'Separated by group' : 'ยอดแยกตามชุด') : owe ? (en ? 'You owe' : 'คุณต้องจ่าย') : get ? (en ? 'You get back' : 'คุณรอรับ') : (en ? 'You are all settled' : 'คุณไม่มียอดค้าง');
     const rows = visibleSettlementRows().map((s, idx) => ({ s, idx })).filter(x => x.s.from === me || x.s.to === me).map(({ s, idx }) => {
-      const pay = s.from === me;
+      const pay = s.from === me, pending=settlementPaymentPending(s);
       return `<div class="flex items-center gap-2 py-2 border-t border-themed">
         <span class="text-lg shrink-0">${pay ? '➡️' : '⬅️'}</span>
         <div class="flex-1 min-w-0">
@@ -11907,7 +11910,7 @@ function settlementRowsSignature(rows) {
           <div class="text-sm font-bold" style="color:${pay ? 'var(--danger)' : 'var(--success)'}">${baht(s.amount)}</div>
           ${s.bucket ? `<div class="text-[10px] text-soft">${settlementBucketName(s.bucket,en)}</div>` : ''}
         </div>
-        <button onclick="markAsPaid(${idx}${pay ? ', false, true' : ', true'})" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${pay ? (en ? 'Paid' : 'จ่ายแล้ว') : (en ? 'Received' : 'ได้รับแล้ว')}</button>
+        <button type="button" onclick="markAsPaid(${idx}${pay ? ', false, true' : ', true'})" ${pending?'disabled data-settlement-pending':''} class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${pending?settlementPendingLabel(pending,en):pay?(en?'Paid':'จ่ายแล้ว'):(en?'Received':'ได้รับแล้ว')}</button>
       </div>`;
     }).join('');
     box.innerHTML = `<section aria-labelledby="myBalanceTitle" class="surface my-balance-panel rounded-2xl p-4 shadow-soft border">
@@ -12432,21 +12435,38 @@ function settlementRowsSignature(rows) {
     submit.onclick = save;
   }
 
+  function memberHasUnsettledBalance(state,name){
+    const person=state.balances?.[name];
+    if(!person || !Number.isFinite(person.net) || Math.round(Math.abs(person.net)*100)>0)return true;
+    if(state.settlementLock && settlementRowsForScreen(state,FB.computeSettlements)
+       .some(s=>(s.from===name || s.to===name) && Number(s.amount)>0))return true;
+    return state.hasPool===true && Number(state.pool?.remaining)>0.005 && Number(person.poolContributed)>0.005;
+  }
   function deleteParticipantPrompt(name, tripId, memberId) {
     const en = getLang() === 'en';
     const label = participantText(name);
     confirmAction(
       en ? `Remove “${label}”?` : `ลบ “${label}”?`,
       en ? 'Remove this member from this trip only. Existing entries are kept.' : 'ลบเฉพาะจากรายชื่อทริปนี้ (รายการเก่ายังคงอยู่)',
-      () => {
-        if (String(appState.activeTripId) !== String(tripId)) return;
-        closeModal('inputModal');
-        callBackend('deleteParticipant', [name, tripId, memberId], res => {
-          if (String(appState.activeTripId) !== String(tripId)) return;
-          appState = res;
+      async () => {
+        if(String(appState.activeTripId)!==String(tripId))return;
+        if(!isOnline() || _syncing || getOfflineQueue().some(q=>tripEndQueueApplies(q,tripId)) ||
+           getDeadLetter().some(q=>tripEndQueueApplies(q,tripId))){
+          return showToast(en?'Connect and finish syncing before removing a member.':'ต่อเน็ตและซิงก์รายการของทริปให้เรียบร้อยก่อนลบเพื่อน','info');
+        }
+        showProgress();
+        try{
+          const res=await fetchAPI('deleteParticipant',[name,tripId,memberId]);
+          if(res?.error || String(res?.activeTripId)!==String(tripId))
+            throw Error(res?.error || (en?'Could not verify the member was removed.':'ยังยืนยันการลบเพื่อนไม่ได้'));
+          if(String(appState.activeTripId)!==String(tripId))return;
+          closeModal('inputModal');
+          appState=res;
+          persistActiveCache();
           updateAllUI();
-          showToast(en ? 'Member removed' : 'ลบเรียบร้อย', 'success');
-        });
+          showToast(en?'Member removed':'ลบเรียบร้อย','success');
+        }catch(e){showToast(e?.message || (en?'Could not remove this member.':'ลบเพื่อนไม่สำเร็จ'),'error');}
+        finally{hideProgress();}
       },
       { aboveCategoryEditor: true }
     );
@@ -13449,7 +13469,9 @@ function settlementRowsSignature(rows) {
       return;
     }
 
-    const rowHtml = (s, idx) => `
+    const rowHtml = (s, idx) => {
+      const pending=settlementPaymentPending(s);
+      return `
         <div class="surface border border-themed shadow-soft rounded-xl overflow-hidden">
           <div class="settlement-transfer-row">
             <div class="min-w-0 flex-1">
@@ -13462,13 +13484,14 @@ function settlementRowsSignature(rows) {
             </div>
             <div class="settlement-transfer-value">
               <span class="settlement-transfer-amount block text-lg font-black danger-text">${baht(s.amount)}</span>
-              <button type="button" onclick="markAsPaid(${idx})" class="settlement-paid-secondary">
-                <i data-lucide="check" class="h-3.5 w-3.5" aria-hidden="true"></i> ${t('mark_paid')}
+              <button type="button" onclick="markAsPaid(${idx})" ${pending?'disabled data-settlement-pending':''} class="settlement-paid-secondary">
+                <i data-lucide="${pending?'clock':'check'}" class="h-3.5 w-3.5" aria-hidden="true"></i> ${pending?settlementPendingLabel(pending):t('mark_paid')}
               </button>
             </div>
           </div>
         </div>
     `;
+    };
     if (!rows.some(s => s.bucket)) {
       div.innerHTML = rows.map(rowHtml).join('');
       return;
@@ -13488,6 +13511,25 @@ function settlementRowsSignature(rows) {
     }).join('');
   }
 
+  function settlementPaymentPending(row,tripId=appState.activeTripId){
+    const matches=(payment)=>{
+      if(payment?.type!=='Repayment' || payment.payer!==row?.from)return false;
+      const split=payment.splitDetails || payment.details;
+      return split && Object.keys(split).length===1 && Object.hasOwn(split,row.to);
+    };
+    const queued=entry=>['addExpense','editExpense'].includes(entry?.fnName) &&
+      String(entry.args?.[0]?.tripId)===String(tripId) && matches(entry.args[0]);
+    if(getOfflineQueue().some(queued))return 'sync';
+    if(getDeadLetter().some(queued))return 'review';
+    if(String(appState.activeTripId)===String(tripId) && appState.history?.some(h=>h._pending && matches(h)))return 'refresh';
+    return '';
+  }
+  function settlementPendingLabel(status,en=getLang()==='en'){
+    if(status==='review')return en?'Check failed sync':'ตรวจรายการค้าง';
+    if(status==='refresh')return en?'Updating balance':'รออัปเดตยอด';
+    return en?'Pending sync':'รอซิงก์';
+  }
+
   // ============ Mark as Paid ============
   // เมื่อกด "จ่ายแล้ว" จะสร้างรายการ Repayment อัตโนมัติ (from → to ด้วยจำนวนเงินนั้น)
   // ทำให้ยอดในระบบ balanced โดยไม่ต้องเปิดหน้าบันทึก
@@ -13496,6 +13538,8 @@ function settlementRowsSignature(rows) {
     const s = rows[settlementIdx];
     if (!s || settlementLockBusy) return;
     const tripId=appState.activeTripId, lockId=appState.settlementLock?.id || '';
+    const pending=settlementPaymentPending(s,tripId);
+    if(pending)return settlementLockNotice(settlementPendingLabel(pending));
     const receipt = received ? {tripId, recipient: s.to, payer: s.from, amount: s.amount} : null;
     const sameReceiver = () => !receipt ||
       (receipt.recipient !== receipt.payer && historyReviewViewer() === receipt.recipient);
@@ -13515,6 +13559,8 @@ function settlementRowsSignature(rows) {
         return false;
       }
       if(!sameReceiver()){showReceiverChanged();return false;}
+      const held=settlementPaymentPending(s,tripId);
+      if(held){settlementLockNotice(settlementPendingLabel(held));return false;}
       if(lockId && !settlementLockActionReady()){
         settlementLockNotice(getLang()==='en'?'Sync this trip first.':'กรุณาซิงก์ทริปก่อน');
         return false;
