@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.63.3">
+  <meta name="zplitz-build" content="v4.63.4">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1030,6 +1030,7 @@
     }
     .zphoto-choose:disabled, .zphoto-remove:disabled { opacity:.55; cursor:default; }
     .zphoto-choose:disabled[data-zphoto-rechecking] { opacity:1; }
+    #zphotoChoose[data-zphoto-probing] { visibility:hidden; }
     .zphoto-choose svg { width:20px; height:20px; }
     .zphoto-draft { display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:12px; background:var(--surface-2); }
     .zphoto-draft-image { width:40px; height:40px; border-radius:7px; object-fit:cover; }
@@ -6981,6 +6982,11 @@ function settlementRowsSignature(rows) {
       if (typeof firebase.auth === 'function') {
         firebase.auth().onAuthStateChanged?.(user=>{
           zpicRememberIdentity(user?.uid);
+          if(user?.uid)queueMicrotask(()=>{
+            if(zphotoAuthUid()!==user.uid)return;
+            warmTripChatPhotoAccess();
+            if(tripChatTabOpen())paintZPhotoDraft();
+          });
           if(liveWatch?.applied && liveWatch.applied.uid!==(user?.uid||null))invalidateTripEndState();
           scheduleCheck(100);
         });
@@ -11186,9 +11192,10 @@ function settlementRowsSignature(rows) {
     // Keep the slot steady for the same verified trip during a network
     // recheck, but don't grant permission to pick, read, or upload a photo.
     const keep=!!scope && zphotoChooseScope===scope;
-    const checking=keep && !p && isOnline() && pending?.uid===uid && pending.marker===marker;
-    if(checking)button.dataset.zphotoRechecking='true';else delete button.dataset.zphotoRechecking;
-    button.hidden=!scope || (!p && !keep);
+    const checking=!!scope && !denied && !p && isOnline() && pending?.uid===uid && pending.marker===marker;
+    if(checking && keep)button.dataset.zphotoRechecking='true';else delete button.dataset.zphotoRechecking;
+    if(checking && !keep)button.dataset.zphotoProbing='true';else delete button.dataset.zphotoProbing;
+    button.hidden=!scope || (!p && !keep && !checking);
     button.disabled=!scope || !p || busy || !!tripChatPhase || !tripChatMember() || zphotoPicking.has(trip);
     button.ariaLabel=zchatCopy('แนบรูป','Attach a photo');
     holder.hidden=!d;
@@ -11354,6 +11361,15 @@ function settlementRowsSignature(rows) {
     const uid=zphotoAuthUid();
     return !!uid && Array.from(zphotoAccess.values()).some(a=>a.owner && a.uid===uid);
   }
+  function warmTripChatPhotoAccess(trip=tcTrip(),{force=false}={}){
+    const id=String(trip?.id||''), pin=screenPinRecord(trip?.screenPin);
+    if(!zphotoEndpoint || !id || id!==String(appState.activeTripId) || !isOnline() ||
+       screenPinSetup || pin?.v!==2 || !tripChatAccess(trip))return;
+    const pending=zphotoAccessLoads.get(id),uid=zphotoAuthUid();
+    if(!uid)return;
+    if(pending?.uid===uid && pending.marker===pin.salt)return pending.request;
+    return syncZPhotoAccess(id,{force});
+  }
   function syncZPhotoAccess(trip,{force=false}={}){
     if(!zphotoEndpoint || !trip || !isOnline())return;
     const uid=zphotoAuthUid();
@@ -11389,7 +11405,11 @@ function settlementRowsSignature(rows) {
       }
     }).catch(()=>{}).finally(()=>{
       clearTimeout(timer);
-      if(zphotoAccessLoads.get(trip)?.request===request)zphotoAccessLoads.delete(trip);
+      if(zphotoAccessLoads.get(trip)?.request===request){
+        zphotoAccessLoads.delete(trip);
+        const stored=zphotoAccess.get(trip);
+        if(tripChatTabOpen() && trip===tripChatDraftId && (stored?.uid!==uid || stored.marker!==marker))paintZPhotoDraft();
+      }
     });
     zphotoAccessLoads.set(trip,{uid,marker,request});
     return request;
@@ -12465,7 +12485,7 @@ function settlementRowsSignature(rows) {
   let zchatPinConfig=null;
   // Shared receipts are independent of local unread counts. Only exact
   // bubbles visible in the active online chat are marked, not whole pages.
-  const zchatReadSense=700, zchatReadFast=12000, zchatReadMember=/^[A-Za-z0-9_-]{1,100}$/;
+  const zchatReadSense=480, zchatReadFast=12000, zchatReadMember=/^[A-Za-z0-9_-]{1,100}$/;
   let zchatReadsEnabled=false,zchatReadLiveEnabled=false;
   function tripChatReadState(w){
     if(!zchatReadsEnabled || !canPageTripChat(w) || !tripChatPinVersion(w))return null;
@@ -12586,8 +12606,23 @@ function settlementRowsSignature(rows) {
     syncTripChatPinOnEntry(w);
     detectTripChatReceipts(w);
   }
-  const zchatReadProtocol='zchat-receipts-v1',zchatReadLiveInterval=2750;
+  const zchatReadProtocol='zchat-receipts-v1',zchatReadLiveInterval=2750,zchatReadUrgentGap=900;
+  // Share a rolling budget across chat views for this Firebase identity.
+  // Short bursts may feel immediate, without turning them into constant polls.
+  const zchatLiveRequests={uid:null,hits:[]};
   function tripChatReadSocketOpen(w){return w?.readSocket?.readyState===1;}
+  function tripChatLiveHits(w,now=Date.now()){
+    if(zchatLiveRequests.uid!==w.uid){
+      zchatLiveRequests.uid=w.uid;zchatLiveRequests.hits=[];
+    }
+    zchatLiveRequests.hits=zchatLiveRequests.hits.filter(at=>now-at<60050);
+    return zchatLiveRequests.hits;
+  }
+  function tripChatLiveBudgetWait(w,now=Date.now()){
+    if(!tripChatReadSocketOpen(w))return 0;
+    const hits=tripChatLiveHits(w,now);
+    return hits.length>=20?Math.max(0,hits[0]+60050-now):0;
+  }
   function tripChatHasReadTargets(w){
     return !!w?.reads && (w.reads.want.length>0 || !!w.rows?.some(m=>tripChatRowOk(m)&&zchatPinKey(m.key)));
   }
@@ -12681,7 +12716,8 @@ function settlementRowsSignature(rows) {
   }
   function queueTripChatReceiptPoll(w){
     if(!tripChatReadState(w) || w.readSendTimer || w.pinWriting || w.pinFetch)return;
-    const interval=tripChatReadSocketOpen(w)?zchatReadLiveInterval:
+    const live=tripChatReadSocketOpen(w);
+    const interval=live?(w.readDirty || w.reads?.pending.size?zchatReadUrgentGap:zchatReadLiveInterval):
       w.readFailures?Math.min(zchatReadFast,6000):zchatReadFast;
     const minWait=Math.max(interval,w.readBackoff||0);
     w.readSendTimer=setTimeout(()=>{
@@ -12691,7 +12727,7 @@ function settlementRowsSignature(rows) {
       // One bounded, debounced fetch after a live event, not constant polling.
       // Without a socket retain the previous rate and foreground sync.
       refreshTripChatPin(w,true);
-    },Math.max(500,minWait-(Date.now()-(w.pinCheckedAt||0))));
+    },Math.max(300,minWait-(Date.now()-(w.pinCheckedAt||0)),tripChatLiveBudgetWait(w)));
   }
   function collectTripChatReceiptRequest(w){
     const state=tripChatReadState(w);
@@ -12875,7 +12911,7 @@ function settlementRowsSignature(rows) {
     if(!canPageTripChat(w) || !tripChatPinVersion(w) || !zpushRoot)return;
     if(w.pinFetch || w.pinWriting)return w.pinFetch;
     clearTimeout(w.pinTimer);
-    const wait=Math.max(force?0:zchatPinEvery,w.readBackoff||0)-(Date.now()-(w.pinCheckedAt||0));
+    const wait=Math.max(Math.max(force?0:zchatPinEvery,w.readBackoff||0)-(Date.now()-(w.pinCheckedAt||0)),tripChatLiveBudgetWait(w));
     if(wait>0){w.pinTimer=setTimeout(()=>refreshTripChatPin(w,force),wait);return;}
     clearTimeout(w.readSendTimer);clearTimeout(w.readEntryTimer);
     w.readSendTimer=null;w.readEntryTimer=null;
@@ -12885,8 +12921,10 @@ function settlementRowsSignature(rows) {
       const receipts=collectTripChatReceiptRequest(w);
       const listen=zchatReadLiveEnabled && !!receipts && !w.readSocket && Date.now()>=(w.readRetryAt||0);
       if(listen)w.readListenerId=crypto.randomUUID();
+      const live=tripChatReadSocketOpen(w);
       const fields={action:'get',...(receipts?{reads:receipts.body}:{}),
-        ...(listen?{listen:true}:{}),...(w.readListenerId?{listenId:w.readListenerId}:{}),...(tripChatReadSocketOpen(w)?{live:true}:{})};
+        ...(listen?{listen:true}:{}),...(w.readListenerId?{listenId:w.readListenerId}:{}),...(live?{live:true}:{})};
+      if(live)tripChatLiveHits(w).push(Date.now());
       w.readDirty=false;
       const value=await tripChatPinCall(w,fields);
       if(canPageTripChat(w)){
@@ -13087,6 +13125,8 @@ function settlementRowsSignature(rows) {
       if(tripChatWatch || zphotoRender)stopTripChat();
       return;
     }
+    // Start with an unlocked, authorized trip, not with opening the composer.
+    warmTripChatPhotoAccess(trip);
     if(tripChatTabOpen()){
       if(tripChatDraftId!==id){
         if(tripChatDraftId)tripChatDrafts.set(tripChatDraftId,tc('zchatDraft').value);
@@ -13094,7 +13134,6 @@ function settlementRowsSignature(rows) {
         paintTripChatCardDraft();
       }
       tc('zchatTripName').textContent=trip.name;
-      syncZPhotoAccess(id);
       tc('zchatDraft').ariaLabel=t('zchat_placeholder');
       tripChatMeasure();
     }
@@ -13138,7 +13177,7 @@ function settlementRowsSignature(rows) {
       // Request one look-behind key to decide whether to show "earlier".
       // It is never rendered, counted as unread, or cached with the live 80.
       w.ref=ref;w.uid=uid;
-      if(tripChatTabOpen())syncZPhotoAccess(id);
+      warmTripChatPhotoAccess(trip);
       const listen=(limit)=>{
         const query=w.query=ref.orderByKey().limitToLast(limit);
         const current=()=>tripChatWatch===w && w.query===query && !w.denied &&
@@ -14143,7 +14182,7 @@ function settlementRowsSignature(rows) {
         clearZPhotoViews(false);tc('zchatList')?.replaceChildren();
         if(tripChatWatch)tripChatWatch.shownRows=null;
       }
-      if(tripChatTabOpen() && tripChatAccess())void syncZPhotoAccess(String(appState.activeTripId),{force:true});
+      void warmTripChatPhotoAccess(tcTrip(),{force:true});
       resumeTripChatOnOnline();
     });
     addEventListener('offline',()=>{closeZPhoto();syncTripChat();});
