@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.33">
+  <meta name="zplitz-build" content="v4.34">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -1858,10 +1858,65 @@
     }
 
     /* Keep transaction hues independent of the History review outline. */
-    .history-review-card.history-kind-pool { background-color: #edf3f9; }
-    html.dark .history-review-card.history-kind-pool { background-color: #26313e; }
-    .history-review-card:is(.history-kind-repayment, .history-kind-pool) .success-text {
+    .history-review-card:is(.history-kind-repayment, .history-kind-pool) {
+      background-image:
+        radial-gradient(circle, var(--history-kind-edge) 1.35px, transparent 1.55px),
+        radial-gradient(circle, var(--history-kind-edge) 1.35px, transparent 1.55px),
+        linear-gradient(var(--history-kind-edge), var(--history-kind-edge));
+      background-size: 3px 3px, 3px 3px, 3px calc(100% - 27px);
+      background-position: 2px 12px, 2px calc(100% - 12px), 2px center;
+      background-repeat: no-repeat;
+    }
+    .history-review-card.history-kind-repayment { --history-kind-edge: #a4bca9; }
+    html.dark .history-review-card.history-kind-repayment { --history-kind-edge: #537b66; }
+    .history-review-card.history-kind-repayment .success-text {
       color: color-mix(in srgb, var(--success) 72%, var(--text));
+    }
+    .history-review-card.history-kind-pool {
+      --history-pool-ink: #3e638a;
+      --history-pool-chip: #e8f0fa;
+      --history-kind-edge: #9dafc7;
+    }
+    html.dark .history-review-card.history-kind-pool {
+      --history-pool-ink: #a0c1e6;
+      --history-pool-chip: #29394b;
+      --history-kind-edge: #5b7797;
+    }
+    .history-review-card.history-kind-pool :is(.history-pool-icon, .history-review-rail > .success-bg-soft) {
+      background-color: var(--history-pool-chip);
+    }
+    .history-review-card.history-kind-pool :is(.history-pool-amount, .success-text) {
+      color: var(--history-pool-ink);
+    }
+
+    .history-topup-batch summary {
+      display:flex; gap:9px; align-items:center; padding:12px; min-height:62px;
+      list-style:none; cursor:pointer; touch-action:manipulation; border-radius:inherit;
+    }
+    .history-topup-batch summary::-webkit-details-marker { display:none; }
+    .history-topup-batch summary:focus-visible { outline:2px solid var(--primary); outline-offset:-3px; }
+    .history-topup-batch-icon {
+      width:36px; height:36px; border-radius:50%; display:grid; place-items:center; flex:none;
+    }
+    .history-topup-batch-meta { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+    .history-topup-batch-title { display:block; font-weight:750; font-size:13px; line-height:1.35; }
+    .history-topup-batch-meta time { display:block; font-size:10px; }
+    .history-topup-batch-amount { font-size:13px; font-weight:750; white-space:nowrap; }
+    .history-topup-batch-chevron { flex:none; }
+    .history-topup-batch[open] .history-topup-batch-chevron { transform:rotate(180deg); }
+    .history-topup-batch-body { margin:0 12px; padding:4px 0 8px; border-top:1px solid var(--border); }
+    .history-topup-batch-person {
+      display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px; align-items:center;
+    }
+    .history-topup-batch-person + .history-topup-batch-person { border-top:1px solid var(--border); }
+    .history-topup-batch-person button {
+      display:flex; align-items:center; gap:3px; justify-content:center; min-height:44px; padding:4px 5px;
+    }
+    .history-topup-batch-person button:focus-visible { border-radius:7px; outline:2px solid currentColor; }
+    @media (max-width:360px) {
+      .history-topup-batch summary { gap:6px; padding:10px; }
+      .history-topup-batch-icon { width:31px; height:31px; }
+      .history-topup-batch-amount { font-size:12px; }
     }
 
     /* Review status changes only the History card outline, not its size. */
@@ -5989,7 +6044,10 @@
     for(const key of new Set(keys)){
       try{
         const state=JSON.parse(localStorage.getItem(key)||'null');
-        if(cachedTripMatches(state,target))return state;
+        if(cachedTripMatches(state,target)){
+          if(state.balances && typeof state.balances==='object')state.settlements=FB.computeSettlements(state.balances);
+          return state;
+        }
       }catch(_){}
     }
     return null;
@@ -6019,6 +6077,27 @@ function settlementLockCents(amount) {
   const n = Math.round(Number(amount) * 100);
   return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
+// Round the signed ledger as a whole, then match integer satang. Fractional
+// remainders keep the same rank after a whole-satang payment, so paying the
+// displayed transfers doesn't create another one-satang transfer in reverse.
+function settlementNetCents(balances) {
+  const unit=1000000, entries=[];
+  let fractions=0;
+  for (const [name,b] of Object.entries(balances || {})) {
+    const scaled=b?.net*100;
+    let cents=Math.floor(scaled);
+    if (!Number.isSafeInteger(cents)) continue;
+    let remainder=Math.round((scaled-cents)*unit);
+    if (remainder===unit) { cents++; remainder=0; }
+    fractions+=remainder;
+    entries.push({name,cents,remainder});
+  }
+  const extra=Math.round(fractions/unit);
+  const ranked=[...entries].sort((a,b)=>b.remainder-a.remainder || (a.name<b.name?-1:a.name>b.name?1:0));
+  for(let i=0;i<extra && i<ranked.length;i++)ranked[i].cents++;
+  // Preserve the ledger's participant order for equal-sized transfers.
+  return new Map(entries.map(({name,cents})=>[name,cents]));
+}
 function buildSettlementLock(snapshot, id, activatedAt) {
   const rows = (snapshot.settlements || []).flatMap((r, i) => {
     const cents = settlementLockCents(r.amount);
@@ -6036,11 +6115,17 @@ function projectSettlementLock({ lock, balances, history, computeSettlements }) 
   const locked = arr(lock.rows).filter(r => Number.isSafeInteger(r.cents) && r.cents > 0 &&
     typeof r.key === 'string' && typeof r.from === 'string' && typeof r.to === 'string');
   const remaining = new Map(locked.map(r => [r.key, r.cents]));
-  const baseline = new Map(arr(lock.baseline).map(b => [b.name, b.net]));
+  const baseline = arr(lock.baseline);
   const held = new Set(arr(lock.existingRepayments).map(String));
-  const names = new Set([...Object.keys(balances || {}), ...baseline.keys(), ...locked.flatMap(r => [r.from, r.to])]);
-  const delta = Object.create(null);
-  for (const name of names) delta[name] = { net: Number(balances?.[name]?.net || 0) - Number(baseline.get(name) || 0) };
+  const names = new Set([...Object.keys(balances || {}), ...baseline.map(b=>b.name), ...locked.flatMap(r => [r.from, r.to])]);
+  const delta = Object.create(null), covered=new Map();
+  for (const r of locked) {
+    covered.set(r.from,(covered.get(r.from)||0)-r.cents);
+    covered.set(r.to,(covered.get(r.to)||0)+r.cents);
+  }
+  // Only subtract the transfers actually frozen. An older lock can have
+  // excluded a small balance; it remains payable outside the frozen rows.
+  for (const name of names) delta[name] = { net: Number(balances?.[name]?.net || 0) - (covered.get(name)||0)/100 };
   // Explicit repayment buttons keep their group. Manual repayments to the
   // same person clear the locked amount first; any excess stays in the new group.
   const credited = new Set();
@@ -6096,6 +6181,8 @@ function settlementRowsSignature(rows) {
     const member = historyReviewViewer();
     return member ? expenseRecorderLabel(participantText(member)) : '';
   }
+  const TOPUP_BATCH_KEY = /^\d{13}$/;
+  const normalizeTopupBatchId = value => TOPUP_BATCH_KEY.test(String(value ?? '')) ? String(value) : '';
   const MIXED_POOL_LEG = id => String(id) + '_pool';
   const mixedText = (th, en) => getLang() === 'en' ? en : th;
   const satang = amount => Math.round(Number(amount) * 100);
@@ -6301,6 +6388,8 @@ function settlementRowsSignature(rows) {
           note: e.note || '', type: e.type || 'Expense', prepaid: e.prepaid === true, tz: e.tz || null,
           ...(e.mixedBillId ? { mixedBillId:e.mixedBillId, mixedPart:e.mixedPart, mixedRev:e.mixedRev,
             mixedTotal:e.mixedTotal, mixedRateType:e.mixedRateType } : {}),
+          ...(e.type === 'Topup' && normalizeTopupBatchId(e.topupBatchId)
+            ? {topupBatchId:normalizeTopupBatchId(e.topupBatchId)} : {}),
           recordedBy: expenseRecorderLabel(e.recordedBy), receiptPhoto:zphotoMedia(e.receiptPhoto),
           reviewRev: typeof e.reviewRev === 'string' ? e.reviewRev : '',
           settlementLockId: e.settlementLockId || null, settlementLockRow: e.settlementLockRow ?? null,
@@ -6391,10 +6480,9 @@ function settlementRowsSignature(rows) {
     }
     function computeSettlements(balances) {
       const debtors = [], creditors = [];
-      for (const name in balances) {
-        const v = balances[name].net;
-        if (v < -0.5) debtors.push({ name, amount: Math.abs(v) });
-        else if (v > 0.5) creditors.push({ name, amount: v });
+      for (const [name, cents] of settlementNetCents(balances)) {
+        if (cents < 0) debtors.push({ name, amount: -cents });
+        else if (cents > 0) creditors.push({ name, amount: cents });
       }
       debtors.sort((a, b) => b.amount - a.amount);
       creditors.sort((a, b) => b.amount - a.amount);
@@ -6402,11 +6490,11 @@ function settlementRowsSignature(rows) {
       let d = 0, c = 0;
       while (d < debtors.length && c < creditors.length) {
         const transfer = Math.min(debtors[d].amount, creditors[c].amount);
-        settlements.push({ from: debtors[d].name, to: creditors[c].name, amount: Math.round(transfer * 100) / 100 });
+        settlements.push({ from: debtors[d].name, to: creditors[c].name, amount: transfer / 100 });
         debtors[d].amount -= transfer;
         creditors[c].amount -= transfer;
-        if (debtors[d].amount < 0.5) d++;
-        if (creditors[c].amount < 0.5) c++;
+        if (debtors[d].amount === 0) d++;
+        if (creditors[c].amount === 0) c++;
       }
       return settlements;
     }
@@ -6483,6 +6571,7 @@ function settlementRowsSignature(rows) {
           details: r.splitDetails, note: r.note, type: r.type,
           ...(r.mixedBillId ? { mixedBillId:r.mixedBillId, mixedPart:r.mixedPart, mixedRev:r.mixedRev,
             mixedTotal:r.mixedTotal, mixedRateType:r.mixedRateType } : {}),
+          ...(r.topupBatchId ? {topupBatchId:r.topupBatchId} : {}),
           recordedBy: r.recordedBy, reviewRev: r.reviewRev, receiptPhoto:r.receiptPhoto,
           settlementLockId: r.settlementLockId, settlementLockRow: r.settlementLockRow, settlementLockBucket: r.settlementLockBucket
         })).sort((a, b) => b.ts - a.ts);
@@ -6675,7 +6764,7 @@ function settlementRowsSignature(rows) {
         updates['expenses/' + tripId + '/' + (baseTime + idx)] = {
           date, item: 'เติมเงินกองกลาง', category: 'Topup', payer: name, amount: per,
           currency: currency || 'THB', exchangeRate: parseFloat(exchangeRate) || 1, baseAmount,
-          splitDetails: '{}', note: note || '', type: 'Topup'
+          splitDetails: '{}', note: note || '', type: 'Topup', topupBatchId: String(baseTime)
         };
       });
       await write(updates);
@@ -12809,7 +12898,7 @@ function settlementRowsSignature(rows) {
 
   function memberHasUnsettledBalance(state,name){
     const person=state.balances?.[name];
-    if(!person || !Number.isFinite(person.net) || Math.round(Math.abs(person.net)*100)>0)return true;
+    if(!person || !Number.isFinite(person.net) || (settlementNetCents(state.balances).get(name)||0)!==0)return true;
     if(state.settlementLock && settlementRowsForScreen(state,FB.computeSettlements)
        .some(s=>(s.from===name || s.to===name) && Number(s.amount)>0))return true;
     return state.hasPool===true && Number(state.pool?.remaining)>0.005 && Number(person.poolContributed)>0.005;
@@ -13741,6 +13830,7 @@ function settlementRowsSignature(rows) {
       return;
     }
     const actionable = actionableTransfersByMember(visibleSettlementRows());
+    const ledgerCents=settlementNetCents(appState.balances);
     const status = (tone, icon, label, satang) => `<div class="balance-status balance-status-${tone}">
       <i data-lucide="${icon}" class="h-3 w-3" aria-hidden="true"></i>
       <span class="balance-status-label">${label}</span>
@@ -13753,7 +13843,7 @@ function settlementRowsSignature(rows) {
     list.innerHTML = appState.participants.map(name => {
       const totals = actionable.get(name) || { out: 0, in: 0 };
       const b = appState.balances?.[name] || {};
-      const diffs = Number.isFinite(b.net) && Math.round(b.net * 100) !== totals.in - totals.out;
+      const diffs = ledgerCents.has(name) && ledgerCents.get(name) !== totals.in - totals.out;
       let badges = '';
       if (totals.out) badges += status('debt', 'arrow-up-right', en ? 'To send' : 'ต้องโอน', totals.out);
       if (totals.in) badges += status('credit', 'arrow-down-left', en ? 'To receive' : 'รอรับ', totals.in);
@@ -13775,8 +13865,8 @@ function settlementRowsSignature(rows) {
           <summary>${en ? 'See how this adds up' : 'ดูที่มาของยอด'}</summary>
           ${pills.length ? `<div class="balance-details">${pills.join('')}</div>` : ''}
           ${diffs ? `<p class="text-xs text-soft mt-1">${en
-            ? 'The amount above matches the transfer list. Rounding or very small balances can make it differ from the bookkeeping total.'
-            : 'ยอดด้านบนอ้างอิงรายการโอนด้านล่าง การปัดเศษหรือข้ามยอดเล็กน้อยอาจทำให้ต่างจากยอดสุทธิในบัญชี'}</p>` : ''}
+            ? 'The amount above matches the transfer list. It can differ from the ledger if the recorded shares do not add up to the expense totals.'
+            : 'ยอดด้านบนอ้างอิงรายการโอนด้านล่าง อาจต่างจากยอดในบัญชีถ้ายอดหารรวมไม่ตรงกับยอดที่จ่าย'}</p>` : ''}
         </details>` : ''}
       </div>`;
     }).join('');
@@ -14247,6 +14337,7 @@ function settlementRowsSignature(rows) {
 
   // Mode 2: rows = people, cols = "จ่ายไป", "ส่วนหาร", "ส่วนต่าง"
   function renderMatrixByPerson(expenses) {
+    const ledgerCents=settlementNetCents(appState.balances);
     const people = appState.participants;
     const lang = getLang();
     let html = '<table class="matrix-table"><thead><tr>';
@@ -14267,9 +14358,9 @@ function settlementRowsSignature(rows) {
       const b = appState.balances[p] || { paid: 0, share: 0, net: 0 };
       totalPaid += b.paid;
       totalShare += b.share;
-      const net = b.net;
+      const net = (ledgerCents.get(p)||0)/100;
       let netHtml;
-      if (Math.abs(net) < 0.5) {
+      if (net === 0) {
         netHtml = `<span class="matrix-net-zero"><i data-lucide="check" class="h-3.5 w-3.5"></i>0</span>`;
       } else if (net > 0) {
         netHtml = `<span class="matrix-net-positive"><i data-lucide="trending-up" class="h-3.5 w-3.5"></i>+${fmt(net)}</span>`;
@@ -14478,7 +14569,7 @@ function settlementRowsSignature(rows) {
     const participants = appState.participants || [];
     const nP = participants.length;
     const settlements = visibleSettlementRows();
-    const balances = appState.balances || {};
+    const balances = appState.balances || {}, ledgerCents=settlementNetCents(balances);
     const total = appState.totalSpent || 0;
     const avgPerPerson = total / (nP || 1);
     const pool = appState.pool || {};
@@ -14591,7 +14682,7 @@ function settlementRowsSignature(rows) {
         ctx.fillStyle = C.text; ctx.font = F('600', 14);
         ctx.fillText(clip(ctx, participantText(s.to), 230), PAD + 292, y + 17);
         ctx.textAlign = 'right'; ctx.fillStyle = C.accent; ctx.font = F('700', 16);
-        ctx.fillText(fmtB(s.amount), PAD + CW - 14, y + 17);
+        ctx.fillText('฿'+fmtN(s.amount), PAD + CW - 14, y + 17);
         ctx.textAlign = 'left'; ctx.textBaseline = 'top';
         y += 34 + 6;
       });
@@ -14625,10 +14716,10 @@ function settlementRowsSignature(rows) {
         ctx.font = F('400', 13); ctx.textAlign = 'right';
         ctx.fillText(fmtB(b.paid), cx[1] + 70, y + 14);
         ctx.fillText(fmtB(b.share), cx[2] + 90, y + 14);
-        const net = b.net || 0;
+        const net = (ledgerCents.get(p)||0)/100;
         ctx.font = F('700', 13);
-        ctx.fillStyle = net > 0.5 ? C.good : net < -0.5 ? C.bad : C.soft;
-        ctx.fillText((net > 0.5 ? '+' : net < -0.5 ? '−' : '') + fmtB(Math.abs(net)), cx[3], y + 14);
+        ctx.fillStyle = net > 0 ? C.good : net < 0 ? C.bad : C.soft;
+        ctx.fillText((net > 0 ? '+' : net < 0 ? '−' : '') + '฿' + fmtN(Math.abs(net)), cx[3], y + 14);
         ctx.textAlign = 'left'; ctx.textBaseline = 'top';
         y += 28;
       });
@@ -15200,6 +15291,70 @@ function settlementRowsSignature(rows) {
     return groups;
   }
 
+  function historyTopupBatchIndex(bills) {
+    const explicit = new Map(), legacy = new Map(), index = new Map();
+    for (const row of bills) {
+      // Only rows with the exact shape emitted by addTopupAll can use legacy detection.
+      const id = normalizeTopupBatchId(row.id), batchId = normalizeTopupBatchId(row.topupBatchId);
+      if (row.type !== 'Topup' || row.category !== 'Topup' || row.item !== 'เติมเงินกองกลาง' ||
+          !id || row._pending || row.brokenMixed || !row.payer || row.payer === '__POOL__' ||
+          !row.date || !(row.ts > 0) || !row.currency || Object.keys(row.details || {}).length ||
+          ![row.amount, row.exchangeRate, row.baseAmount].every(n => Number.isFinite(Number(n)) && Number(n) > 0)) continue;
+      const shape = JSON.stringify([row.date, row.ts, row.currency, Number(row.exchangeRate),
+                                    Number(row.amount), Number(row.baseAmount), row.note ?? '']);
+      const buckets = batchId ? explicit : legacy, key = batchId || shape;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push({row, id, shape});
+    }
+    const add = (rows, key) => {
+      if (rows.length < 2 || new Set(rows.map(m => m.row.payer)).size !== rows.length ||
+          !rows.every(m => m.shape === rows[0].shape)) return;
+      for (const {row} of rows) index.set(row, key);
+    };
+    // A known batch survives individual deletions: its remaining IDs needn't be contiguous.
+    for (const [key, rows] of explicit) add(rows, 'batch-' + key);
+    // Old uploads have no marker. Don't merge distinct same-second deposits
+    // unless their allocated millisecond IDs form one uninterrupted run.
+    for (const rows of legacy.values()) {
+      rows.sort((a,b) => Number(a.id) - Number(b.id));
+      let start = 0;
+      for (let i=1; i<=rows.length; i++) {
+        if (i < rows.length && Number(rows[i].id) === Number(rows[i-1].id) + 1) continue;
+        add(rows.slice(start,i), 'legacy-' + rows[start].id);
+        start = i;
+      }
+    }
+    return index;
+  }
+
+  function renderHistoryTopupBatch(rows, key, open) {
+    const first = rows[0], en = getLang() === 'en';
+    const date = new Date(first.date), time = date.toLocaleTimeString(en ? 'en-US' : 'th-TH',{hour:'2-digit',minute:'2-digit'});
+    const title = en ? `Pool top-up · ${rows.length} people` : `เติมเงินกองกลาง · ${rows.length} คน`;
+    const amount = n => first.currency === 'THB' ? baht(n) : fmt(n) + ' ' + first.currency;
+    const total = rows.reduce((sum,r) => sum + Number(r.amount), 0);
+    const note = first.note ? `<p class="text-xs text-soft px-1 py-2">📝 ${escapeHtml(first.note)}</p>` : '';
+    return `<details class="surface rounded-2xl shadow-soft border border-themed history-review-card history-kind-pool history-topup-batch" data-topup-batch="${key}"${open?' open':''}>
+      <summary class="zp-static-control">
+        <span class="history-topup-batch-icon history-pool-icon success-bg-soft" aria-hidden="true">🏦</span>
+        <span class="history-topup-batch-meta"><span class="history-topup-batch-title text-main">${title}</span><time class="text-muted">${escapeHtml(time)}</time></span>
+        <span class="history-topup-batch-amount history-pool-amount success-text">${escapeHtml(amount(total))}</span>
+        <i data-lucide="chevron-down" class="history-topup-batch-chevron h-4 w-4 text-muted" aria-hidden="true"></i>
+      </summary>
+      <div class="history-topup-batch-body">
+        ${note}
+        <ul>${rows.map(row => {
+          const name = displayPayerName(row.payer);
+          return `<li class="history-topup-batch-person" data-hid="${escapeHtml(String(row.id))}">
+            <span class="font-medium text-xs text-main break-words">${escapeHtml(name)}</span>
+            <span class="history-pool-amount success-text text-xs whitespace-nowrap">${escapeHtml(amount(row.amount))}</span>
+            <button type="button" class="danger-text text-xs" aria-label="${escapeHtml(t('delete') + ': ' + name)}" onclick="deleteRecord(this.closest('[data-hid]').dataset.hid)"><i data-lucide="trash-2" class="h-3 w-3" aria-hidden="true"></i>${t('delete')}</button>
+          </li>`;
+        }).join('')}</ul>
+      </div>
+    </details>`;
+  }
+
   function updateHistoryUI() {
     const receipt = document.querySelector('#historyReceipt[open]');
     if (receipt && receipt.dataset.trip !== String(appState.activeTripId)) receipt.close();
@@ -15236,6 +15391,15 @@ function settlementRowsSignature(rows) {
 
     document.getElementById('historyCount').innerText = `${filtered.length} ${t('items')}`;
     const div = document.getElementById('historyList');
+    const trip = String(appState.activeTripId ?? '');
+    const sameTrip = div.dataset.topupBatchTrip === trip;
+    const openedBatches = sameTrip
+      ? new Set(Array.from(div.querySelectorAll('details[data-topup-batch][open]'), node => node.dataset.topupBatch))
+      : new Set();
+    const focusedBatch = sameTrip && div.contains(document.activeElement)
+      ? document.activeElement.closest('[data-topup-batch]') : null;
+    const focusedPerson = focusedBatch ? document.activeElement.closest('[data-hid]')?.dataset.hid : null;
+    div.dataset.topupBatchTrip = trip;
 
     if (filtered.length === 0) {
       const emptyMsg = query
@@ -15250,7 +15414,13 @@ function settlementRowsSignature(rows) {
     }
 
     const groups = groupHistoryBillsByDate(filtered);
-
+    const batchIndex = historyTopupBatchIndex(bills), visibleBatches = new Map();
+    for (const row of filtered) {
+      const batch = batchIndex.get(row);
+      if (!batch) continue;
+      if (!visibleBatches.has(batch)) visibleBatches.set(batch, []);
+      visibleBatches.get(batch).push(row);
+    }
     let html = '';
     for (const key in groups) {
       const dayTotal = groups[key].reduce((s, h) => h.type === 'Repayment' ? s : s + (parseFloat(h.baseAmount) || 0), 0);
@@ -15258,10 +15428,21 @@ function settlementRowsSignature(rows) {
         <span>${escapeHtml(key)}</span>
         <span class="text-muted">${dayTotal > 0 ? baht(dayTotal) : ''}</span>
       </div>`;
-      html += groups[key].map(h => renderHistoryItem(h, marks, viewer)).join('');
+      html += groups[key].map(h => {
+        const batch = batchIndex.get(h), rows = visibleBatches.get(batch);
+        if (!rows || rows.length < 2) return renderHistoryItem(h, marks, viewer);
+        return rows[0] === h ? renderHistoryTopupBatch(rows, batch, openedBatches.has(batch)) : '';
+      }).join('');
     }
     div.innerHTML = html;
     lucide.createIcons();
+    if (focusedBatch && document.getElementById('view-history')?.classList.contains('active')) {
+      const replacement = Array.from(div.querySelectorAll('[data-topup-batch]'))
+        .find(node => node.dataset.topupBatch === focusedBatch.dataset.topupBatch);
+      const person = focusedPerson && replacement?.open
+        ? Array.from(replacement.querySelectorAll('[data-hid]')).find(node => node.dataset.hid === focusedPerson) : null;
+      (person?.querySelector('button') || replacement?.querySelector('summary'))?.focus({preventScroll:true});
+    }
   }
 
   function tripChatBillEligible(row) {
