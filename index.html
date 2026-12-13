@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.27">
+  <meta name="zplitz-build" content="v4.28">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -10105,7 +10105,7 @@ function settlementRowsSignature(rows) {
     const request=zphotoRequest(trip,'access',{},controller.signal).then(info=>{
       if(zphotoAccessLoads.get(trip)?.request!==request || firebase.auth().currentUser?.uid!==uid || localVersion()!==marker)return;
       zphotoAccess.set(trip,{allowed:info.allowed===true,owner:info.owner===true,ownerReady:info.ownerReady===true,
-        pinEnabled:info.pinEnabled===true,version:info.version,uid,marker});
+        pinEnabled:info.pinEnabled===true,version:info.version,uid,marker,verifiedAt:Date.now()});
       if(tripChatTabOpen() && trip===tripChatDraftId){
         paintTripChatIdentity();
         if(tripChatWatch?.rows)renderTripChat(tripChatWatch.rows);
@@ -10120,6 +10120,169 @@ function settlementRowsSignature(rows) {
     zphotoAccessLoads.set(trip,{uid,marker,request});
     return request;
   }
+  // Cache only received images, encrypted locally. A seven-day gap between
+  // app openings clears the cache before cached photos can be read.
+  const zpicCacheAge=7*24*60*60*1000, zpicCacheBudget=24*1024*1024, zpicGrantAge=45*1000;
+  let zpicDB, zpicKey, zpicSweepTimer, zpicSession;
+  const zpicChecks=new Map(), zpicGrants=new Map();
+  function zpicCacheOpen(){
+    if(zpicDB)return zpicDB;
+    zpicDB=new Promise((resolve,reject)=>{
+      if(!window.indexedDB || !crypto?.subtle)return resolve(null);
+      const req=window.indexedDB.open('zplitz-private-photo-cache-v1',1);
+      req.onupgradeneeded=()=>{
+        const db=req.result;
+        db.createObjectStore('media',{keyPath:'id'}).createIndex('downloaded','at');
+        db.createObjectStore('keys');
+      };
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error);
+      req.onblocked=()=>resolve(null);
+    }).catch(()=>null);
+    return zpicDB;
+  }
+  function zpicDBRequest(db,store,mode,op){
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(store,mode), req=op(tx.objectStore(store));
+      tx.oncomplete=()=>resolve(req.result);
+      tx.onabort=()=>reject(tx.error);
+    });
+  }
+  function zpicCacheKey(db){
+    if(!zpicKey)zpicKey=(async()=>{
+      const current=await zpicDBRequest(db,'keys','readonly',s=>s.get('device'));
+      if(current)return current;
+      const generated=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+      // Do the get-or-add in one transaction so two open windows share one key.
+      return new Promise((resolve,reject)=>{
+        const tx=db.transaction('keys','readwrite'), store=tx.objectStore('keys'), req=store.get('device');
+        let key;req.onsuccess=()=>{key=req.result||generated;if(!req.result)store.add(key,'device');};
+        tx.oncomplete=()=>resolve(key);tx.onabort=()=>reject(tx.error);
+      });
+    })().catch(()=>null);
+    return zpicKey;
+  }
+  function zpicCacheSession(opened=false){
+    if(zpicSession && !opened)return zpicSession;
+    zpicSession=(async()=>{
+      const db=await zpicCacheOpen();if(!db)return null;
+      return new Promise((resolve,reject)=>{
+        const tx=db.transaction(['keys','media'],'readwrite'), keys=tx.objectStore('keys'), req=keys.get('last-open');
+        let generation;
+        req.onsuccess=()=>{
+          const now=Date.now(), previous=req.result;
+          const same=previous && Number.isFinite(previous.at) && now>=previous.at &&
+            now-previous.at<zpicCacheAge && typeof previous.generation==='string';
+          generation=same?previous.generation:crypto.randomUUID();
+          if(!same)tx.objectStore('media').clear();
+          keys.put({at:now,generation},'last-open');
+        };
+        tx.oncomplete=()=>resolve(generation||null);tx.onabort=()=>reject(tx.error);
+      });
+    })().catch(()=>null);
+    return zpicSession;
+  }
+  function zpicCacheScope(trip,photo){
+    const pin=screenPinRecord(screenTrip(appState,trip)?.screenPin), uid=zphotoAuthUid();
+    if(pin?.v!==2 || !uid)return null;
+    return {trip,uid,version:pin.salt,id:JSON.stringify([uid,trip,pin.salt,photo]), photo};
+  }
+  function zpicCacheScopeCurrent(s){
+    return !!s && !screenPinGate && String(appState.activeTripId)===s.trip &&
+      zpicCacheScope(s.trip,s.photo)?.id===s.id &&
+      screenUnlocked(screenTrip(appState,s.trip));
+  }
+  function zpicCacheFresh(row,generation){
+    return !!generation && row?.generation===generation && Number.isFinite(row.at) &&
+      Number.isInteger(row?.sealed?.byteLength) && row.sealed.byteLength>=17 && row.sealed.byteLength<=zphotoLimit+16;
+  }
+  function zpicCacheDrop(db,id){void zpicDBRequest(db,'media','readwrite',s=>s.delete(id)).catch(()=>{});}
+  async function zpicCacheSweep(){
+    try{
+      const generation=await zpicCacheSession(), db=await zpicCacheOpen();if(!db || !generation)return;
+      const tx=db.transaction(['keys','media'],'readwrite'), check=tx.objectStore('keys').get('last-open');
+      check.onsuccess=()=>{
+        if(check.result?.generation!==generation)return;
+        const request=tx.objectStore('media').index('downloaded').openCursor(null,'prev');
+        let used=0;
+        request.onsuccess=()=>{
+          const cursor=request.result;if(!cursor)return;
+          const row=cursor.value, size=row?.sealed?.byteLength||0;
+          if(!zpicCacheFresh(row,generation) || used+size>zpicCacheBudget)cursor.delete();
+          else used+=size;
+          cursor.continue();
+        };
+      };
+    }catch(_){}
+  }
+  function zpicCacheScheduleSweep(){
+    clearTimeout(zpicSweepTimer);
+    zpicSweepTimer=setTimeout(zpicCacheSweep,750);
+  }
+  function zpicCacheAuthorized(s){
+    if(!isOnline() || !zpicCacheScopeCurrent(s))return Promise.resolve(false);
+    const access=zphotoAccess.get(s.trip), now=Date.now(), key=JSON.stringify([s.uid,s.trip,s.version]);
+    if(access?.allowed && access.uid===s.uid && access.version===s.version && now-access.verifiedAt<zpicGrantAge && now>=access.verifiedAt)
+      return Promise.resolve(true);
+    const checked=zpicGrants.get(key);
+    if(checked && now-checked.at<zpicGrantAge && now>=checked.at)return Promise.resolve(checked.ok);
+    if(zpicChecks.has(key))return zpicChecks.get(key);
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),12000);
+    const check=zphotoRequest(s.trip,'access',{},controller.signal).then(info=>{
+      const ok=info.allowed===true && info.version===s.version && zpicCacheScopeCurrent(s) && isOnline();
+      zpicGrants.set(key,{ok,at:Date.now()});
+      return ok;
+    }).catch(()=>null).finally(()=>{clearTimeout(timer);zpicChecks.delete(key);});
+    zpicChecks.set(key,check);return check;
+  }
+  // undefined means a cache miss; never use stored bytes without a current
+  // online grant. Access checks use a small response, not the image itself.
+  async function zpicCacheRead(s,signal){
+    if(!s || signal?.aborted || !isOnline())return;
+    const generation=await zpicCacheSession(), db=await zpicCacheOpen();if(!db || !generation)return;
+    let row;
+    try{row=await zpicDBRequest(db,'media','readonly',store=>store.get(s.id));}catch(_){return;}
+    if(!row)return;
+    if(row.generation!==generation)return;
+    if(!zpicCacheFresh(row,generation)){zpicCacheDrop(db,s.id);return;}
+    const allowed=await zpicCacheAuthorized(s);
+    if(allowed===null)return; // A temporary check failure can retry via the original protected read.
+    if(!allowed || !isOnline() || !zpicCacheScopeCurrent(s))throw zphotoFailure('auth');
+    if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+    try{
+      const key=await zpicCacheKey(db);if(!key)return;
+      const bytes=await crypto.subtle.decrypt({
+        name:'AES-GCM',iv:row.iv,additionalData:zphotoEncoder.encode(s.id)
+      },key,row.sealed);
+      if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+      if(!isOnline() || !zpicCacheScopeCurrent(s))throw zphotoFailure('auth');
+      return new Blob([bytes],{type:'image/jpeg'});
+    }catch(error){
+      if(error?.name==='AbortError' || error?.code==='auth')throw error;
+      zpicCacheDrop(db,s.id);
+    }
+  }
+  async function zpicCacheWrite(s,blob,at){
+    if(!s || !zpicCacheScopeCurrent(s) || blob.size<1 || blob.size>zphotoLimit)return;
+    try{
+      const generation=await zpicCacheSession(), db=await zpicCacheOpen();if(!db || !generation)return;
+      const key=await zpicCacheKey(db);if(!key)return;
+      const iv=crypto.getRandomValues(new Uint8Array(12));
+      const sealed=await crypto.subtle.encrypt({
+        name:'AES-GCM',iv,additionalData:zphotoEncoder.encode(s.id)
+      },key,await blob.arrayBuffer());
+      if(!zpicCacheScopeCurrent(s))return;
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(['keys','media'],'readwrite'), req=tx.objectStore('keys').get('last-open');
+        req.onsuccess=()=>{
+          if(req.result?.generation===generation)tx.objectStore('media').put({id:s.id,at,iv,sealed,generation});
+        };
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+      });
+      zpicCacheScheduleSweep();
+    }catch(_){/* storage denial/quota is a cache miss, not a viewing error */}
+  }
+
   if(zphotoEndpoint)window.zplitzPrivatePhotoProvider={
     available:trip=>{
       const access=zphotoAccess.get(trip), pin=screenPinRecord(screenTrip(appState,trip)?.screenPin);
@@ -10139,13 +10302,18 @@ function settlementRowsSignature(rows) {
       return {id:info.id,w,h};
     },
     async read({trip,photo,signal}){
+      const scope=zpicCacheScope(trip,photo);
+      const cached=await zpicCacheRead(scope,signal);
+      if(cached)return cached;
       const info=await zphotoRequest(trip,'read',{id:photo},signal);
       if(typeof info.bytes!=='string'||info.bytes.length>574000)throw zphotoFailure('unavailable');
       const bytes=zphotoUnbase64(info.bytes);
       if(bytes.length<29||bytes.length>zphotoLimit+28)throw zphotoFailure('unavailable');
       const image=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:zphotoAAD(trip,photo)},
         await zphotoCipher(info.key,'decrypt'),bytes.slice(12));
-      return new Blob([image],{type:'image/jpeg'});
+      const blob=new Blob([image],{type:'image/jpeg'});
+      void zpicCacheWrite(scope,blob,Date.now());
+      return blob;
     }
   };
   // Owner connects a device once; recipients only use the trip PIN, never this private setup code.
@@ -16766,6 +16934,7 @@ function settlementRowsSignature(rows) {
     applyLang();
     // มือถือที่ไม่ได้เปิดจากไอคอนบนหน้าจอโฮม → ขึ้นหน้าวิธีติดตั้ง และไม่โหลดแอป
     if (needsInstallGate()) { showInstallGate(); return; }
+    if(zphotoEndpoint){void zpicCacheSession(true);zpicCacheScheduleSweep();}
     updateDeadLetterUI(); // แสดงปุ่ม "รายการ sync ไม่สำเร็จ" ถ้ามีค้างจากครั้งก่อน
 
     // Network listeners
@@ -16799,6 +16968,7 @@ function settlementRowsSignature(rows) {
     // ใช้ visibilitychange เป็น backup — ตอนกลับมาเห็นแอปอีกครั้ง + online → refresh data ล่าสุด
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
+        if(zphotoEndpoint){void zpicCacheSession(true);zpicCacheScheduleSweep();}
         // เช็คว่าเปลี่ยนประเทศ (timezone) ไหม → หน้าต้อนรับ
         checkCountryChange();
         if (isOnline() && appState && appState.activeTripId) {
