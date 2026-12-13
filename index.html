@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.44">
+  <meta name="zplitz-build" content="v4.45">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4399,6 +4399,19 @@
     </button>
   </section>
 
+  <section id="zledgerSetting" class="surface rounded-xl p-4 shadow-soft border border-themed" hidden>
+    <button type="button" id="zledgerToggle" onclick="toggleLedgerPush()" role="switch" aria-checked="false"
+        aria-labelledby="zledgerLabel" aria-describedby="zledgerHint" class="w-full text-left">
+      <span class="flex items-center justify-between gap-2">
+        <span class="min-w-0">
+          <span id="zledgerLabel" class="block font-semibold text-sm text-main">แจ้งเตือนรายจ่ายและเงินคืน</span>
+          <small id="zledgerHint" class="block text-xs text-soft mt-0.5">รายจ่ายใหม่และเงินคืนที่บันทึกถึงคุณ</small>
+        </span>
+        <span id="zledgerValue" class="text-xs surface-3 px-2 py-1 rounded-full font-semibold shrink-0" aria-hidden="true">ปิด</span>
+      </span>
+    </button>
+  </section>
+
   <!-- Friends -->
   <div class="surface rounded-xl p-4 shadow-soft border border-themed">
     <div class="flex justify-between items-center mb-3">
@@ -7043,6 +7056,15 @@ function settlementRowsSignature(rows) {
       return computePoolSummary(toRows(rows).filter(row => !ignore.includes(String(row.id))), []).remaining;
     }
 
+    // Mark only the initial, server-acknowledged record. No attachment, bank
+    // details or receipt note are sent to the push relay.
+    function ledgerPushAuthor(record,tripId){
+      if(!zledgerSource(tripId))return null;
+      const uid=liveUid();
+      if(!uid)return null;
+      record.pushCreated={uid,at:firebase.database.ServerValue.TIMESTAMP};
+      return uid;
+    }
     async function saveMixedPoolExpense(data) {
       await online();
       const tripId = String(data.tripId || ''), id = String(data.id || ''), rev = String(data.mixedRev || '');
@@ -7065,6 +7087,7 @@ function settlementRowsSignature(rows) {
       const pool = {...expenseFields({...data, type:'Expense', payer:POOL_PAYER, amount:am.pool, splitDetails:poolShares,receiptPhoto:null}, data.category),
         ...meta, mixedPart:'pool', baseAmount:am.poolBase};
       const now = nowStamp(), currentTz = tzName();
+      const pushUid = data.mixedExpectedRev?null:ledgerPushAuthor(personal,tripId);
       await poolLedgerTransaction(tripId, rows => {
         const old = rows[id], oldPool = rows[poolId];
         if (mixedPair(old, oldPool, id) && old.mixedRev === rev) return rows; // safe retry
@@ -7080,6 +7103,7 @@ function settlementRowsSignature(rows) {
         return {...rows, [id]:{...(keptPhoto?{receiptPhoto:keptPhoto}:{}),...personal,...stamp,date,tz},
           [poolId]:{...pool,...stamp,date,tz}};
       }, mixedStale);
+      if(pushUid)zpushReportLedger(tripId,id,pushUid);
       const res = await getAppData(tripId);
       res._newId = id;
       return res;
@@ -7113,6 +7137,7 @@ function settlementRowsSignature(rows) {
       if (rec.type === 'Expense' && recordedBy) rec.recordedBy = recordedBy;
       rec.date = validDay(data.date) ? stampFor(data.date, null) : nowStamp();
       rec.tz = tzName();
+      const pushUid=['Expense','Repayment'].includes(rec.type)?ledgerPushAuthor(rec,data.tripId):null;
       if (rec.payer === POOL_PAYER && rec.type === 'Expense') {
         await poolLedgerTransaction(data.tripId, rows => {
           if (rows[id]?.mixedBillId) throw mixedStale();
@@ -7126,9 +7151,16 @@ function settlementRowsSignature(rows) {
           if (poolLeftWithout(rows, []) + 1e-6 < rec.baseAmount) throw poolTooLow();
           return {...rows,[id]:rec};
         }, poolTooLow);
+      } else if(pushUid){
+        const key='expenses/'+data.tripId+'/'+id;
+        // Preserve the original server timestamp (and any later edit) when a
+        // queued save is retried. No transaction across the full ledger.
+        const saved=await withTimeout(db.ref(key).transaction(current=>current??rec,undefined,false),IO_TIMEOUT);
+        if(!saved.committed)throw Error('Expense not saved');
       } else {
         await write({ ['expenses/' + data.tripId + '/' + id]: rec });
       }
+      if(pushUid)zpushReportLedger(data.tripId,id,pushUid);
       const res = await getAppData(data.tripId);
       res._newId = String(id);
       if (clientTemp) res._tempId = String(clientTemp);
@@ -7568,12 +7600,14 @@ function settlementRowsSignature(rows) {
         record.date=nowStamp();record.tz=tzName();
         await checkLease();
         const paymentId='pay_'+uniqueTs()+'_'+Math.random().toString(36).slice(2,7);
+        const pushUid=ledgerPushAuthor(record,tripId);
         const updates={['expenses/'+tripId+'/'+paymentId]:record};
         if (row.bucket==='locked' && rows.filter(x=>x.bucket==='locked').length===1) {
           // The final locked payment and turning the switch off are a single write.
           updates['trips/'+tripId+'/settlementLock']=null;
         }
         await write(updates);
+        if(pushUid)zpushReportLedger(tripId,paymentId,pushUid);
         const res = await getAppData(tripId);
         return {...res, _newId: paymentId};
       });
@@ -8494,7 +8528,7 @@ function settlementRowsSignature(rows) {
     { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
     if (scrollToTop && scroller) scroller.scrollTo({ top: 0, behavior: tabId === 'view-settle' ? 'instant' : 'smooth' });
-    if (tabId === 'view-settings') { updateScreenPinControl(); void zpushRefresh(); }
+    if (tabId === 'view-settings') { updateScreenPinControl(); void zpushRefresh(); void zledgerRefresh(); }
     if (tabId === 'view-add') paintReceiptPhoto();
     if (tabId === 'view-settle') { renderTripEndCard(); renderSettlementLockControl(); }
     if (tabId === 'view-plan') { renderPlan(); setTimeout(scrollPlanToToday, 150); }   // เปิดแผน → เลื่อนไปวันนี้/จุดถัดไป
@@ -12095,6 +12129,7 @@ function settlementRowsSignature(rows) {
     tc('zpushSetupEnable').disabled=!!busy;
   }
   function zpushPaint(){
+    zledgerPaint();
     const button=tc('tripPushToggle'), previews=tc('tripPushPreviews');
     const state=zpushState(), busy=state&&zpushInFlight.has(state.key), enabled=zpushIsOn(state);
     zpushPaintSetup(state,busy);
@@ -12283,20 +12318,162 @@ function settlementRowsSignature(rows) {
     zpushPending.set(id,pending);
     void zpushFlush();
   }
+  const zledgerIdRE=/^(?:\d{13}_[A-Za-z0-9]{1,12}|(?:mix|pay)_[A-Za-z0-9_-]{1,92})$/;
+  const zledgerMemberRE=/^[A-Za-z0-9_-]{1,100}$/;
+  const zledgerInFlight=new Set(), zledgerChecked=new Map();
+  let zledgerNavigate=null;
+  function zledgerSource(id){
+    return !!zpushRoot&&zledgerMemberRE.test(String(id||''))&&screenPinRecord(screenTrip(appState,id)?.screenPin)?.v===2;
+  }
+  function zpushReportLedger(trip,id,uid){
+    if(!zledgerSource(trip)||!uid||!zledgerIdRE.test(id)||id.endsWith('_pool'))return;
+    const key='ledger:'+id;
+    if(zpushPending.has(key)||zpushPending.size>=12)return;
+    zpushPending.set(key,{key,id,trip:String(trip),uid,ledger:true,expires:Date.now()+95000,running:false,next:0,attempts:0});
+    void zpushFlush();
+  }
+  function zledgerState(){
+    const trip=tcTrip();
+    if(!zpushSupports()||!zledgerSource(trip?.id)||!screenUnlocked(trip)||screenPinGate)return null;
+    const uid=zphotoAuthUid();
+    if(!uid)return null;
+    const id=String(trip.id), version=screenPinRecord(trip.screenPin).salt;
+    const name=tripChatMember(), memberId=name?String(tripChatMemberId(name)||''):null;
+    const key='zplitz_ledger_push:'+uid+':'+id;
+    let local=null;
+    try{local=JSON.parse(localStorage.getItem(key)||'null');}catch{}
+    if(local?.version!==version)local=null;
+    return {id,uid,version,name,memberId:zledgerMemberRE.test(memberId||'')?memberId:null,key,local};
+  }
+  function zledgerPaint(){
+    const panel=tc('zledgerSetting'), control=tc('zledgerToggle');
+    if(!panel||!control)return;
+    const state=zledgerState();
+    panel.hidden=!state;
+    if(!state)return;
+    const enabled=Notification.permission==='granted'&&state.local?.expiresAt>Date.now();
+    const busy=zledgerInFlight.has(state.key);
+    control.setAttribute('aria-checked',String(!!enabled));
+    control.disabled=busy||!isOnline();
+    tc('zledgerLabel').textContent=zchatCopy('แจ้งเตือนรายจ่ายและเงินคืน','Expense and repayment alerts');
+    tc('zledgerHint').textContent=enabled||state.memberId?zchatCopy(
+      'แสดงชื่อและยอดตามการตั้งค่า iPhone · เงินคืนเตือนตามชื่อที่เลือก',
+      'Show names and amounts per iPhone settings. Repayments follow your selected name.'):
+      zchatCopy('เลือกชื่อของคุณก่อน เพื่อรับแจ้งเตือนเงินคืน','Choose your name to receive repayment alerts.');
+    tc('zledgerValue').textContent=busy?zchatCopy('กำลังอัปเดต…','Updating…'):
+      enabled?zchatCopy('เปิด','On'):zchatCopy('ปิด','Off');
+  }
+  function zledgerPersist(state,result){
+    try{
+      if(result.enabled===true&&Number.isSafeInteger(result.expiresAt)&&result.expiresAt>Date.now()&&
+        zledgerMemberRE.test(result.memberId||''))
+        localStorage.setItem(state.key,JSON.stringify({version:state.version,expiresAt:result.expiresAt,memberId:result.memberId}));
+      else localStorage.removeItem(state.key);
+    }catch{}
+    zledgerPaint();
+  }
+  async function zledgerDevice(state,action,subscription){
+    const user=firebase.auth().currentUser;
+    if(!user||user.uid!==state.uid)throw Error('session');
+    const token=await user.getIdToken();
+    if(firebase.auth().currentUser?.uid!==state.uid)throw Error('session');
+    return zpushFetch('/v1/ledger-device','POST',{action,subscription:subscription.toJSON(),token,trip:state.id,lang:getLang(),
+      ...(action==='subscribe'?{memberId:state.memberId}:{})});
+  }
+  function zledgerMatches(state,checkMember=true){
+    const live=zledgerState();
+    return live?.key===state.key&&live.version===state.version&&(!checkMember||live.memberId===state.memberId);
+  }
+  async function toggleLedgerPush(){
+    const state=zledgerState();
+    if(!state||!isOnline()||zledgerInFlight.has(state.key))return;
+    const enabled=Notification.permission==='granted'&&state.local?.expiresAt>Date.now();
+    if(!enabled&&!state.memberId)return openMePicker();
+    if(!enabled&&Notification.permission==='denied'){
+      showToast(zchatCopy('ไปที่การตั้งค่า iPhone → การแจ้งเตือน → Zplitz แล้วอนุญาตแจ้งเตือน',
+        'Allow Zplitz notifications in iPhone Settings → Notifications.'),'info');return;
+    }
+    const ready=zpushConnection;
+    if(!enabled&&!ready){
+      void zpushPrepare(true);
+      showToast(zchatCopy('กำลังเตรียมแจ้งเตือน ลองแตะเปิดอีกครั้งในสักครู่',
+        'Getting notifications ready. Tap again in a moment.'),'info');return;
+    }
+    zledgerInFlight.add(state.key);
+    try{
+      if(enabled){
+        zledgerPaint();
+        const reg=ready?.reg||await zpushServiceRegistration();
+        const sub=await reg.pushManager.getSubscription();
+        if(!zledgerMatches(state,false))return;
+        if(sub)await zledgerDevice(state,'unsubscribe',sub);
+        zledgerPersist(state,{enabled:false});
+        void zpushScope(state.id).then(scope=>zpushSendWorker('ZP_HIDE_LEDGER',{scope}));
+        showToast(zchatCopy('ปิดแจ้งเตือนรายจ่ายและเงินคืนแล้ว','Expense and repayment alerts are off.'),'info');return;
+      }
+      // Keep the iOS user gesture and reuse the shared browser subscription.
+      const pending=ready.sub||ready.reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:ready.key});
+      zledgerPaint();
+      const sub=await pending;
+      if(!zledgerMatches(state))return;
+      ready.sub=sub;
+      const result=await zledgerDevice(state,'subscribe',sub);
+      if(result.enabled!==true||result.memberId!==state.memberId)throw Error('subscribe');
+      zledgerPersist(state,result);
+      showToast(zchatCopy('เปิดแจ้งเตือนรายจ่ายและเงินคืนแล้ว','Expense and repayment alerts are on.'),'success');
+    }catch(e){
+      showToast(e.status===403?zchatCopy('ยังยืนยันสิทธิ์ทริปไม่ได้ ลองเปิดทริปใหม่อีกครั้ง','Reopen the trip to verify access.'):
+        zchatCopy('ยังเปลี่ยนการแจ้งเตือนไม่สำเร็จ ลองอีกครั้ง','Could not update alerts. Try again.'),'info');
+    }finally{
+      zledgerInFlight.delete(state.key);
+      zledgerPaint();
+      if(!zledgerMatches(state)&&zledgerMatches(state,false))void zledgerRefresh(true);
+    }
+  }
+  async function zledgerRefresh(force=false){
+    zledgerPaint();
+    const state=zledgerState();
+    if(!state||!isOnline()||document.hidden)return;
+    void zpushPrepare();
+    if(!state.local||Notification.permission!=='granted'||zledgerInFlight.has(state.key))return;
+    const change=state.local.memberId!==state.memberId;
+    if(!force&&!change&&(zledgerChecked.get(state.key)||0)>Date.now()-300000)return;
+    zledgerChecked.set(state.key,Date.now());
+    zledgerInFlight.add(state.key);
+    try{
+      const sub=await (await zpushServiceRegistration()).pushManager.getSubscription();
+      if(!zledgerMatches(state,false))return;
+      if(!sub){zledgerPersist(state,{enabled:false});return;}
+      if(change){
+        // Switching the selected person must not silently opt a different
+        // person's repayments in. The viewer can explicitly re-enable it.
+        await zledgerDevice(state,'unsubscribe',sub);
+        zledgerPersist(state,{enabled:false});
+        void zpushScope(state.id).then(scope=>zpushSendWorker('ZP_HIDE_LEDGER',{scope}));
+        return;
+      }
+      const result=await zledgerDevice(state,'status',sub);
+      if(!zledgerMatches(state))return;
+      if(result.enabled!==true||result.memberId!==state.memberId||result.expiresAt>Date.now()+7*86400000)zledgerPersist(state,result);
+      else zledgerPersist(state,await zledgerDevice(state,'subscribe',sub));
+    }catch(error){if([401,403].includes(error.status))zledgerPersist(state,{enabled:false});}
+    finally{zledgerInFlight.delete(state.key);zledgerPaint();}
+  }
   async function zpushSendEvent(job){
+    const key=job.key||job.id;
     if(job.running||job.next>Date.now())return;
-    if(job.expires<=Date.now()){zpushPending.delete(job.id);return;}
+    if(job.expires<=Date.now()){zpushPending.delete(key);return;}
     if(!isOnline())return;
     const user=firebase.auth().currentUser;
-    if(!user||user.uid!==job.uid){zpushPending.delete(job.id);return;}
+    if(!user||user.uid!==job.uid){zpushPending.delete(key);return;}
     job.running=true;job.attempts++;
     try{
       const token=await user.getIdToken();
-      if(firebase.auth().currentUser?.uid!==job.uid){zpushPending.delete(job.id);return;}
-      await zpushFetch('/v1/chat-event','POST',{trip:job.trip,id:job.id,token},true);
-      zpushPending.delete(job.id);
+      if(firebase.auth().currentUser?.uid!==job.uid){zpushPending.delete(key);return;}
+      await zpushFetch(job.ledger?'/v1/ledger-event':'/v1/chat-event','POST',{trip:job.trip,id:job.id,token},true);
+      zpushPending.delete(key);
     }catch(e){
-      if([400,401,403,404,409,422].includes(e.status)||job.attempts>=3){zpushPending.delete(job.id);return;}
+      if([400,401,403,404,409,422].includes(e.status)||job.attempts>=3){zpushPending.delete(key);return;}
       const delay=job.attempts===1?7500:19000;
       job.next=Date.now()+delay;
       void zpushDelay(delay).then(zpushFlush);
@@ -12343,7 +12520,39 @@ function settlementRowsSignature(rows) {
     resetTripFormBeforeSwitch();
     loadInitialData(id,{showLoading:true});
   }
+  function zledgerHistory(target){
+    if(target.trip!==String(appState.activeTripId)||!screenUnlocked(tcTrip())||screenPinGate||screenPinSetup)return false;
+    switchTab('view-history');
+    const bill=findHistoryBill(target.id);
+    if(!bill)return true; // It may have been removed after the notice was sent.
+    historyFilter='all';
+    const search=tc('historySearch'); if(search)search.value='';
+    renderHistoryFilters();updateHistoryUI();
+    const row=Array.from(tc('historyList')?.querySelectorAll('.history-review-card[data-hid]')||[])
+      .find(card=>card.dataset.hid===target.id);
+    if(row)scrollToHistoryReviewRow(row);
+    return true;
+  }
+  async function zledgerOpenNotice(known=null){
+    const hash=location.hash.match(/^#zledger-([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{1,100})$/);
+    const fromHash=!known&&hash;
+    const data=known||(hash?{scope:hash[1],id:hash[2]}:null);
+    if(!data||!zpushScopeRE.test(data.scope)||!zledgerIdRE.test(data.id)||
+        !appState.trips.length||screenPinGate||screenPinSetup)return;
+    const trip=(await Promise.all(appState.trips.map(async trip=>[trip,await zpushScope(String(trip.id))])))
+      .find(([,candidate])=>candidate===data.scope)?.[0];
+    if(!trip||!zledgerSource(trip.id))return;
+    if(fromHash)history.replaceState(history.state,'',location.pathname+location.search);
+    const target={trip:String(trip.id),id:data.id};
+    if(zledgerHistory(target))return;
+    zledgerNavigate=target;
+    resetTripFormBeforeSwitch();
+    loadInitialData(target.trip,{showLoading:true});
+  }
   function zpushAfterTripLoad(){
+    if(zledgerNavigate&&zledgerHistory(zledgerNavigate))zledgerNavigate=null;
+    else if(!zledgerNavigate&&location.hash.startsWith('#zledger-'))void zledgerOpenNotice().catch(()=>{});
+    void zledgerRefresh();
     if(zpushNavigate){
       const id=zpushNavigate;zpushNavigate=null;
       if(id===String(appState.activeTripId)&&tripChatAccess())openTripChatFromNav();
@@ -12354,19 +12563,24 @@ function settlementRowsSignature(rows) {
     if(!zpushRoot)return;
     navigator.serviceWorker?.addEventListener('message',e=>{
       if(e.data?.type==='ZP_OPEN_CHAT')void zpushOpenNotice(e.data.scope).catch(()=>{});
+      if(e.data?.type==='ZP_OPEN_LEDGER')void zledgerOpenNotice(e.data).catch(()=>{});
     });
     navigator.serviceWorker?.addEventListener('controllerchange',()=>{
       zpushConnection=null;zpushPreparing=null;zpushNextPrepare=0;
       void zpushRefresh();
+      void zledgerRefresh();
       settleHomeBadgeApplied=null;
       void syncSettleHomeBadge();
     });
     tc('zpushSetup')?.addEventListener('cancel',event=>{event.preventDefault();deferTripPushSetup();});
-    addEventListener('hashchange',()=>void zpushOpenNotice().catch(()=>{}));
-    addEventListener('online',()=>{void zpushFlush();void zpushRefresh();});
+    addEventListener('hashchange',()=>{
+      if(location.hash.startsWith('#zledger-'))void zledgerOpenNotice().catch(()=>{});
+      else void zpushOpenNotice().catch(()=>{});
+    });
+    addEventListener('online',()=>{void zpushFlush();void zpushRefresh();void zledgerRefresh();});
     addEventListener('offline',zpushPaint);
     document.addEventListener('visibilitychange',()=>{
-      if(!document.hidden){void zpushFlush();void zpushRefresh();}
+      if(!document.hidden){void zpushFlush();void zpushRefresh();void zledgerRefresh();}
       else zpushPaint();
     });
   }
@@ -13228,6 +13442,7 @@ function settlementRowsSignature(rows) {
   }
   function setMe(name) {
     try { localStorage.setItem(meKey(), name); } catch (e) {}
+    void zledgerRefresh();
     renderMyBalance();
     updateHistoryUI();
     paintTripChatIdentity();

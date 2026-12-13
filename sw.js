@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.44';
+const CACHE_VERSION = 'v4.45';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -163,6 +163,7 @@ function staleWhileRevalidate(event) {
   const badgeURL=new URL('.notice-state',self.registration.scope);
   const appURL=new URL(self.registration.scope);
   const scopeRE=/^[A-Za-z0-9_-]{43}$/, messageRE=/^[A-Za-z0-9_-]{20}$/;
+  const ledgerRE=/^(?:\d{13}_[A-Za-z0-9]{1,12}|(?:mix|pay)_[A-Za-z0-9_-]{1,92})$/;
   const pushAge=2*86400000;
   let ops=Promise.resolve();
   const empty=()=>({settlement:0,rooms:{},read:{}});
@@ -215,6 +216,14 @@ function staleWhileRevalidate(event) {
   self.addEventListener('push',event=>{
     let data;
     try{data=event.data?.json();}catch{}
+    if(data?.kind==='zplitz-ledger-v1'){
+      if(!valid(data.scope,scopeRE)||!valid(data.id,ledgerRE)||!['Expense','Repayment'].includes(data.type)||
+        typeof data.title!=='string'||data.title.length>80||typeof data.body!=='string'||data.body.length>160)return;
+      event.waitUntil(self.registration.showNotification(data.title,{body:data.body,
+        icon:new URL('icon-192.png',appURL).href,tag:'zplitz-ledger-'+data.type+'-'+data.scope,
+        data:{kind:data.kind,scope:data.scope,id:data.id}}));
+      return;
+    }
     if(data?.kind!=='zplitz-chat-v1'||!valid(data.scope,scopeRE)||!valid(data.id,messageRE))return;
     // Always produce the user-visible notification required by Web Push on iOS.
     const write=transact((state,now)=>{
@@ -241,6 +250,11 @@ function staleWhileRevalidate(event) {
         }
         return false;
       }).then(closed=>closed?closeNotice(d.scope):null));
+    }else if(d?.type==='ZP_HIDE_LEDGER'&&valid(d.scope,scopeRE)){
+      event.waitUntil(Promise.all(['Expense','Repayment'].map(async type=>{
+        const records=await self.registration.getNotifications({tag:'zplitz-ledger-'+type+'-'+d.scope});
+        records.forEach(n=>n.close());
+      })));
     }else if(d?.type==='ZP_HIDE_PREVIEW'&&valid(d.scope,scopeRE)){
       event.waitUntil(closeNotice(d.scope));
     }else if(d?.type==='ZP_MUTE_TRIP'&&valid(d.scope,scopeRE)){
@@ -253,15 +267,18 @@ function staleWhileRevalidate(event) {
   }
   self.addEventListener('notificationclick',event=>{
     const data=event.notification.data;
-    if(data?.kind!=='zplitz-chat-v1'||!valid(data.scope,scopeRE))return;
+    const ledger=data?.kind==='zplitz-ledger-v1'&&valid(data.id,ledgerRE);
+    if((!ledger&&data?.kind!=='zplitz-chat-v1')||!valid(data.scope,scopeRE))return;
     event.notification.close();
     event.waitUntil((async()=>{
       for(const client of await self.clients.matchAll({type:'window',includeUncontrolled:true})){
         if(!sameClient(client))continue;
-        try{await client.focus();client.postMessage({type:'ZP_OPEN_CHAT',scope:data.scope});return;}catch{}
+        try{await client.focus();
+          client.postMessage(ledger?{type:'ZP_OPEN_LEDGER',scope:data.scope,id:data.id}:{type:'ZP_OPEN_CHAT',scope:data.scope});return;
+        }catch{}
       }
       const target=new URL(appURL);
-      target.hash='zchat-'+data.scope;
+      target.hash=ledger?'zledger-'+data.scope+'.'+data.id:'zchat-'+data.scope;
       await self.clients.openWindow(target.href);
     })());
   });
