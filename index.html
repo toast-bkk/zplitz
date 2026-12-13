@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.63.1">
+  <meta name="zplitz-build" content="v4.63.2">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -12450,7 +12450,7 @@ function settlementRowsSignature(rows) {
     if(!zchatReadsEnabled || !canPageTripChat(w) || !tripChatPinVersion(w))return null;
     const member=tripChatMember(),id=tripChatMemberId(member);
     if(!id || !zchatReadMember.test(id))return null;
-    if(w.reads?.id!==id)w.reads={id,member,seen:new Set(),pending:new Set(),readers:new Map(),want:[]};
+    if(w.reads?.id!==id)w.reads={id,member,seen:new Set(),pending:new Set(),readers:new Map(),absent:new Map(),want:[]};
     return w.reads;
   }
   function tripChatDisplayReadState(w){
@@ -12567,6 +12567,9 @@ function settlementRowsSignature(rows) {
   }
   const zchatReadProtocol='zchat-receipts-v1',zchatReadLiveInterval=2750;
   function tripChatReadSocketOpen(w){return w?.readSocket?.readyState===1;}
+  function tripChatHasReadTargets(w){
+    return !!w?.reads && (w.reads.want.length>0 || !!w.rows?.some(m=>tripChatRowOk(m)&&zchatPinKey(m.key)));
+  }
   function dropTripChatReadSocket(w){
     if(!w)return;
     const connection=w.readSocket;
@@ -12611,15 +12614,16 @@ function settlementRowsSignature(rows) {
       w.readRetryDelay=2000;w.readRetryAt=0;
       clearTimeout(w.readLeaseTimer);
       w.readLeaseTimer=setTimeout(lost,4.8*60000);
-      // Catch a read committed between the initial snapshot and upgrade.
-      if(w.reads?.want.length){w.readDirty=true;queueTripChatReceiptPoll(w);}
+      // Catch a read committed between the initial snapshot and upgrade,
+      // even if the viewport has not completed its dwell calculation yet.
+      if(tripChatHasReadTargets(w)){w.readDirty=true;queueTripChatReceiptPoll(w);}
     });
     socket.addEventListener('close',lost);
     socket.addEventListener('error',lost);
     socket.addEventListener('message',event=>{
       if(w.readSocket!==socket || event.data!=='read')return;
       if(!tripChatReadState(w)){dropTripChatReadSocket(w);return;}
-      if(!w.reads?.want.length)return;
+      if(!tripChatHasReadTargets(w))return;
       w.readDirty=true;queueTripChatReceiptPoll(w);
     });
   }
@@ -12656,7 +12660,8 @@ function settlementRowsSignature(rows) {
   }
   function queueTripChatReceiptPoll(w){
     if(!tripChatReadState(w) || w.readSendTimer || w.pinWriting || w.pinFetch)return;
-    const interval=tripChatReadSocketOpen(w)?zchatReadLiveInterval:zchatReadFast;
+    const interval=tripChatReadSocketOpen(w)?zchatReadLiveInterval:
+      w.readFailures?Math.min(zchatReadFast,6000):zchatReadFast;
     const minWait=Math.max(interval,w.readBackoff||0);
     w.readSendTimer=setTimeout(()=>{
       w.readSendTimer=null;
@@ -12679,21 +12684,42 @@ function settlementRowsSignature(rows) {
   function applyTripChatReceiptResult(w,request,data){
     if(!request || tripChatReadState(w)!==request.state)return;
     if(!Array.isArray(data?.readers) || !Array.isArray(data.marked)){
-      w.readBackoff=zchatPinEvery;
+      // The pin response can succeed while the read subquery is unavailable.
+      // Retry a few seconds later; don't wait a full minute on the first miss.
+      const failures=w.readFailures=Math.min((w.readFailures||0)+1,5);
+      w.readBackoff=Math.min(zchatPinEvery,3500*2**(failures-1));
+      w.readDirty=true;
       return;
     }
-    w.readBackoff=0;
+    w.readBackoff=0;w.readFailures=0;
     const state=request.state;
     const confirmed=new Set(data.marked);
     for(const key of request.body.seen)if(confirmed.has(key)){state.pending.delete(key);state.seen.add(key);}
     if(state.seen.size>640)state.seen=new Set([...state.seen].slice(-640));
-    const requested=new Set(request.body.want);
-    for(const key of requested)state.readers.set(key,new Set());
+    const requested=new Set(request.body.want),batch=new Map(),now=Date.now();
     for(const row of data.readers){
       if(Array.isArray(row) && requested.has(row[0]) && Array.isArray(row[1]))
-        state.readers.set(row[0],new Set(row[1].filter(id=>typeof id==='string'&&zchatReadMember.test(id)).slice(0,120)));
+        batch.set(row[0],new Set(row[1].filter(id=>typeof id==='string'&&zchatReadMember.test(id)).slice(0,120)));
     }
-    if(state.readers.size>400)for(const key of state.readers.keys())if(!requested.has(key) && state.readers.size>400)state.readers.delete(key);
+    for(const key of requested){
+      const fresh=batch.get(key)||new Set(),previous=state.readers.get(key);
+      const absent=state.absent.get(key)||new Map();
+      for(const id of fresh)absent.delete(id);
+      // A sparse snapshot during sync must not hide a just-confirmed marker.
+      // A confirmed forward read still moves immediately; repeated absence
+      // after the grace period ages out old server-retained reads.
+      if(previous)for(const id of previous){
+        if(fresh.has(id))continue;
+        if(!absent.has(id))absent.set(id,now);
+        if(now-absent.get(id)<45000)fresh.add(id);
+        else absent.delete(id);
+      }
+      if(absent.size)state.absent.set(key,absent);else state.absent.delete(key);
+      state.readers.set(key,fresh);
+    }
+    if(state.readers.size>400)for(const key of state.readers.keys())if(!requested.has(key) && state.readers.size>400){
+      state.readers.delete(key);state.absent.delete(key);
+    }
     paintTripChatReceipts(w);
     const last=w.readFollow;
     const roster=last && last.until>Date.now() && last.memberId===state.id && state.want.includes(last.key)
