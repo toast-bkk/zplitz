@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.40">
+  <meta name="zplitz-build" content="v4.41">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -8250,6 +8250,7 @@ function settlementRowsSignature(rows) {
     // ถ้าอยู่ในโหมด edit แล้วเปลี่ยนไปแท็บอื่นที่ไม่ใช่ view-add → ออกจาก edit mode
     const inEdit = document.body.classList.contains('edit-mode');
     if (inEdit && tabId !== 'view-add') {
+      repaymentEditContext = null;
       const editingIdEl = document.getElementById('editingId');
       if (editingIdEl) editingIdEl.value = '';
       clearRecordCurrencyOrigin();
@@ -9087,6 +9088,16 @@ function settlementRowsSignature(rows) {
     }
     const type = document.getElementById('expenseType').value;
     const editingId = document.getElementById('editingId').value;
+    const editContext = repaymentEditContext;
+    const canApplyRepaymentEdit = () => {
+      if (!editingId) return true;
+      const current = findHistoryBill(editingId);
+      if (!editContext) return canShowRepaymentActions(current);
+      return repaymentEditContext === editContext && editContext.id === editingId &&
+        editContext.tripId === String(appState.activeTripId) &&
+        current?.type === 'Repayment' && canShowRepaymentActions(current);
+    };
+    if (!canApplyRepaymentEdit()) return showRepaymentEditUnavailable();
     const photoScope=receiptPhotoScope();
     const photo=receiptPhotoDraft?.key===photoScope.key?receiptPhotoDraft:null;
     if(receiptPhotoPicking?.key===photoScope.key)return showToast(zchatCopy('รอให้เตรียมรูปเสร็จก่อน','Wait for the photo to finish preparing.'),'info');
@@ -9251,6 +9262,11 @@ function settlementRowsSignature(rows) {
         return;
       }
     }
+    // An attached photo can take time to upload. Recheck the selected name and current row before saving.
+    if (photo && !canApplyRepaymentEdit()) {
+      resetSubmitButton();paintReceiptPhoto();
+      return showRepaymentEditUnavailable();
+    }
     const isEditing = !!editingId;
     if (isEditing) data.id = editingId;
     let action = isEditing ? 'editExpense' : 'addExpense';
@@ -9349,6 +9365,7 @@ function settlementRowsSignature(rows) {
   }
 
   function cancelEdit(silent) {
+    repaymentEditContext = null;
     resetReceiptPhoto();
     clearRecordCurrencyOrigin();
     clearMixedDraft();
@@ -9394,6 +9411,7 @@ function settlementRowsSignature(rows) {
 
   // เก็บหน้าเดิมก่อนเข้าโหมด edit เพื่อให้กลับไปได้
   let _editReturnTab = 'view-history';
+  let repaymentEditContext = null;
   let _prefilledDraftTripId = null;
 
   // Old records store the resulting shares, not how the form arrived at them.
@@ -9522,6 +9540,7 @@ function settlementRowsSignature(rows) {
   function editRecord(id) {
     const rec = findHistoryBill(id);
     if (!rec || rec.brokenMixed) return;
+    if (!canShowRepaymentActions(rec)) return showRepaymentEditUnavailable();
     if (rec.mixedBillId && !appState.hasPool) return showToast(mixedText('เปิดกองกลางก่อนแก้บิลนี้','Turn the shared pool on before editing this bill.'));
     if (rec.mixedBillId && !isOnline()) return showToast(mixedText('ต้องออนไลน์เพื่อแก้บิลที่จ่ายร่วม','Connect to edit a mixed-payment bill.'));
     resetReceiptPhoto();
@@ -9538,6 +9557,7 @@ function settlementRowsSignature(rows) {
     }
 
     setExpenseType(rec.type);
+    repaymentEditContext = rec.type === 'Repayment' ? { id:String(id), tripId:String(appState.activeTripId) } : null;
     document.getElementById('editingId').value = id;
     document.getElementById('payer').value = rec.mixedBillId ? '__POOL__' : rec.payer;
     if (rec.mixedBillId) {
@@ -13040,7 +13060,7 @@ function settlementRowsSignature(rows) {
     const rec = findHistoryBill(id);
     if (rec?.brokenMixed) return;
     // Display-level guard against deleting the wrong repayment, not a database permission.
-    if (!canShowRepaymentDelete(rec)) return;
+    if (!canShowRepaymentActions(rec)) return;
     if (rec?.mixedBillId && (!isOnline() || getOfflineQueue().length)) {
       return showToast(mixedText('ต่ออินเทอร์เน็ตและรอซิงก์ก่อนลบบิลที่จ่ายร่วม','Connect and wait for syncing before deleting this bill.'));
     }
@@ -13052,7 +13072,7 @@ function settlementRowsSignature(rows) {
         if (appState.activeTripId !== tripId) return;
         if (rec?.type === 'Repayment') {
           const current = findHistoryBill(id);
-          if (current?.type !== 'Repayment' || !canShowRepaymentDelete(current)) return;
+          if (current?.type !== 'Repayment' || !canShowRepaymentActions(current)) return;
         }
         const args = rec?.mixedBillId ? [rec.id, tripId, rec.mixedRev] : [id, tripId];
         callBackend(rec?.mixedBillId ? 'deleteMixedPoolExpense' : 'deleteExpense', args, res => {
@@ -15878,9 +15898,15 @@ function settlementRowsSignature(rows) {
     });
   }
 
-  function canShowRepaymentDelete(row, viewer = historyReviewViewer()) {
+  // Both history actions use the chosen display name, not database authorization.
+  function canShowRepaymentActions(row, viewer = historyReviewViewer()) {
     if (row?.type !== 'Repayment') return true;
     return !!viewer && (row.payer === viewer || (row.details && Object.hasOwn(row.details,viewer)));
+  }
+
+  function showRepaymentEditUnavailable() {
+    return showToast(mixedText('แก้รายการคืนเงินนี้ไม่ได้ในตอนนี้ กรุณาตรวจชื่อที่เลือกแล้วเปิดรายการใหม่',
+      'This repayment cannot be edited now. Check the selected name and reopen the record.'), 'info');
   }
 
   function historyBillEditActions(canRepeat,canEdit,canDelete){
@@ -16145,8 +16171,9 @@ function settlementRowsSignature(rows) {
     const iconBgClass = isRepay || isTopup || isRefund ? 'success-bg-soft' : isPoolPay ? 'accent-bg-soft' : 'surface-2';
 
     // Refund and Topup ห้ามแก้ไข (เป็น batch operation)
-    const canEdit = !isTopup && !isRefund && !h.brokenMixed;
-    const canDelete = !h.brokenMixed && canShowRepaymentDelete(h,viewer);
+    const canShowActions = canShowRepaymentActions(h,viewer);
+    const canEdit = !isTopup && !isRefund && !h.brokenMixed && canShowActions;
+    const canDelete = !h.brokenMixed && canShowActions;
     const canRepeat = h.type === 'Expense' && !h.brokenMixed;
     const legValue = amount => h.currency === 'THB' ? baht(amount, 2) : fmt(amount) + ' ' + h.currency;
     const sources = h.mixedPoolAmount ? `<div class="flex gap-1.5 flex-wrap mt-2 text-xs">
@@ -16177,7 +16204,7 @@ function settlementRowsSignature(rows) {
         </div>
         <div class="flex-1 min-w-0">
           <div class="flex justify-between items-start mb-0.5 gap-2">
-            <h4 class="font-bold text-main text-sm truncate flex-1">${hasReceipt ? `<button type="button" class="history-receipt-trigger" aria-haspopup="dialog" aria-keyshortcuts="ArrowLeft" aria-label="${receiptTitle}">${itemTitle}</button>` : itemTitle}</h4>
+            <h4 class="font-bold text-main text-sm truncate flex-1">${hasReceipt ? `<button type="button" class="history-receipt-trigger" aria-haspopup="dialog"${!isRepay || hasActions ? ' aria-keyshortcuts="ArrowLeft"' : ''} aria-label="${receiptTitle}">${itemTitle}</button>` : itemTitle}</h4>
             <div class="text-right shrink-0${hasPhoto?' history-card-amount-with-photo':''}">
               ${hasPhoto?`<span class="history-photo-indicator" role="img" aria-label="${photoLabel}" title="${photoLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>`:''}
               <span class="font-bold ${amountClass} text-sm whitespace-nowrap">${amountStr}</span>
