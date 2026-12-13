@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.41';
+const CACHE_VERSION = 'v4.42';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -155,3 +155,108 @@ function staleWhileRevalidate(event) {
   return open.then(cache=>cache.match(request)).then(async stored=>
     stored || await caches.match(request) || await refresh || Response.error());
 }
+
+// Single writer for the iOS badge: personal transfers + trips with unread pushes.
+// Keep this cache separate from the versioned page cache; contents never include text.
+(() => {
+  const stateCache='zp-notice-state-v1';
+  const badgeURL=new URL('.notice-state',self.registration.scope);
+  const appURL=new URL(self.registration.scope);
+  const scopeRE=/^[A-Za-z0-9_-]{43}$/, messageRE=/^[A-Za-z0-9_-]{20}$/;
+  const pushAge=2*86400000;
+  let ops=Promise.resolve();
+  const empty=()=>({settlement:0,rooms:{},read:{}});
+  function sameClient(source){
+    try {
+      const u=new URL(source.url);
+      return u.origin===appURL.origin && (u.pathname===appURL.pathname||u.pathname===appURL.pathname+'index.html');
+    }catch{return false;}
+  }
+  function valid(v,re){return typeof v==='string'&&re.test(v);}
+  async function load(cache){
+    try{
+      const row=await (await cache.match(badgeURL))?.json();
+      return row?.rooms&&row?.read&&Number.isSafeInteger(row.settlement)?row:empty();
+    }catch{return empty();}
+  }
+  async function paint(state){
+    const count=Math.min(99,Math.max(0,state.settlement)+Object.keys(state.rooms).length);
+    try {
+      if(count)await self.navigator?.setAppBadge?.(count);
+      else await self.navigator?.clearAppBadge?.();
+    }catch{}
+  }
+  function transact(fn){
+    const current=ops.then(async()=>{
+      const cache=await caches.open(stateCache), state=await load(cache), now=Date.now();
+      for(const [s,value] of Object.entries(state.rooms))if(value.at<now-pushAge)delete state.rooms[s];
+      for(const [s,value] of Object.entries(state.read))if(value.at<now-pushAge)delete state.read[s];
+      const answer=await fn(state,now);
+      await cache.put(badgeURL,new Response(JSON.stringify(state),{headers:{'Content-Type':'application/json'}}));
+      await paint(state);
+      return answer;
+    });
+    ops=current.catch(()=>{});
+    return current;
+  }
+  function bounded(obj,limit){
+    const keys=Object.keys(obj);
+    if(keys.length>limit)keys.sort((a,b)=>obj[a].at-obj[b].at).slice(0,keys.length-limit).forEach(key=>delete obj[key]);
+  }
+  function notice(data){
+    return self.registration.showNotification('Zplitz',{body:data.lang==='en'?'New message in trip chat':'มีข้อความใหม่ในแชททริป',
+      icon:new URL('icon-192.png',appURL).href,
+      tag:'zplitz-chat-'+data.scope,data:{kind:'zplitz-chat-v1',scope:data.scope}});
+  }
+  self.addEventListener('push',event=>{
+    let data;
+    try{data=event.data?.json();}catch{}
+    if(data?.kind!=='zplitz-chat-v1'||!valid(data.scope,scopeRE)||!valid(data.id,messageRE))return;
+    // Always produce the user-visible notification required by Web Push on iOS.
+    const write=transact((state,now)=>{
+      if(state.read[data.scope]?.ids?.includes(data.id))return;
+      const entry=state.rooms[data.scope];
+      const ids=Array.from(new Set([...(entry?.ids||[]),data.id])).slice(-60);
+      state.rooms[data.scope]={ids,at:now};bounded(state.rooms,24);
+    });
+    event.waitUntil(Promise.allSettled([notice(data),write]));
+  });
+  self.addEventListener('message',event=>{
+    if(!sameClient(event.source))return;
+    const d=event.data, port=event.ports?.[0];
+    if(d?.type==='ZP_SETTLE_BADGE'&&Number.isSafeInteger(d.count)&&d.count>=0){
+      event.waitUntil(transact(state=>{state.settlement=Math.min(99,d.count);}).then(()=>port?.postMessage({ok:true}),()=>port?.postMessage({ok:false})));
+    }else if(d?.type==='ZP_READ_MESSAGES'&&valid(d.scope,scopeRE)&&Array.isArray(d.ids)&&d.ids.length<=150){
+      const ids=new Set(d.ids.filter(id=>valid(id,messageRE)));
+      event.waitUntil(transact((state,now)=>{
+        state.read[d.scope]={at:now,ids:Array.from(ids)};
+        bounded(state.read,24);
+        if(state.rooms[d.scope]){
+          state.rooms[d.scope].ids=state.rooms[d.scope].ids.filter(id=>!ids.has(id));
+          if(!state.rooms[d.scope].ids.length){delete state.rooms[d.scope];return true;}
+        }
+        return false;
+      }).then(closed=>closed?closeNotice(d.scope):null));
+    }else if(d?.type==='ZP_MUTE_TRIP'&&valid(d.scope,scopeRE)){
+      event.waitUntil(transact(state=>{delete state.rooms[d.scope];delete state.read[d.scope];}).then(()=>closeNotice(d.scope)));
+    }
+  });
+  async function closeNotice(scope){
+    const notifications=await self.registration.getNotifications({tag:'zplitz-chat-'+scope});
+    notifications.forEach(n=>n.close());
+  }
+  self.addEventListener('notificationclick',event=>{
+    const data=event.notification.data;
+    if(data?.kind!=='zplitz-chat-v1'||!valid(data.scope,scopeRE))return;
+    event.notification.close();
+    event.waitUntil((async()=>{
+      for(const client of await self.clients.matchAll({type:'window',includeUncontrolled:true})){
+        if(!sameClient(client))continue;
+        try{await client.focus();client.postMessage({type:'ZP_OPEN_CHAT',scope:data.scope});return;}catch{}
+      }
+      const target=new URL(appURL);
+      target.hash='zchat-'+data.scope;
+      await self.clients.openWindow(target.href);
+    })());
+  });
+})();

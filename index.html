@@ -3,7 +3,8 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.41">
+  <meta name="zplitz-build" content="v4.42">
+  <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -1149,7 +1150,9 @@
     .nav-count-badge[hidden], #homeSettleBadgeToggle[hidden] { display:none !important; }
     .home-badge-copy { flex:1; min-width:0; }
     .home-badge-copy small { display:block; color:var(--text-2); font-size:11px; font-weight:400; }
-    #homeSettleBadgeToggle { min-height:44px; }
+    #homeSettleBadgeToggle, #tripPushToggle { min-height:44px; }
+    #tripPushToggle[hidden] { display:none !important; }
+    #tripPushToggle[aria-checked="true"] #tripPushValue { background:var(--primary-soft); color:var(--primary); }
     #homeSettleBadgeToggle[aria-checked="true"] .home-badge-state { background:var(--primary-soft); color:var(--primary); }
     .nav-item.active .nav-icon-wrap {
       background: var(--primary-soft);
@@ -4341,6 +4344,16 @@
         <span class="pool-switch-slider"></span>
       </label>
     </div>
+    <button type="button" id="tripPushToggle" onclick="toggleTripPush()" hidden role="switch" aria-checked="false"
+      aria-labelledby="tripPushLabel" aria-describedby="tripPushHint" class="w-full mt-2 rounded-lg surface-2 p-2.5 text-left">
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0">
+          <span class="block font-semibold text-sm text-main" id="tripPushLabel">แจ้งเตือนแชททริปนี้</span>
+          <small class="block text-xs text-soft mt-0.5" id="tripPushHint">แจ้งแม้ปิดแอป โดยไม่แสดงเนื้อหาแชท</small>
+        </span>
+        <span class="text-xs surface-3 px-2 py-1 rounded-full font-semibold shrink-0" id="tripPushValue" aria-hidden="true">ปิด</span>
+      </div>
+    </button>
   </section>
 
   <!-- Friends -->
@@ -6020,7 +6033,9 @@
     settleHomeBadgeWriting = true;
     let applied = false;
     try {
-      if (count) await navigator.setAppBadge(count);
+      if (document.querySelector('meta[name="zplitz-push-api"]')?.content) {
+        if (!await zpushSendWorker('ZP_SETTLE_BADGE',{count},true)) return;
+      } else if (count) await navigator.setAppBadge(count);
       else await navigator.clearAppBadge();
       settleHomeBadgeApplied = count;
       applied = true;
@@ -6478,14 +6493,21 @@ function settlementRowsSignature(rows) {
       db = firebase.database();
       db.ref('.info/connected').on('value', s => {
         const next = s.val() === true;
-        if (!next && connected) invalidateTripEndState();
+        if (next === connected) return;
         connected = next;
+        liveConnectionEpoch++;
+        if (!next) invalidateTripEndState();
+        else scheduleCheck(100);
       });
       db.ref('.info/serverTimeOffset').on('value', s => { lockServerOffset = s.val(); });
       // ล็อกอินแบบ Anonymous เงียบๆ (ไม่ต้องกรอกอะไร) — ใช้คู่กับ rules ที่ต้อง auth != null
       // ถ้ายังไม่ได้เปิด Anonymous ใน Console จะข้ามไป แอปยังทำงานได้ตราบที่ rules ยังเปิดอยู่
       if (typeof firebase.auth === 'function') {
-        firebase.auth().onAuthStateChanged?.(user=>zpicRememberIdentity(user?.uid));
+        firebase.auth().onAuthStateChanged?.(user=>{
+          zpicRememberIdentity(user?.uid);
+          if(liveWatch?.applied && liveWatch.applied.uid!==(user?.uid||null))invalidateTripEndState();
+          scheduleCheck(100);
+        });
         authReady = firebase.auth().signInAnonymously().catch(e => console.warn('anonymous sign-in skipped:', e && e.code));
       }
       return db;
@@ -6505,33 +6527,128 @@ function settlementRowsSignature(rows) {
         p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
       });
     }
-    const seen = {};      // signature ของข้อมูลที่แอปอ่านล่าสุด (ต่อ path)
-    const read = path => withTimeout(db.ref(path).get().then(s => {
-      const v = s.val(); seen[path] = JSON.stringify(v); return v;
-    }), IO_TIMEOUT);
+    const read = path => withTimeout(db.ref(path).get().then(s => s.val()), IO_TIMEOUT);
     const write = updates => withTimeout(db.ref().update(JSON.parse(JSON.stringify(updates))), IO_TIMEOUT);
 
-    // ---------- Live sync: ฟังการเปลี่ยนแปลงจากเครื่องอื่น ----------
-    let busy = 0, watched, watchRefs = [], latest = {}, changeCb = null, checkTimer = null;
-    function scheduleCheck(ms) { clearTimeout(checkTimer); checkTimer = setTimeout(check, ms || 500); }
+    // Firebase's active value listeners already receive server deltas. Reuse only
+    // paths known unchanged since the snapshot actually applied to this trip.
+    let busy=0, liveConnectionEpoch=0, liveSerial=0, liveWatch=null, liveTarget=undefined;
+    let changeCb=null, checkTimer=null, liveRefresh=null, retryAfter=0, retries=0;
+    const appReadSources=new WeakMap();
+    const liveId = id => id == null ? null : String(id);
+    const livePaths = id => ['trips','categories','trash'].concat(
+      id ? ['participants/'+id,'expenses/'+id,'plans/'+id] : []);
+    const liveUid = () => typeof firebase.auth==='function'
+      ? firebase.auth().currentUser?.uid || null : null;
+
+    function scheduleCheck(ms=500) {
+      clearTimeout(checkTimer);
+      checkTimer=setTimeout(check,ms);
+    }
+    function detachLiveWatch(watch=liveWatch) {
+      if(!watch || watch!==liveWatch)return;
+      liveWatch=null;
+      for(const [ref,callback,stop] of watch.refs){ref.off('value',callback);stop?.(false);}
+    }
+    function ensureLiveWatch(id,fresh=false) {
+      if(liveWatch?.id===id)return liveWatch;
+      detachLiveWatch();
+      const next=liveWatch={id,refs:[],latest:new Map(),applied:null,denied:false,needsFresh:false,needsProjection:false,
+        first:fresh?new Map():null,freshValues:fresh?new Map():null};
+      for(const path of livePaths(id)) {
+        const ref=db.ref(path);
+        let firstReady;
+        if(next.first)next.first.set(path,new Promise(resolve=>{firstReady=resolve;}));
+        const receive=snap=>{
+          if(liveWatch!==next)return;
+          const value=snap.val(), signature=JSON.stringify(value);
+          next.latest.set(path,signature);
+          next.freshValues?.set(path,{value,signature});
+          firstReady?.(true);
+          scheduleCheck();
+        };
+        next.refs.push([ref,receive,firstReady]);
+        ref.on('value',receive,()=>{
+          if(liveWatch!==next)return;
+          next.denied=true;
+          firstReady?.(false);
+          invalidateTripEndState();
+          scheduleCheck(100);
+        });
+      }
+      return next;
+    }
+    function reusableLiveRead(id) {
+      const w=liveWatch, a=w?.applied;
+      if(!connected || !w || w.id!==id || !a || w.denied || w.needsFresh ||
+         a.epoch!==liveConnectionEpoch || a.uid!==liveUid() ||
+         !livePaths(id).every(path=>w.latest.has(path)&&a.paths.has(path)))return null;
+      return w;
+    }
+    function rememberAppRead(state,paths,epoch,uid,serial){
+      appReadSources.set(state,{paths,epoch,uid,serial,day:new Date().toDateString()});
+      return state;
+    }
+    function noteTripApplied(state) {
+      const id=liveId(state?.activeTripId), record=appReadSources.get(state);
+      const previousTarget=liveTarget;
+      liveTarget=id;
+      if(!record || !db || !connected || record.epoch!==liveConnectionEpoch || record.uid!==liveUid()){
+        if(liveWatch && liveWatch.id!==id)detachLiveWatch();
+        if(previousTarget!==id && connected)scheduleCheck();
+        return;
+      }
+      const w=ensureLiveWatch(id);
+      if(!w.applied || record.serial>w.applied.serial){
+        w.applied=record;
+        w.needsFresh=false;w.needsProjection=false;
+        retryAfter=0;retries=0;
+      }
+      scheduleCheck();
+    }
+    function requestTripRefresh(state,verify=false) {
+      const id=liveId(state?.activeTripId);
+      if(liveTarget!==id) {
+        liveTarget=id;
+        if(liveWatch && liveWatch.id!==id)detachLiveWatch();
+      }
+      if(verify && liveWatch?.id===id){
+        if(state && !appReadSources.get(state))liveWatch.needsFresh=true;
+        else liveWatch.needsProjection=true;
+      }
+      retryAfter=0;retries=0;
+      scheduleCheck(50);
+    }
     function check() {
-      if (!changeCb) return;
-      if (busy > 0) return scheduleCheck();                 // กำลังเขียน/อ่านเอง → รอให้จบก่อน
-      const changed = Object.keys(latest).some(p => seen[p] !== undefined && seen[p] !== latest[p]);
-      if (!changed) return;
-      if (changeCb() === false) return scheduleCheck(2000); // แอปบอกว่ายังไม่ว่าง (กำลังกรอกฟอร์ม ฯลฯ) → ลองใหม่
-      Object.keys(latest).forEach(p => { seen[p] = latest[p]; });   // กัน loop
+      if(!connected || typeof changeCb!=='function' || liveTarget===undefined || liveRefresh ||
+         Date.now()<retryAfter)return;
+      if(busy>0){scheduleCheck();return;}
+      const w=liveWatch, applied=w?.applied;
+      // While a brand-new listener is warming, wait for its complete events.
+      // This is distinct from a revoked, replaced, or reconnected listener.
+      const warm=!!(w && w.id===liveTarget && applied && !w.denied && !w.needsFresh &&
+                    applied.epoch===liveConnectionEpoch && applied.uid===liveUid());
+      const reuse=warm?reusableLiveRead(liveTarget):null;
+      if(warm && !reuse)return;
+      if(reuse && !reuse.needsProjection && reuse.applied.day===new Date().toDateString() && livePaths(liveTarget).every(path=>
+          reuse.applied.paths.get(path).signature===reuse.latest.get(path)))return;
+      const result=changeCb(liveTarget,!!reuse);
+      if(result===false){scheduleCheck(1400);return;}
+      if(!result || typeof result.then!=='function')return;
+      liveRefresh=result;
+      Promise.resolve(result).finally(()=>{
+        if(liveRefresh!==result)return;
+        liveRefresh=null;
+        // If a fallback returned local data, do not spin on permission/network errors.
+        const appliedNow=liveWatch?.id===liveTarget && liveWatch.applied;
+        if(!appliedNow || liveWatch.denied || appliedNow.epoch!==liveConnectionEpoch ||
+           appliedNow.uid!==liveUid()){
+          retryAfter=Date.now()+7000;
+          if(retries++===0)scheduleCheck(7100);
+        }else scheduleCheck();
+      }).catch(()=>{});
     }
-    function watchTrip(tripId) {
-      if (watched === tripId) return;
-      watchRefs.forEach(r => r.off()); watchRefs = []; latest = {}; watched = tripId;
-      ['trips', 'categories'].concat(tripId ? ['participants/' + tripId, 'expenses/' + tripId, 'plans/' + tripId] : []).forEach(path => {
-        const ref = db.ref(path);
-        ref.on('value', snap => { latest[path] = JSON.stringify(snap.val()); scheduleCheck(); });
-        watchRefs.push(ref);
-      });
-    }
-    function onRemoteChange(cb) { changeCb = cb; }
+    function onRemoteChange(cb){changeCb=cb;}
 
     // ---------- helpers ----------
     let lastTs = 0;   // id แบบ timestamp ที่ไม่ซ้ำกันแน่นอน (n = จำนวน id ที่จองต่อเนื่อง)
@@ -6715,10 +6832,59 @@ function settlementRowsSignature(rows) {
     }
 
     // ---------- READ ----------
-    async function getAppData(requestedTripId) {
+    async function getAppData(requestedTripId, mode) {
+      const serial=++liveSerial;
       try {
         await online();
-        const [tripsObj, catsObj0, trashObj] = await Promise.all([read('trips'), read('categories'), read('trash')]);
+        const epoch=liveConnectionEpoch, uid=liveUid(), id=liveId(requestedTripId);
+        const incremental=mode==='live-delta' ? reusableLiveRead(id) : null;
+        const paths=new Map();
+        // On a real socket change, permission cancellation or missing live cache,
+        // do not let get() serve the old listen cache as a verified settlement.
+        let verifiedWatch=null;
+        if((mode==='live-verify' || mode==='live-delta' && !incremental) && liveWatch?.id===id){
+          const old=liveWatch;
+          if(old.denied || old.needsFresh || old.applied?.epoch!==epoch || old.applied?.uid!==uid){
+            detachLiveWatch(old);
+            // Read the new listeners' first server snapshots rather than making
+            // a full get() and then downloading the same branches on listen.
+            verifiedWatch=ensureLiveWatch(id,true);
+          }
+        }
+        const tripRead=async path=>{
+          const prior=incremental?.applied.paths.get(path);
+          if(prior && incremental.latest.get(path)===prior.signature && incremental===liveWatch &&
+             !incremental.denied && liveConnectionEpoch===epoch){
+            paths.set(path,prior);
+            return prior.value;
+          }
+          const ready=verifiedWatch?.first?.get(path);
+          if(ready){
+            if(!await withTimeout(ready,IO_TIMEOUT) || verifiedWatch!==liveWatch || verifiedWatch.denied)
+              throw Error('Live Firebase read was not authorized');
+            const row=verifiedWatch.freshValues.get(path);
+            paths.set(path,row);
+            return row.value;
+          }
+          const value=await read(path);
+          paths.set(path,{value,signature:JSON.stringify(value)});
+          return value;
+        };
+        const finish=result=>{
+          const source=incremental || verifiedWatch;
+          if(source===liveWatch && verifiedWatch){
+            verifiedWatch.first=null;
+            verifiedWatch.freshValues=null;
+          }
+          if(!connected || liveConnectionEpoch!==epoch || liveUid()!==uid ||
+             (source && (source!==liveWatch || source.denied)))
+            throw Error('Firebase changed connection while loading');
+          if(source && [...paths].some(([p,row])=>
+              source.latest.has(p) && source.latest.get(p)!==row.signature))
+            throw Error('A newer live change arrived while loading');
+          return rememberAppRead(result,paths,epoch,uid,serial);
+        };
+        const [tripsObj, catsObj0, trashObj] = await Promise.all([tripRead('trips'), tripRead('categories'), tripRead('trash')]);
         let catsObj = catsObj0;
         // ครั้งแรกที่ยังไม่มีหมวดหมู่เลย → ใส่หมวดเริ่มต้น (เหมือนที่ Apps Script เคย setup ให้) — ทำครั้งเดียว ไม่เติมซ้ำถ้าผู้ใช้ลบเอง
         if (!catsObj || Object.keys(catsObj).length === 0) {
@@ -6751,12 +6917,11 @@ function settlementRowsSignature(rows) {
         });
         if (trips.length === 0) {
           // ไม่มีทริปเลย (เช่น ลบหมดแล้ว) → คืนสถานะว่าง ให้แอปขึ้นหน้าสร้างทริป
-          try { watchTrip(null); } catch (e) { console.warn('watch failed', e); }
           const emptyCats = Object.keys(catsObj || {}).sort().map(k => catsObj[k] || {})
             .filter(c => c.name !== '' && c.name != null)
             .map(c => ({ name: String(c.name).trim(), icon: c.icon || '📦', displayName: String(c.displayName ?? '').trim(), prepaidDefault: c.prepaidDefault === true }));
-          return { trips: [], activeTripId: null, hasPool: false, participants: [], participantProfiles: [], categories: emptyCats,
-                   history: [], totalSpent: 0, settlements: [], balances: {}, pool: computePoolSummary([], []), trash, budget: 0, hasPlan: false, plan: [] };
+          return finish({ trips: [], activeTripId: null, hasPool: false, participants: [], participantProfiles: [], categories: emptyCats,
+                   history: [], totalSpent: 0, settlements: [], balances: {}, pool: computePoolSummary([], []), trash, budget: 0, hasPlan: false, plan: [] });
         }
         let activeTripId = requestedTripId ? String(requestedTripId) : null;
         if (!activeTripId || !trips.find(t => t.id === activeTripId)) activeTripId = trips[trips.length - 1].id;
@@ -6766,7 +6931,7 @@ function settlementRowsSignature(rows) {
         const hasPlan = activeTrip ? activeTrip.hasPlan : false;
 
         const [participantObj, expObj, plansObj] = await Promise.all([
-          read('participants/' + activeTripId), read('expenses/' + activeTripId), read('plans/' + activeTripId)
+          tripRead('participants/' + activeTripId), tripRead('expenses/' + activeTripId), tripRead('plans/' + activeTripId)
         ]);
         const records = participantRecords(participantObj);
         const participants = records.map(p => p.name);
@@ -6799,11 +6964,10 @@ function settlementRowsSignature(rows) {
         const balances = computeBalances(participants, rows);
         const pool = computePoolSummary(rows, participants);
         const settlements = computeSettlements(balances);
-        try { watchTrip(activeTripId); } catch (e) { console.warn('watch failed', e); }
         const savedLock = tripsObj[activeTripId]?.settlementLock;
         const settlementLock = savedLock?.version === 1 && typeof savedLock.id === 'string' &&
           String(savedLock.tripId) === activeTripId ? savedLock : null;
-        return { trips, activeTripId, hasPool, budget, hasPlan, plan, participants, participantProfiles, categories, history, totalSpent, settlements, balances, pool, trash, settlementLock };
+        return finish({ trips, activeTripId, hasPool, budget, hasPlan, plan, participants, participantProfiles, categories, history, totalSpent, settlements, balances, pool, trash, settlementLock });
       } catch (err) {
         return { error: 'เกิดข้อผิดพลาด: ' + (err && err.message || err) };
       }
@@ -7448,7 +7612,8 @@ function settlementRowsSignature(rows) {
         return res;
       } finally { busy--; scheduleCheck(); }
     }
-    return { call, onRemoteChange, computeSettlements, tripChatRef, writeTripChat, isConnected: () => connected };
+    return { call, onRemoteChange, noteTripApplied, requestTripRefresh,
+      computeSettlements, tripChatRef, writeTripChat, isConnected: () => connected };
   })();
 
   // เรียก backend — ใช้ชื่อ/รูปแบบเดิม (ส่วนอื่นของแอปไม่ต้องแก้)
@@ -7647,6 +7812,7 @@ function settlementRowsSignature(rows) {
     }
 
     const ck = cacheKeyFor(fnName, args);
+    const liveRead=fnName==='getAppData' && (args[1]==='live-delta'||args[1]==='live-verify');
     const fromCache=()=>{
       const target=args?.[0], cached=readTripCache(target);
       const state=cached || (cachedTripMatches(appState,target)?appState:null);
@@ -7655,6 +7821,7 @@ function settlementRowsSignature(rows) {
       return true;
     };
     if(ck && !isOnline()){
+      if(liveRead)return;
       if(!fromCache()){
         if(onUnavailable)onUnavailable();else showToast(zchatCopy('ยังไม่มีข้อมูลทริปนี้ในเครื่อง','This trip is not saved on this device.'),'info');
         resetSubmitButton();
@@ -7664,11 +7831,11 @@ function settlementRowsSignature(rows) {
 
     // Online — fetch จาก API (แสดง progress bar)
     showProgress();
-    fetchAPI(fnName, args)
+    return fetchAPI(fnName, args)
       .then(res => {
         hideProgress();
         if(ck && (!res || res.error))throw Error(res?.error||'Trip unavailable');
-        if(ck)writeTripCache(ck,res);
+        if(ck && !liveRead)writeTripCache(ck,res);
         try {
           onSuccess(res);
         } catch (e) {
@@ -7681,6 +7848,8 @@ function settlementRowsSignature(rows) {
         hideProgress();
         // ถ้า failure: write op → queue, read op → ลอง cache, fallback → appState ปัจจุบัน
         if (fnName === 'getAppData') invalidateTripEndState();
+        // A background refresh failure must not overwrite pending or newer state.
+        if(liveRead)return;
         if (OFFLINE_WRITABLE.has(fnName)) {
           stampTempId(fnName, args);
           pushOfflineQueue(fnName, args);
@@ -7732,7 +7901,7 @@ function settlementRowsSignature(rows) {
     loadInitialData(tripLoadRecoveryTarget,{showLoading:true,firstScreenTrip:true});
   }
   function loadInitialData(requestedTripId = null, opts = {}) {
-    const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false, firstScreenTrip=false, pickedScreenTrip=false } = opts;
+    const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false, firstScreenTrip=false, pickedScreenTrip=false, liveMode } = opts;
     const picking = OB_SLIDES[_obIndex]?.type === 'trip' && document.getElementById('onboarding')?.classList.contains('show');
     if((screenPinGate || screenPinSetup || screenPickerTrips || picking) && !fromScreenPin && !pickedScreenTrip && silent) return;
     const request=++screenTripRequest, pickRevision=obTripPickRevision;
@@ -7751,6 +7920,7 @@ function settlementRowsSignature(rows) {
     try{targetTrip ||= localStorage.getItem('trip_last_id');}catch(_){}
     const missing=()=>{
       if(!requestCurrent())return;
+      if(zpushNavigate===String(targetTrip))zpushNavigate=null;
       hideAppLoading();
       if(hasExistingData || pickedScreenTrip || fromScreenPin){
         hideSplashScreen();
@@ -7759,8 +7929,8 @@ function settlementRowsSignature(rows) {
       }
       hideSplashScreen(false);showTripLoadRecovery(targetTrip);
     };
-    callBackend('getAppData', [targetTrip], res => {
-      if(!requestCurrent())return;
+    return callBackend('getAppData', liveMode ? [targetTrip,liveMode] : [targetTrip], res => {
+      if(!requestCurrent() || (liveMode && (_syncing || getOfflineQueue().length>0 || userBusyEditing())))return;
       document.getElementById('tripLoadRecovery').hidden=true;
       if(pickedScreenTrip && (!res || String(res.activeTripId)!==String(targetTrip) || !screenTrip(res,targetTrip))){
         showToast(t('ob_trip_open_error'),'error');
@@ -7778,6 +7948,7 @@ function settlementRowsSignature(rows) {
         return;
       }
       const active=screenTrip(res);
+      if(zpushNavigate===String(targetTrip)&&String(res.activeTripId)!==zpushNavigate)zpushNavigate=null;
       if(firstScreenTrip && res.trips?.length && (!targetTrip || !screenUnlocked(active))){
         openScreenTripPicker(res.trips,null,{intro:true});
         if(showLoading)hideAppLoading();
@@ -7786,6 +7957,8 @@ function settlementRowsSignature(rows) {
       }
       const apply=()=>{
       if(!requestCurrent())return;
+      if(liveMode && (_syncing || getOfflineQueue().length>0 || userBusyEditing()))return;
+      if(liveMode)writeTripCache(cacheKeyFor('getAppData',[targetTrip]),res);
       const wasPicking=pickedScreenTrip || !!screenPickerTrips && fromScreenPin;
       if(screenPinGate)closeScreenPinGate();
       if (wasPicking && appState.activeTripId && String(appState.activeTripId)!==String(res.activeTripId)) resetTripFormBeforeSwitch();
@@ -7798,6 +7971,7 @@ function settlementRowsSignature(rows) {
       }
       updateAllUI();
       if(wasPicking)finishOnboarding();
+      zpushAfterTripLoad();
       // ไม่มีทริปเลย → เปิดหน้าสร้างทริปทันที "ก่อน" splash จาง จะได้ไม่เห็นหน้าสรุปแว้บ
       // (ครั้งแรกสุดใช้สไลด์สร้างทริปในออนบอร์ดดิ้งอยู่แล้ว)
       if (res.trips && res.trips.length === 0 && localStorage.getItem('trip_onboarded') === '1') {
@@ -8011,6 +8185,7 @@ function settlementRowsSignature(rows) {
   }
 
   function updateAllUI() {
+    FB.noteTripApplied(appState);
     if(showScreenPinGate(screenTrip(appState),updateAllUI,appState?.trips)){
       paintPersonalSettlementBadge(0);
       stopTripChat();
@@ -8276,7 +8451,7 @@ function settlementRowsSignature(rows) {
     { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
     if (scrollToTop && scroller) scroller.scrollTo({ top: 0, behavior: tabId === 'view-settle' ? 'instant' : 'smooth' });
-    if (tabId === 'view-settings') updateScreenPinControl();
+    if (tabId === 'view-settings') { updateScreenPinControl(); void zpushRefresh(); }
     if (tabId === 'view-add') paintReceiptPhoto();
     if (tabId === 'view-settle') { renderTripEndCard(); renderSettlementLockControl(); }
     if (tabId === 'view-plan') { renderPlan(); setTimeout(scrollPlanToToday, 150); }   // เปิดแผน → เลื่อนไปวันนี้/จุดถัดไป
@@ -11237,6 +11412,7 @@ function settlementRowsSignature(rows) {
     if(toggle){toggle.checked=chat;toggle.disabled=!pinSet||tripChatBusy;}
     const hint=tc('zchatSettingHint');
     if(hint){const key=pinSet?'zchat_setting_hint':'zchat_needs_pin';hint.dataset.i18n=key;hint.textContent=t(key);}
+    zpushPaint();
     if(!chat && tc('view-chat')?.classList.contains('active')) switchTab('view-summary');
     else syncTripChat();
   }
@@ -11333,6 +11509,7 @@ function settlementRowsSignature(rows) {
         w.shownRows=w.rows;w.shownMember=member;w.shownLang=getLang();w.shownHistory=appState.history;w.shownRoster=roster;
       }
       markTripChatRead(key,seen,w.rows);
+      zpushRead(w);
       clearTripChatNotice(w);
       return;
     }
@@ -11613,6 +11790,7 @@ function settlementRowsSignature(rows) {
         draft.data.photo=picture.uploaded;
       }
       await FB.writeTripChat(draft.ref,draft.data);
+      zpushReportMessage(w,draft.ref.key);
       if(picture)dropZPhotoDraft(w.id,picture);
       if(tripChatPending.get(w.id)===draft)tripChatPending.delete(w.id);
       zchatCacheSnapshot(w);
@@ -11739,7 +11917,225 @@ function settlementRowsSignature(rows) {
       },'.zchat-reply,.zphoto-bubble');
     installHistorySwipeDrawers(tc('historyList'));
   }
+
+  // Independent, opt-in notification preference for each verified trip and installation.
+  const zpushRoot=document.querySelector('meta[name="zplitz-push-api"]')?.content.trim()||'';
+  const zpushStates=new Map(), zpushInFlight=new Set(), zpushHashes=new Map(), zpushPending=new Map();
+  let zpushConfig=null,zpushNavigate=null;
+  const zpushScopeRE=/^[A-Za-z0-9_-]{43}$/;
+  const zpushLocalKey=(id,uid)=>'zplitz_push_pref:'+uid+':'+id;
+  function zpushSupports(){
+    return !!zpushRoot && isStandalone() && 'PushManager' in window &&
+      'serviceWorker' in navigator && typeof Notification!=='undefined' &&
+      typeof Notification.requestPermission==='function';
+  }
+  function zpushState(trip=tcTrip()){
+    if(!zpushSupports()||!tripChatEnabled(trip)||!screenUnlocked(trip))return null;
+    const pin=screenPinRecord(trip.screenPin), uid=zphotoAuthUid();
+    if(!uid||pin?.v!==2)return null;
+    const id=String(trip.id), version=pin.salt, key=zpushLocalKey(id,uid);
+    let local=null;
+    try{local=JSON.parse(localStorage.getItem(key)||'null');}catch{}
+    if(local?.version!==version)local=null;
+    return {id,uid,version,key,local};
+  }
+  function zpushPaint(){
+    const button=tc('tripPushToggle');
+    if(!button)return;
+    const state=zpushState(), busy=state&&zpushInFlight.has(state.key);
+    button.hidden=!state;
+    if(!state)return;
+    const enabled=Notification.permission==='granted' && state.local?.expiresAt>Date.now();
+    button.setAttribute('aria-checked',String(!!enabled));
+    button.disabled=!!busy||!isOnline();
+    tc('tripPushLabel').textContent=zchatCopy('แจ้งเตือนแชททริปนี้','Notify me for this trip');
+    tc('tripPushHint').textContent=zchatCopy('แจ้งแม้ปิดแอป โดยไม่แสดงเนื้อหาแชท','Alerts even when closed, without message previews.');
+    tc('tripPushValue').textContent=busy?zchatCopy('กำลังอัปเดต…','Updating…'):
+      enabled?zchatCopy('เปิด','On'):zchatCopy('ปิด','Off');
+  }
+  function zpushPersist(state,result){
+    try{
+      if(result.enabled===true&&Number.isSafeInteger(result.expiresAt)&&result.expiresAt>Date.now())
+        localStorage.setItem(state.key,JSON.stringify({version:state.version,expiresAt:result.expiresAt}));
+      else localStorage.removeItem(state.key);
+    }catch{}
+    zpushPaint();
+  }
+  async function zpushFetch(path,method,body,keepalive=false){
+    const rsp=await fetch(zpushRoot+path,{method,mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',
+      ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive}:{}),
+      signal:AbortSignal.timeout(18500)});
+    let data;
+    try{data=await rsp.json();}catch{}
+    if(!rsp.ok||data?.ok!==true)throw Object.assign(Error('notification request failed'),{status:rsp.status,code:data?.error});
+    return data;
+  }
+  function zpushPreload(){
+    if(!zpushSupports()||!isOnline())return Promise.resolve(null);
+    if(!zpushConfig)zpushConfig=zpushFetch('/v1/config','GET').then(r=>{
+      if(!/^[\w-]{87}$/.test(r.key||''))throw Error('key');
+      return Uint8Array.from(atob(r.key.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+    }).catch(()=>{zpushConfig=null;return null;});
+    return zpushConfig;
+  }
+  function zpushServiceRegistration(){
+    return Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('worker')),6500))]);
+  }
+  async function zpushDevice(state,action,subscription){
+    const user=firebase.auth().currentUser;
+    if(!user||user.uid!==state.uid)throw Error('session');
+    const token=await user.getIdToken();
+    if(firebase.auth().currentUser?.uid!==state.uid)throw Error('session');
+    return zpushFetch('/v1/device','POST',{action,subscription:subscription.toJSON(),token,trip:state.id,lang:getLang()});
+  }
+  async function toggleTripPush(){
+    const state=zpushState();
+    if(!state||!isOnline()||zpushInFlight.has(state.key))return;
+    zpushInFlight.add(state.key);
+    const on=Notification.permission==='granted'&&state.local?.expiresAt>Date.now();
+    try{
+      // No other async work before requesting permission: iOS needs this exact tap.
+      const request=!on&&Notification.permission==='default'?Notification.requestPermission():Promise.resolve(Notification.permission);
+      zpushPaint();
+      if(await request!=='granted'){
+        showToast(zchatCopy('เปิดอนุญาตแจ้งเตือน Zplitz ในการตั้งค่าของ iPhone ก่อน','Allow Zplitz notifications in iPhone Settings first.'),'info');return;
+      }
+      const reg=await zpushServiceRegistration();
+      let sub=await reg.pushManager.getSubscription();
+      if(zpushState()?.key!==state.key||zpushState()?.version!==state.version)return;
+      if(on){
+        if(sub)await zpushDevice(state,'unsubscribe',sub);
+        zpushPersist(state,{enabled:false});
+        void zpushScope(state.id).then(scope=>zpushSendWorker('ZP_MUTE_TRIP',{scope}));
+        showToast(zchatCopy('ปิดแจ้งเตือนทริปนี้แล้ว','Notifications are off for this trip.'),'info');
+        return;
+      }
+      const key=await zpushPreload();
+      if(!key)throw Error('unavailable');
+      if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      if(zpushState()?.key!==state.key||zpushState()?.version!==state.version)return;
+      const saved=await zpushDevice(state,'subscribe',sub);
+      zpushPersist(state,saved);
+      showToast(zchatCopy('เปิดแจ้งเตือนทริปนี้แล้ว','Notifications are on for this trip.'),'success');
+    }catch(e){
+      const pin=e.status===403;
+      showToast(pin?zchatCopy('ยืนยัน PIN ของทริปนี้ก่อนเปิดแจ้งเตือน','Verify the current trip PIN first.'):
+        zchatCopy('อัปเดตแจ้งเตือนไม่สำเร็จ ลองใหม่อีกครั้ง','Could not update notifications. Try again.'),'info');
+    }finally{zpushInFlight.delete(state.key);zpushPaint();}
+  }
+  async function zpushRefresh(){
+    zpushPaint();
+    const state=zpushState();
+    if(!state||!isOnline()||document.hidden)return;
+    void zpushPreload();
+    if(!state.local || Notification.permission!=='granted'||zpushInFlight.has(state.key))return;
+    if((zpushStates.get(state.key)||0)>Date.now()-300000)return;
+    zpushStates.set(state.key,Date.now());
+    zpushInFlight.add(state.key);
+    try{
+      const sub=await (await zpushServiceRegistration()).pushManager.getSubscription();
+      if(!sub){zpushPersist(state,{enabled:false});return;}
+      const status=await zpushDevice(state,'status',sub);
+      if(!status.enabled||status.expiresAt>Date.now()+7*86400000)zpushPersist(state,status);
+      else zpushPersist(state,await zpushDevice(state,'subscribe',sub));
+    }catch(error){if([401,403].includes(error.status))zpushPersist(state,{enabled:false});}
+    finally{zpushInFlight.delete(state.key);zpushPaint();}
+  }
+  const zpushDelay=ms=>new Promise(r=>setTimeout(r,ms));
+  function zpushReportMessage(w,id){
+    if(!zpushRoot||!w?.id||!w.uid||!/^[\w-]{20}$/.test(id||''))return;
+    if(screenPinRecord(screenTrip(appState,w.id)?.screenPin)?.v!==2)return;
+    if(zpushPending.has(id)||zpushPending.size>=12)return;
+    const pending={id,trip:w.id,uid:w.uid,expires:Date.now()+95000,running:false,next:0,attempts:0};
+    zpushPending.set(id,pending);
+    void zpushFlush();
+  }
+  async function zpushSendEvent(job){
+    if(job.running||job.next>Date.now())return;
+    if(job.expires<=Date.now()){zpushPending.delete(job.id);return;}
+    if(!isOnline())return;
+    const user=firebase.auth().currentUser;
+    if(!user||user.uid!==job.uid){zpushPending.delete(job.id);return;}
+    job.running=true;job.attempts++;
+    try{
+      const token=await user.getIdToken();
+      if(firebase.auth().currentUser?.uid!==job.uid){zpushPending.delete(job.id);return;}
+      await zpushFetch('/v1/chat-event','POST',{trip:job.trip,id:job.id,token},true);
+      zpushPending.delete(job.id);
+    }catch(e){
+      if([400,401,403,404,409,422].includes(e.status)||job.attempts>=3){zpushPending.delete(job.id);return;}
+      const delay=job.attempts===1?7500:19000;
+      job.next=Date.now()+delay;
+      void zpushDelay(delay).then(zpushFlush);
+    }finally{job.running=false;}
+  }
+  function zpushFlush(){return Promise.all(Array.from(zpushPending.values(),zpushSendEvent));}
+  function zpushScope(id){
+    if(!zpushHashes.has(id)){
+      if(zpushHashes.size>64)zpushHashes.clear();
+      zpushHashes.set(id,crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['trip',id]))).then(a=>
+        btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')));
+    }
+    return zpushHashes.get(id);
+  }
+  function zpushSendWorker(type,data,wait=false){
+    const target=navigator.serviceWorker?.controller;
+    if(!target)return Promise.resolve(false);
+    if(!wait){try{target.postMessage({type,...data});return Promise.resolve(true);}catch{return Promise.resolve(false);}}
+    return new Promise(resolve=>{
+      const channel=new MessageChannel();
+      const end=ok=>{clearTimeout(timer);channel.port1.close();resolve(ok);};
+      const timer=setTimeout(()=>end(false),1600);
+      channel.port1.onmessage=e=>end(e.data?.ok===true);
+      try{target.postMessage({type,...data},[channel.port2]);}catch{end(false);}
+    });
+  }
+  function zpushRead(w){
+    if(!zpushRoot||!w?.rows?.length||!zpushSupports()||!tripChatAccess()||!tripChatTabOpen()||document.hidden)return;
+    const ids=w.rows.map(row=>row.key).filter(key=>/^[\w-]{20}$/.test(key||'')).slice(-150);
+    if(!ids.length)return;
+    void zpushScope(w.id).then(scope=>zpushSendWorker('ZP_READ_MESSAGES',{scope,ids})).catch(()=>{});
+  }
+  async function zpushOpenNotice(knownScope=null){
+    const fromHash=location.hash.match(/^#zchat-([A-Za-z0-9_-]{43})$/)?.[1];
+    const scope=knownScope||fromHash;
+    if(!zpushRoot||!zpushScopeRE.test(scope||'')||!appState.trips.length||screenPinGate||screenPinSetup)return;
+    const trip=(await Promise.all(appState.trips.map(async trip=>[trip,await zpushScope(String(trip.id))])))
+      .find(([,hash])=>hash===scope)?.[0];
+    if(fromHash)history.replaceState(history.state,'',location.pathname+location.search);
+    if(!trip||!tripChatEnabled(trip))return;
+    const id=String(trip.id);
+    if(id===String(appState.activeTripId)&&tripChatAccess(trip)){openTripChatFromNav();return;}
+    zpushNavigate=id;
+    resetTripFormBeforeSwitch();
+    loadInitialData(id,{showLoading:true});
+  }
+  function zpushAfterTripLoad(){
+    if(zpushNavigate){
+      const id=zpushNavigate;zpushNavigate=null;
+      if(id===String(appState.activeTripId)&&tripChatAccess())openTripChatFromNav();
+    }else if(location.hash.startsWith('#zchat-'))void zpushOpenNotice().catch(()=>{});
+    void zpushRefresh();
+  }
+  function initZpush(){
+    if(!zpushRoot)return;
+    navigator.serviceWorker?.addEventListener('message',e=>{
+      if(e.data?.type==='ZP_OPEN_CHAT')void zpushOpenNotice(e.data.scope).catch(()=>{});
+    });
+    navigator.serviceWorker?.addEventListener('controllerchange',()=>{
+      settleHomeBadgeApplied=null;
+      void syncSettleHomeBadge();
+    });
+    addEventListener('hashchange',()=>void zpushOpenNotice().catch(()=>{}));
+    addEventListener('online',()=>{void zpushFlush();void zpushRefresh();});
+    addEventListener('offline',zpushPaint);
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden){void zpushFlush();void zpushRefresh();}
+    });
+  }
+
   function initTripChat(){
+    initZpush();
     initZPhotoDraft();
     initReceiptPhoto();
     initPaidPhotoConfirm();
@@ -18105,19 +18501,17 @@ function settlementRowsSignature(rows) {
     // Network listeners
     window.addEventListener('online', async () => {
       updateOfflineUI();
-      if(!document.getElementById('tripLoadRecovery')?.hidden)retryTripLoad();
-      showToast(getLang() === 'en' ? 'Back online — refreshing...' : 'กลับมาออนไลน์ — โหลดข้อมูลใหม่...', 'success');
+      const recovery=!document.getElementById('tripLoadRecovery')?.hidden;
+      if(recovery)retryTripLoad();
+      showToast(getLang() === 'en' ? 'Back online' : 'กลับมาออนไลน์แล้ว', 'success');
       // sync queue ก่อน เพื่อให้ data ที่ค้างไว้ตอน offline ขึ้น sheet ก่อน
       // แล้วค่อย refresh ให้ได้ข้อมูลล่าสุด (sync queue จะ refresh ให้เองอยู่แล้วถ้ามี item)
       try {
         const queue = getOfflineQueue();
         if (queue.length > 0) {
           await syncOfflineQueue(); // จะ trigger loadInitialData ใน sync function เอง
-        } else {
-          // ไม่มี queue → refresh data ตรงๆ
-          if (appState && appState.activeTripId) {
-            loadInitialData(appState.activeTripId, { skipSkeletons: true, silent: true });
-          }
+        } else if(!recovery && appState?.activeTripId) {
+          FB.requestTripRefresh(appState,!verifiedTripEnd.has(appState));
         }
       } catch (e) {
         console.error('Auto-refresh on online failed:', e);
@@ -18142,8 +18536,7 @@ function settlementRowsSignature(rows) {
           if (getOfflineQueue().length > 0) {
             syncOfflineQueue();
           } else {
-            // refresh เงียบๆ ไม่แสดง toast (จะรบกวนถ้าเปิด-ปิดแอปบ่อย)
-            loadInitialData(appState.activeTripId, { skipSkeletons: true, silent: true });
+            FB.requestTripRefresh(appState,!verifiedTripEnd.has(appState));
           }
         }
       }
@@ -18164,17 +18557,13 @@ function settlementRowsSignature(rows) {
       if(/^\d$/.test(e.key) || e.key==='Backspace'){e.preventDefault();screenPadKey(e.key==='Backspace'?'delete':e.key);}
     });
 
-    // Live sync: มีคนอื่นแก้ข้อมูลทริปนี้ → โหลดใหม่เงียบๆ (รอถ้าผู้ใช้กำลังกรอกฟอร์ม/เปิด dialog)
-    FB.onRemoteChange(() => {
+    // Live refresh never re-renders a form or overtakes a queued write.
+    FB.onRemoteChange((id,incremental) => {
+      if (document.visibilityState !== 'visible' || !isOnline() || _syncing ||
+          getOfflineQueue().length || String(appState?.activeTripId??'')!==String(id??''))return;
+      if (screenPinGate || screenPinSetup || screenPickerTrips || userBusyEditing())return false;
       invalidateTripEndState();
-      if (document.visibilityState !== 'visible') return;          // กลับมาเห็นแอปแล้วจะ refresh เองอยู่แล้ว
-      if (!isOnline() || _syncing || getOfflineQueue().length > 0) return;
-      const el = document.activeElement;
-      const typing = el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
-      const formDirty = ['item', 'amount'].some(id => { const e = document.getElementById(id); return e && e.value; });
-      const modalOpen = !!document.querySelector('.modal-overlay:not(.hidden)');
-      if (typing || formDirty || modalOpen) return false;          // false = ยังไม่ว่าง ลองใหม่ทีหลัง
-      if (appState && appState.activeTripId) loadInitialData(appState.activeTripId, { skipSkeletons: true, silent: true });
+      return loadInitialData(id,{skipSkeletons:true,silent:true,liveMode:incremental?'live-delta':'live-verify'});
     });
     window._splashStartTime = Date.now();
     loadInitialData(null,{firstScreenTrip:true});
