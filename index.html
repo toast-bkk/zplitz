@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.56">
+  <meta name="zplitz-build" content="v4.57">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -13303,6 +13303,15 @@ function settlementRowsSignature(rows) {
       }
     }
     tc('zchatDraft')?.addEventListener('input',paintTripChatIdentity);
+    const send=tc('zchatSend');
+    // Keep an already focused composer active on a tap. The normal click
+    // submits the form; don't refocus after the asynchronous send, since
+    // the user may have dismissed iOS's keyboard in the meantime.
+    const keepComposerFocus=event=>{
+      if(event.button===0 && document.activeElement===tc('zchatDraft'))event.preventDefault();
+    };
+    send?.addEventListener('pointerdown',keepComposerFocus);
+    send?.addEventListener('mousedown',keepComposerFocus);
     addEventListener('online',()=>{
       closeZPhoto();
       if(zphotoRender?.offline){
