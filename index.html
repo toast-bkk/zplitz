@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.35">
+  <meta name="zplitz-build" content="v4.36">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -994,6 +994,7 @@
       --history-edit-width:var(--history-action-width); touch-action:pan-y pinch-zoom;
     }
     .history-swipe-shell:has(.history-edit-actions button + button) { --history-edit-width:calc(2 * var(--history-action-width)); }
+    .history-swipe-shell:has(.history-edit-actions button:nth-child(3)) { --history-edit-width:calc(3 * var(--history-action-width)); }
     .history-swipe-shell:is(.is-open,.is-closing,:has(.zchat-swiping,.zchat-swipe-return)) {
       overflow:clip; overflow-clip-margin:4px;
     }
@@ -1030,6 +1031,10 @@
       width:36px; height:36px; display:grid; place-items:center; border-radius:50%;
       background:var(--primary); color:var(--primary-text);
     }
+    .history-edit-actions button[data-history-drawer-action="repeat"] .history-chat-action-icon {
+      background:var(--surface-2); color:var(--text);
+    }
+    .history-chat-swipeable:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
     .history-edit-actions button[data-history-drawer-action="edit"] .history-chat-action-icon {
       background:var(--primary-soft); color:color-mix(in srgb, var(--primary) 66%, var(--text));
     }
@@ -15578,39 +15583,52 @@ function settlementRowsSignature(rows) {
     list.addEventListener('click',event=>{
       const card=event.target.closest?.('.history-chat-swipeable');
       if(!card || card.parentElement!==historySwipeOpenShell || event.detail===0)return;
-      if(event.target.closest?.('[data-history-action]')){closeHistorySwipeDrawer();return;}
       event.preventDefault();
       event.stopPropagation();
       closeHistorySwipeDrawer();
     },true);
+    const editFocusTarget=row=>row?.querySelector('.history-receipt-trigger') || row;
+    list.addEventListener('keydown',event=>{
+      if(event.key!=='ArrowLeft' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !isHistory())return;
+      const row=event.target.closest?.('.history-chat-swipeable');
+      if(!row || editFocusTarget(row)!==event.target)return;
+      const [min]=historySwipeRange(row);
+      if(!min)return;
+      event.preventDefault();
+      setHistorySwipeDrawer(row,min);
+      row.parentElement.querySelector('.history-edit-actions button')?.focus({preventScroll:true});
+    });
     document.addEventListener('keydown',event=>{
       if(event.key!=='Escape' || !historySwipeOpenShell || !isHistory())return;
       const el=document.activeElement;
       if(el?.matches('.history-chat-action'))el.blur();
       const fallback=el?.matches('.history-edit-actions button')
-        ? historySwipeOpenShell.querySelector('[data-history-action="'+el.dataset.historyDrawerAction+'"]') : null;
+        ? editFocusTarget(historySwipeOpenShell.querySelector('.history-chat-swipeable')) : null;
       closeHistorySwipeDrawer();
       fallback?.focus({preventScroll:true});
       event.preventDefault();
     });
   }
 
-  function historyBillEditActions(canEdit,canDelete){
-    const action=(name,icon)=>`<button type="button" data-history-drawer-action="${name}" onclick="activateHistoryDrawerAction(this)">
+  function historyBillEditActions(canRepeat,canEdit,canDelete){
+    const action=(name,icon,label,fullLabel=label)=>`<button type="button" aria-label="${escapeHtml(fullLabel)}" data-history-drawer-action="${name}" onclick="activateHistoryDrawerAction(this)">
       <span class="history-chat-action-icon" aria-hidden="true"><i data-lucide="${icon}" class="h-4 w-4"></i></span>
-      <span>${t(name)}</span></button>`;
+      <span>${label}</span></button>`;
     return `<div class="history-edit-actions zp-static-control" inert aria-hidden="true">
-      ${canEdit?action('edit','edit-2'):''}${canDelete?action('delete','trash-2'):''}</div>`;
+      ${canRepeat?action('repeat','copy',mixedText('ใช้ซ้ำ','Reuse'),mixedText('ใช้รายการนี้อีกครั้ง','Use this expense again')):''}${canEdit?action('edit','edit-2',t('edit')):''}${canDelete?action('delete','trash-2',t('delete')):''}</div>`;
   }
   function activateHistoryDrawerAction(button){
     const shell=button.closest('.history-swipe-shell');
     if(!shell || shell!==historySwipeOpenShell || !shell.classList.contains('is-edit-open') ||
         shell.querySelector('.zchat-swiping') || !tc('view-history')?.classList.contains('active'))return;
-    const action=button.dataset.historyDrawerAction;
-    if(action!=='edit' && action!=='delete')return;
-    const original=shell.querySelector('[data-history-action="'+action+'"]');
+    const id=shell.querySelector('.history-chat-swipeable')?.dataset.hid;
+    if(!id)return;
     closeHistorySwipeDrawer();
-    original?.click(); // Keep edit/delete availability, validation and confirmation identical.
+    switch(button.dataset.historyDrawerAction){
+      case 'repeat': repeatExpense(id); break;
+      case 'edit': editRecord(id); break;
+      case 'delete': deleteRecord(id); break;
+    }
   }
 
   function historyBillChatAction(){
@@ -15856,6 +15874,7 @@ function settlementRowsSignature(rows) {
     // Refund and Topup ห้ามแก้ไข (เป็น batch operation)
     const canEdit = !isTopup && !isRefund && !h.brokenMixed;
     const canDelete = !h.brokenMixed;
+    const canRepeat = h.type === 'Expense' && !h.brokenMixed;
     const legValue = amount => h.currency === 'THB' ? baht(amount, 2) : fmt(amount) + ' ' + h.currency;
     const sources = h.mixedPoolAmount ? `<div class="flex gap-1.5 flex-wrap mt-2 text-xs">
       <span class="accent-bg-soft text-main py-1 px-2 rounded-lg">🏦 ${mixedText('กองกลาง','Pool')} ${escapeHtml(legValue(h.mixedPoolAmount))}</span>
@@ -15871,20 +15890,21 @@ function settlementRowsSignature(rows) {
 
     const review = historyReviewStatus(h, marks, viewer);
     const canDiscuss = tripChatBillEligible(h) && tripChatAccess();
-    const canSwipe = canDiscuss || canEdit || canDelete;
+    const hasActions = canRepeat || canEdit || canDelete;
+    const canSwipe = canDiscuss || hasActions;
     const hasReceipt = expenseReceiptEligible(h);
     const itemTitle = escapeHtml(h.item), hasPhoto=hasReceipt && !!zphotoMedia(h.receiptPhoto);
     const photoLabel=hasPhoto?escapeHtml(mixedText('มีรูปแนบ','Photo attached')):'';
     const receiptTitle = escapeHtml(mixedText('ดูสลิป ','View receipt for ') + h.item);
     const card = `
-      <div data-hid="${escapeHtml(String(h.id))}" data-review-outline="${review}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 history-review-card${kindClass}${canSwipe ? ' history-chat-swipeable' : ''}${canDiscuss ? '' : ' card-hover'}${hasReceipt ? ' history-receipt-card' : ''}${flashCls}"${flashStyle}${hasReceipt ? ' onclick="showHistoryReceipt(event,this)"' : ''}>
+      <div data-hid="${escapeHtml(String(h.id))}" data-review-outline="${review}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 history-review-card${kindClass}${canSwipe ? ' history-chat-swipeable' : ''}${canDiscuss ? '' : ' card-hover'}${hasReceipt ? ' history-receipt-card' : ''}${flashCls}"${flashStyle}${hasReceipt ? ' onclick="showHistoryReceipt(event,this)"' : hasActions ? ' tabindex="0" aria-keyshortcuts="ArrowLeft"' : ''}>
         <div class="history-review-rail zp-static-control">
           <div class="w-10 h-10 rounded-full flex items-center justify-center text-xl ${iconBgClass} shrink-0">${cIcon}</div>
           ${historyReviewButton(h, review)}
         </div>
         <div class="flex-1 min-w-0">
           <div class="flex justify-between items-start mb-0.5 gap-2">
-            <h4 class="font-bold text-main text-sm truncate flex-1">${hasReceipt ? `<button type="button" class="history-receipt-trigger" aria-haspopup="dialog" aria-label="${receiptTitle}">${itemTitle}</button>` : itemTitle}</h4>
+            <h4 class="font-bold text-main text-sm truncate flex-1">${hasReceipt ? `<button type="button" class="history-receipt-trigger" aria-haspopup="dialog" aria-keyshortcuts="ArrowLeft" aria-label="${receiptTitle}">${itemTitle}</button>` : itemTitle}</h4>
             <div class="text-right shrink-0${hasPhoto?' history-card-amount-with-photo':''}">
               ${hasPhoto?`<span class="history-photo-indicator" role="img" aria-label="${photoLabel}" title="${photoLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>`:''}
               <span class="font-bold ${amountClass} text-sm whitespace-nowrap">${amountStr}</span>
@@ -15898,23 +15918,12 @@ function settlementRowsSignature(rows) {
           </div>
           ${sources}
           ${noteHtml}
-          <div class="flex flex-wrap justify-between items-center gap-y-1 pt-2 mt-2 border-t border-themed zp-static-control">
-            <span class="text-[10px] text-muted mr-2">${time}</span>
-            <div class="flex flex-wrap justify-end items-center gap-1 ml-auto">
-              ${h.type === 'Expense' && !h.brokenMixed ? `<button type="button" onclick="repeatExpense(this.closest('[data-hid]').dataset.hid)" class="surface-2 text-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium whitespace-nowrap">
-                <i data-lucide="copy" class="h-3 w-3" aria-hidden="true"></i> ${getLang() === 'en' ? 'Use again' : 'ใช้รายการนี้อีกครั้ง'}
-              </button>` : ''}
-              ${canEdit ? `<button type="button" data-history-action="edit" onclick="editRecord('${String(h.id).replace(/'/g, "\\'")}')" class="accent-bg-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium">
-                <i data-lucide="edit-2" class="h-3 w-3"></i> ${t('edit')}
-              </button>` : ''}
-              ${canDelete ? `<button type="button" data-history-action="delete" onclick="deleteRecord('${String(h.id).replace(/'/g, "\\'")}')" class="danger-bg-soft px-2 py-1 rounded-md flex items-center gap-1 text-[10px] font-medium">
-                <i data-lucide="trash-2" class="h-3 w-3"></i> ${t('delete')}
-              </button>` : ''}
-            </div>
+          <div class="pt-2 mt-2 border-t border-themed zp-static-control">
+            <span class="text-[10px] text-muted">${time}</span>
           </div>
         </div>
       </div>`;
-    return canSwipe ? `<div class="history-swipe-shell">${canDiscuss?historyBillChatAction():''}${canEdit || canDelete?historyBillEditActions(canEdit,canDelete):''}${card}</div>` : card;
+    return canSwipe ? `<div class="history-swipe-shell">${canDiscuss?historyBillChatAction():''}${hasActions?historyBillEditActions(canRepeat,canEdit,canDelete):''}${card}</div>` : card;
   }
 
   // ============ RENDER: Friends / Categories ============
