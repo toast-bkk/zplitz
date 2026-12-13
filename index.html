@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.21">
+  <meta name="zplitz-build" content="v4.22">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1564,7 +1564,7 @@
     .expense-slip-paper {
       position:relative; padding-bottom:7px; transform-origin:50% 18%;
       filter:drop-shadow(0 16px 24px rgba(22,17,13,.23));
-      animation:receiptFlutterIn 460ms cubic-bezier(.25,.69,.32,1) both;
+      animation:receiptFlutterIn 540ms linear backwards;
     }
     .expense-slip-paper::before {
       content:""; position:absolute; z-index:2; inset:0; pointer-events:none; opacity:0;
@@ -1589,13 +1589,19 @@
     }
     @keyframes receiptFadeIn { from { opacity:0; } to { opacity:1; } }
     @keyframes receiptFadeOut { 0%,38% { opacity:1; } to { opacity:0; } }
+    /* Follow one broad sway, then settle; no repeated ease-out at each pose. */
     @keyframes receiptFlutterIn {
-      0%   { opacity:0; transform:perspective(760px) translate3d(-29px,-64px,0) rotate(-10deg) rotateX(-28deg) rotateY(14deg) scale(.91,.87); }
-      24%  { opacity:.95; transform:perspective(760px) translate3d(14px,-29px,0) rotate(6deg) rotateX(-11deg) rotateY(-15deg) scale(.98,.95); }
-      51%  { opacity:1; transform:perspective(760px) translate3d(-9px,-6px,0) rotate(-3.6deg) rotateX(8deg) rotateY(10deg) scale(1,.99); }
-      74%  { opacity:1; transform:perspective(760px) translate3d(4px,2px,0) rotate(1.5deg) rotateX(-4deg) rotateY(-4deg) scale(1,1.01); }
-      89%  { opacity:1; transform:perspective(760px) translate3d(-1px,0,0) rotate(-.4deg) rotateX(1deg) rotateY(1deg); }
-      100% { opacity:1; transform:none; }
+      0%   { opacity:0; transform:perspective(900px) translate(-25px,-56px) rotate(-8deg) rotateX(-16deg) rotateY(11deg) scale(.96,.94); }
+      10%  { opacity:.34; transform:perspective(900px) translate(-16px,-43px) rotate(-5.7deg) rotateX(-11deg) rotateY(7deg) scale(.974,.955); }
+      20%  { opacity:.72; transform:perspective(900px) translate(-5px,-29px) rotate(-2.5deg) rotateX(-6.3deg) rotateY(1.6deg) scale(.985,.97); }
+      30%  { opacity:.94; transform:perspective(900px) translate(4px,-17px) rotate(.5deg) rotateX(-1.3deg) rotateY(-3.5deg) scale(.994,.983); }
+      40%  { opacity:1; transform:perspective(900px) translate(8px,-8px) rotate(2.4deg) rotateX(2.1deg) rotateY(-5.3deg) scale(1,.993); }
+      50%  { opacity:1; transform:perspective(900px) translate(7px,-3px) rotate(2.2deg) rotateX(3.2deg) rotateY(-4.6deg) scale(1.002,1); }
+      60%  { opacity:1; transform:perspective(900px) translate(4px,.2px) rotate(1.3deg) rotateX(2.6deg) rotateY(-2.7deg) scale(1.002,1.002); }
+      70%  { opacity:1; transform:perspective(900px) translate(1px,.9px) rotate(.4deg) rotateX(1.6deg) rotateY(-.9deg) scale(1.001,1.002); }
+      80%  { opacity:1; transform:perspective(900px) translate(-.5px,.6px) rotate(-.12deg) rotateX(.6deg) rotateY(.15deg) scale(1,1.001); }
+      90%  { opacity:1; transform:perspective(900px) translate(-.3px,.15px) rotate(-.14deg) rotateX(.1deg) rotateY(.18deg) scale(1); }
+      100% { opacity:1; transform:perspective(900px) translate(0,0) rotate(0) rotateX(0) rotateY(0) scale(1); }
     }
     @keyframes receiptCreases {
       0%,8% { opacity:0; }
