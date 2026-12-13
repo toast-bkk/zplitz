@@ -2,7 +2,8 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.22">
+  <meta name="zplitz-build" content="v4.23">
+  <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -868,6 +869,42 @@
     .zchat-draft { resize:none; min-height:44px; max-height:115px; line-height:1.35; }
     .zchat-send { flex:0 0 auto; min-width:44px; min-height:44px; padding:5px 11px; border-radius:22px; font-size:13px; font-weight:700; }
     .zchat-send:disabled { opacity:.55; cursor:default; }
+    #zphotoChoose[hidden], #zphotoDraft[hidden], #zphotoViewer:not([open]), #zphotoAccessButton[hidden] { display:none; }
+    #zphotoAccess {
+      width:min(340px,calc(100% - 32px)); padding:18px; margin:auto; border:1px solid var(--border); border-radius:16px;
+      color:var(--text); background:var(--surface);
+    }
+    #zphotoAccess::backdrop { background:rgba(22,17,13,.55); }
+    #zphotoAccess form { display:grid; gap:10px; }
+    #zphotoAccess h3 { font-weight:750; }
+    #zphotoAccess label,#zphotoAccessStatus { color:var(--text-2); font-size:12px; }
+    #zphotoAccessCode { width:100%; letter-spacing:.02em; font-size:16px; padding:7px; border-radius:8px; }
+    #zphotoAccess footer { display:flex; justify-content:flex-end; gap:7px; }
+    #zphotoAccess footer button { min-height:42px; padding-inline:10px; border-radius:10px; }
+    #zphotoAccessButton { align-self:start; justify-self:start; }
+    .zphoto-choose {
+      display:grid; place-items:center; flex:none; width:44px; height:44px; border-radius:50%;
+      background:var(--primary-soft); color:var(--primary); border:1px solid var(--border);
+    }
+    .zphoto-choose:disabled, .zphoto-remove:disabled { opacity:.55; cursor:default; }
+    .zphoto-choose svg { width:20px; height:20px; }
+    .zphoto-draft { display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:12px; background:var(--surface-2); }
+    .zphoto-draft-image { width:40px; height:40px; border-radius:7px; object-fit:cover; }
+    .zphoto-draft-label { flex:1; color:var(--text-2); font-size:12px; }
+    .zphoto-remove { width:40px; height:40px; font-size:22px; color:var(--text-2); }
+    .zphoto-bubble {
+      display:grid; place-items:center; width:min(205px,52vw); max-width:100%; border-radius:9px;
+      overflow:hidden; position:relative; margin-block:2px; background:var(--surface-2); color:var(--text-2);
+    }
+    .zphoto-hint { font-size:12px; padding:8px; text-align:center; }
+    .zphoto-thumbnail { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    #zphotoViewer { padding:52px 12px 16px; margin:auto; inset:0; background:transparent; color:white; border:none; max-width:100vw; max-height:100dvh; }
+    #zphotoViewer::backdrop { background:rgba(12,10,9,.93); }
+    #zphotoFull { display:block; margin:auto; max-width:calc(100vw - 24px); max-height:calc(100dvh - 72px); object-fit:contain; }
+    #zphotoClose {
+      position:absolute; inset:4px 12px auto auto; min-width:44px; min-height:44px; border-radius:50%;
+      background:#3a352f; font-size:23px; line-height:1; color:white;
+    }
     @media (max-width:355px) {
       .zchat-list { padding-inline:10px; }
       .zchat-group { padding-inline-start:34px; }
@@ -3910,11 +3947,33 @@
   <form id="zchatForm" class="zchat-form" onsubmit="sendZChat(event)">
     <button type="button" id="zchatChooseName" class="zchat-quiet-btn" onclick="openMePicker({forChat:true})" data-i18n="zc_choose_name" hidden>เลือกชื่อของคุณ</button>
     <div id="zchatCardDraft" class="zchat-card-draft" tabindex="-1" hidden></div>
+    <button type="button" id="zphotoAccessButton" class="zchat-quiet-btn" onclick="openZPhotoAccess()" hidden></button>
+    <div id="zphotoDraft" class="zphoto-draft" hidden></div>
     <div class="zchat-composer">
+      <button type="button" id="zphotoChoose" class="zphoto-choose" aria-label="แนบรูป" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.4"/><path d="m4 17 4-4 3 3 4-5 5 6"/></svg>
+      </button>
+      <input id="zphotoFile" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden>
       <textarea id="zchatDraft" class="input-themed zchat-draft" rows="1" maxlength="1000" data-i18n-placeholder="zchat_placeholder" placeholder="พิมพ์ข้อความ..." aria-label="ข้อความ"></textarea>
       <button id="zchatSend" type="submit" class="btn-primary zchat-send" data-i18n="zchat_send">ส่ง</button>
     </div>
   </form>
+  <dialog id="zphotoViewer" aria-label="รูปในแชท">
+    <button type="button" id="zphotoClose" aria-label="ปิดรูป" onclick="closeZPhoto()" autofocus>×</button>
+    <img id="zphotoFull" alt="">
+  </dialog>
+  <dialog id="zphotoAccess" aria-labelledby="zphotoAccessTitle">
+    <form onsubmit="submitZPhotoAccess(event)">
+      <h3 id="zphotoAccessTitle">สิทธิ์ดูรูป</h3>
+      <label id="zphotoAccessLabel" for="zphotoAccessCode"></label>
+      <input id="zphotoAccessCode" type="text" class="input-themed" maxlength="43" autocapitalize="off" autocomplete="off" spellcheck="false">
+      <p id="zphotoAccessStatus" role="status"></p>
+      <footer>
+        <button type="button" onclick="this.closest('dialog').close()" class="zchat-quiet-btn" data-i18n="cancel">ยกเลิก</button>
+        <button id="zphotoAccessAction" type="submit" class="btn-primary">ยืนยัน</button>
+      </footer>
+    </form>
+  </dialog>
 </main>
 
 <main id="view-plan" class="page-view w-full max-w-md mx-auto p-4 space-y-3">
@@ -9296,6 +9355,7 @@ function settlementRowsSignature(rows) {
   const pinRegex = /^\d{4,6}$/;
   const screenBytes = new TextEncoder();
   function screenPinRecord(v) {
+    if(v?.v===2 && v.len===6 && typeof v.salt==='string' && /^[A-Za-z0-9_-]{32}$/.test(v.salt))return {v:2,salt:v.salt,len:6};
     return v?.v===1 && typeof v.salt==='string' && /^[a-f0-9]{32}$/.test(v.salt) &&
       typeof v.hash==='string' && /^[a-f0-9]{64}$/.test(v.hash)
       ? {v:1,salt:v.salt,hash:v.hash,...(v.len===6?{len:6}:{})} : null;
@@ -9406,7 +9466,13 @@ function settlementRowsSignature(rows) {
     const pin=gate.digits;
     gate.busy=true;screenPadPaint(gate);error.textContent='';
     try{
-      if(await screenPinHash(pin,gate.pin.salt)!==gate.pin.hash){
+      let match;
+      if(gate.pin.v===2){
+        const state=await zphotoRequest(gate.id,'access');
+        match=state.owner===true || (state.allowed && state.version===gate.pin.salt) ||
+          await verifyZPhotoPin(gate.id,gate.pin.salt,pin);
+      }else match=await screenPinHash(pin,gate.pin.salt)===gate.pin.hash;
+      if(!match){
         if(screenPinGate!==gate)return;
         gate.tries++;
         if(gate.tries>=5){gate.tries=0;gate.until=Date.now()+20000;}
@@ -9417,7 +9483,9 @@ function settlementRowsSignature(rows) {
       screenRemember(gate.id,gate.pin.salt);
       closeScreenPinGate();
       gate.resume();
-    }catch{if(screenPinGate===gate)error.textContent=t('sp_unavailable');}
+    }catch(e){if(screenPinGate===gate)error.textContent=e.code==='rate'
+      ? zchatCopy('ลองหลายครั้งเกินไป กรุณารอสักพัก','Too many attempts. Try again later.')
+      : t('sp_unavailable');}
     finally{if(screenPinGate===gate){gate.busy=false;gate.digits='';screenPadPaint(gate);}}
   }
   function updateScreenPinControl() {
@@ -9441,12 +9509,18 @@ function settlementRowsSignature(rows) {
     if(!isOnline())return showToast(t('sp_online'),'error');
     const prior=screenPinRecord(trip.screenPin);
     if(intent==='remove' && !prior)return;
-    const setup=screenPinSetup={id:String(trip.id),prior,hadChat:tripChatEnabled(trip),intent,len:prior?prior.len:6,step:prior?'verify':'new',first:'',digits:'',busy:false};
+    const id=String(trip.id);
+    if((intent==='photo' || prior?.v===2) && !zphotoAccess.get(id)?.owner){
+      if(zphotoEndpoint)syncZPhotoAccess(id,{force:true});
+      return showToast(zchatCopy('เฉพาะเจ้าของเท่านั้นที่จัดการ PIN นี้ได้','Only the owner can manage this PIN.'),'info');
+    }
+    const setup=screenPinSetup={id,prior,hadChat:tripChatEnabled(trip),intent,len:prior?prior.len:6,
+      step:prior?(prior.v===2 && intent!=='remove'?'new':'verify'):'new',first:'',digits:'',busy:false};
     sp('screenPinGateName').textContent=trip.name||'';
     sp('screenPinBack').textContent=t('cancel');
     sp('screenPinRemove').hidden=true;
     sp('screenPinRemove').textContent=t(setup.hadChat?'sp_disable_with_chat':'sp_disable');
-    screenPadOpen(setup,prior?'sp_current':'sp_new6',prior&&!prior.len?'sp_legacy_hint':'sp_note');
+    screenPadOpen(setup,setup.step==='verify'?'sp_current':'sp_new6',prior&&!prior.len?'sp_legacy_hint':'sp_note');
   }
   function showScreenPinRemoval(s) {
     s.step='remove-confirm';
@@ -9461,7 +9535,8 @@ function settlementRowsSignature(rows) {
     if(s.step==='verify'){
       s.busy=true;screenPadPaint(s);
       try{
-        const match=await screenPinHash(entered,s.prior.salt)===s.prior.hash;
+        const match=s.prior.v===2 ? ((await zphotoRequest(s.id,'access')).owner===true)
+          : await screenPinHash(entered,s.prior.salt)===s.prior.hash;
         if(screenPinSetup!==s)return;
         if(!match){screenPadRender(s,'sp_current',s.len?'sp_note':'sp_legacy_hint');error.textContent=t('sp_wrong');return;}
         if(s.intent==='remove'){showScreenPinRemoval(s);return;}
@@ -9490,7 +9565,14 @@ function settlementRowsSignature(rows) {
     s.busy=true;s.saving=true;screenPadPaint(s);sp('screenPinRemove').disabled=true;
     try{
       let pin=null;
-      if(!remove){
+      const withPhotos=s.prior?.v===2 || s.intent==='photo';
+      if(withPhotos){
+        const result=await zphotoRequest(s.id,remove?'removePin':'setPin',remove?{}:{pin:s.first});
+        if(!remove){
+          if(typeof result.version!=='string' || !/^[A-Za-z0-9_-]{32}$/.test(result.version))throw Error('PIN version unavailable');
+          pin={v:2,salt:result.version,len:6};
+        }
+      }else if(!remove){
         const salt=screenHex(crypto.getRandomValues(new Uint8Array(16)));
         pin={v:1,salt,len:6,hash:await screenPinHash(s.first,salt)};
       }
@@ -9499,7 +9581,9 @@ function settlementRowsSignature(rows) {
       screenRemember(s.id,pin?.salt||null);
       closeScreenPinGate();
       if(String(appState.activeTripId)!==s.id)return;
-      appState=res;updateAllUI();
+      appState=res;
+      if(withPhotos){zphotoAccess.delete(s.id);syncZPhotoAccess(s.id,{force:true});}
+      updateAllUI();
       showToast(t(remove?(s.hadChat?'sp_removed_with_chat':'sp_removed'):'sp_saved'),'success');
     }catch{
       if(screenPinSetup===s){
@@ -9692,13 +9776,294 @@ function settlementRowsSignature(rows) {
     }
     return m=>m.memberId==null ? names.get(tcName(m.name))===member : !!id && m.memberId===id;
   }
+  // Only the configured, trip-authorized provider may serve private photo bytes.
+  // A chat row carries dimensions and an opaque reference, never a URL or file bytes.
+  const zphotoDrafts=new Map(), zphotoPicking=new Set();
+  const zphotoLimit=420*1024;
+  let zphotoRender=null, zphotoViewerUrl=null;
+  function zphotoMedia(value) {
+    const id=value?.id, w=value?.w, h=value?.h;
+    if(typeof id!=='string' || !/^[A-Za-z0-9_-]{24,64}$/.test(id) ||
+       !Number.isInteger(w) || !Number.isInteger(h) || w<1 || h<1 || w>1600 || h>1600)return null;
+    return {id,w,h};
+  }
+  function zphotoProvider(trip) {
+    const p=window.zplitzPrivatePhotoProvider;
+    try { return p?.available(trip)===true && typeof p.upload==='function' && typeof p.read==='function' ? p : null; }
+    catch { return null; }
+  }
+  function paintZPhotoDraft() {
+    const trip=tripChatDraftId, p=trip && zphotoProvider(trip);
+    const button=tc('zphotoChoose'), file=tc('zphotoFile'), holder=tc('zphotoDraft');
+    if(!button || !file || !holder)return;
+    const d=zphotoDrafts.get(trip), busy=!!tripChatWatch?.busy;
+    button.hidden=!p;
+    button.disabled=!p || busy || !!tripChatPhase || !tripChatMember() || zphotoPicking.has(trip);
+    button.ariaLabel=zchatCopy('แนบรูป','Attach a photo');
+    holder.hidden=!d;
+    holder.replaceChildren();
+    if(d){
+      const image=tripChatEl('img','zphoto-draft-image');
+      image.alt='';
+      image.src=d.url;
+      const state=tripChatEl('span','zphoto-draft-label',d.uploading
+        ? zchatCopy('กำลังอัปโหลดรูป…','Uploading photo…')
+        : zchatCopy('พร้อมส่งรูป','Photo ready'));
+      state.setAttribute('role','status');
+      const x=tripChatEl('button','zphoto-remove','×');x.type='button';x.disabled=busy;
+      x.ariaLabel=zchatCopy('เอารูปออก','Remove photo');
+      x.addEventListener('click',()=>{if(!tripChatWatch?.busy){dropZPhotoDraft(trip,d);paintTripChatIdentity();}});
+      holder.append(image,state,x);
+    }
+  }
+  function dropZPhotoDraft(trip,d) {
+    if(zphotoDrafts.get(trip)!==d)return;
+    zphotoDrafts.delete(trip);URL.revokeObjectURL(d.url);
+  }
+  async function prepareZPhoto(file) {
+    if(file.size<1 || file.size>20*1024*1024)throw Error('size');
+    const url=URL.createObjectURL(file);
+    try {
+      const image=new Image();
+      await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('image decode'));image.src=url;});
+      if(!image.naturalWidth || !image.naturalHeight || image.naturalWidth*image.naturalHeight>48e6)throw Error('size');
+      const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{alpha:false});
+      if(!ctx)throw Error('canvas');
+      for(const [longSide,quality] of [[1600,.81],[1600,.72],[1400,.72],[1200,.68],[960,.65]]){
+        const scale=Math.min(1,longSide/Math.max(image.naturalWidth,image.naturalHeight));
+        canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(image,0,0,canvas.width,canvas.height);
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+        if(blob?.type==='image/jpeg' && blob.size>0 && blob.size<=zphotoLimit)return {blob,w:canvas.width,h:canvas.height};
+      }
+      throw Error('size');
+    } finally {URL.revokeObjectURL(url);}
+  }
+  function initZPhotoDraft() {
+    const choose=tc('zphotoChoose'),input=tc('zphotoFile');
+    choose?.addEventListener('click',()=>{
+      if(choose.disabled || !tripChatAccess())return;
+      input.dataset.trip=tripChatDraftId;
+      input.click();
+    });
+    input?.addEventListener('change',async()=>{
+      const trip=input.dataset.trip, [file]=input.files;
+      if(!file || !tripChatAccess() || trip!==tripChatDraftId || !zphotoProvider(trip) || zphotoPicking.has(trip))return;
+      zphotoPicking.add(trip);paintTripChatIdentity();
+      try {
+        const d=await prepareZPhoto(file);
+        if(trip!==tripChatDraftId || !tripChatTabOpen() || !tripChatAccess() || !zphotoProvider(trip))return;
+        if(zphotoDrafts.has(trip))dropZPhotoDraft(trip,zphotoDrafts.get(trip));
+        zphotoDrafts.set(trip,{...d,url:URL.createObjectURL(d.blob),uploading:false,key:crypto.randomUUID()});
+      } catch {
+        if(trip===tripChatDraftId && tripChatTabOpen())showToast(zchatCopy(
+          'เปิดรูปนี้ไม่ได้ ลองเลือกรูป JPEG ที่เล็กลง','Could not open this image. Try a smaller JPEG.'),'info');
+      } finally {input.value='';zphotoPicking.delete(trip);paintTripChatIdentity();}
+    });
+  }
+  function closeZPhoto() { tc('zphotoViewer')?.close(); }
+  function clearZPhotoViews(closeViewer=true) {
+    const state=zphotoRender;
+    zphotoRender=null;
+    if(closeViewer)closeZPhoto();
+    if(!state)return;
+    state.controller.abort();state.observer?.disconnect();
+    for(const url of state.urls)URL.revokeObjectURL(url);
+  }
+  function openZPhoto(blob,trip) {
+    if(!tripChatAccess() || !tripChatTabOpen() || trip!==String(appState.activeTripId) || !zphotoProvider(trip))return;
+    const dialog=tc('zphotoViewer'),img=tc('zphotoFull');
+    if(!dialog || typeof dialog.showModal!=='function')return;
+    tc('zphotoClose').ariaLabel=zchatCopy('ปิดรูป','Close photo');
+    dialog.ariaLabel=zchatCopy('ดูรูปเต็มจอ','Full-size photo');
+    img.alt=zchatCopy('รูปในแชททริป','Trip chat photo');
+    if(zphotoViewerUrl)URL.revokeObjectURL(zphotoViewerUrl);
+    zphotoViewerUrl=URL.createObjectURL(blob);
+    img.src=zphotoViewerUrl;
+    if(!dialog.open)dialog.showModal();
+  }
+  function beginZPhotoViews(list) {
+    clearZPhotoViews(false);
+    const state=zphotoRender={controller:new AbortController(),urls:new Set(),observer:null};
+    if('IntersectionObserver' in window)state.observer=new IntersectionObserver(entries=>{
+      for(const ent of entries)if(ent.isIntersecting){
+        state.observer.unobserve(ent.target);
+        ent.target.zphotoLoad?.();
+      }
+    },{root:list,rootMargin:'80px 0px'});
+    return state;
+  }
+  function renderZPhoto(photo,trip,state) {
+    const btn=tripChatEl('button','zphoto-bubble'); btn.type='button';
+    btn.style.aspectRatio=String(Math.max(.75,Math.min(1.65,photo.w/photo.h)));
+    const hint=tripChatEl('span','zphoto-hint',zchatCopy('กำลังโหลดรูป…','Loading photo…'));
+    btn.append(hint);
+    let imageBlob=null,loading=false;
+    const active=()=>state===zphotoRender && tripChatAccess() && tripChatTabOpen() && trip===String(appState.activeTripId);
+    btn.zphotoLoad=async()=>{
+      if(!active() || !btn.isConnected || loading || imageBlob)return;
+      const provider=zphotoProvider(trip);
+      if(!provider){hint.textContent=zchatCopy('ยังดูรูปนี้ไม่ได้','Photo access unavailable');return;}
+      loading=true;
+      hint.textContent=zchatCopy('กำลังโหลดรูป…','Loading photo…');
+      try {
+        const blob=await provider.read({trip,photo:photo.id,signal:state.controller.signal});
+        if(!active() || !btn.isConnected)return;
+        if(!(blob instanceof Blob) || blob.type!=='image/jpeg' || blob.size<1 || blob.size>zphotoLimit)throw Error('invalid photo payload');
+        const src=URL.createObjectURL(blob), img=tripChatEl('img','zphoto-thumbnail');
+        state.urls.add(src);img.alt='';img.src=src;
+        await img.decode();
+        if(!active() || !btn.isConnected)return;
+        imageBlob=blob;btn.replaceChildren(img);btn.ariaLabel=zchatCopy('แตะดูรูปเต็มจอ','View photo');
+      }catch{
+        if(active() && btn.isConnected)hint.textContent=zchatCopy('แตะเพื่อลองโหลดรูปอีกครั้ง','Tap to retry loading photo');
+      }finally {loading=false;}
+    };
+    btn.addEventListener('click',()=>imageBlob?openZPhoto(imageBlob,trip):btn.zphotoLoad());
+    if(state.observer)state.observer.observe(btn);
+    else requestAnimationFrame(btn.zphotoLoad);
+    return btn;
+  }
+  // The fixed HTTPS endpoint returns encrypted media and per-photo keys only for approved devices.
+  const zphotoEndpoint=document.querySelector('meta[name="zplitz-photo-api"]')?.content.trim();
+  const zphotoAccess=new Map(), zphotoAccessLoads=new Map(), zphotoEncoder=new TextEncoder();
+  function zphotoFailure(code){return Object.assign(Error('Private photo service unavailable'),{code});}
+  async function zphotoRequest(trip,op,data={},signal){
+    if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(zphotoEndpoint||'')||
+      !/^[A-Za-z0-9_-]{1,100}$/.test(trip))throw zphotoFailure('unavailable');
+    const u=firebase.auth().currentUser;
+    if(!u)throw zphotoFailure('auth');
+    const token=await u.getIdToken();
+    const rsp=await fetch(zphotoEndpoint,{method:'POST',credentials:'omit',mode:'cors',cache:'no-store',signal,
+      headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({...data,op,trip,token})});
+    if(!rsp.ok)throw zphotoFailure('unavailable');
+    const result=await rsp.json();
+    if(result.ok!==true)throw zphotoFailure(result.error||'unavailable');
+    return result;
+  }
+  function zphotoAAD(trip,id){return zphotoEncoder.encode(JSON.stringify(['zplitz-photo-v1',trip,id]));}
+  function zphotoBase64(bytes){
+    let str='';for(let i=0;i<bytes.length;i+=16384)str+=String.fromCharCode(...bytes.subarray(i,i+16384));
+    return btoa(str);
+  }
+  const zphotoUnbase64=s=>Uint8Array.from(atob(s),ch=>ch.charCodeAt(0));
+  async function zphotoCipher(secret,usage){
+    const raw=zphotoUnbase64(secret);
+    if(raw.length!==32)throw zphotoFailure('unavailable');
+    return crypto.subtle.importKey('raw',raw,'AES-GCM',false,[usage]);
+  }
+  function syncZPhotoAccess(trip,{force=false}={}){
+    if(!zphotoEndpoint || !trip)return;
+    const uid=firebase.auth().currentUser?.uid;
+    if(!uid)return;
+    const localVersion=()=>{const p=screenPinRecord(screenTrip(appState,trip)?.screenPin);return p?.v===2?p.salt:null;};
+    const marker=localVersion(), cached=zphotoAccess.get(trip), pending=zphotoAccessLoads.get(trip);
+    if(!force && cached?.uid===uid && cached.marker===marker)return;
+    if(pending?.uid===uid && pending.marker===marker && !force)return pending.request;
+    const request=zphotoRequest(trip,'access').then(info=>{
+      if(zphotoAccessLoads.get(trip)?.request!==request || firebase.auth().currentUser?.uid!==uid || localVersion()!==marker)return;
+      zphotoAccess.set(trip,{allowed:info.allowed===true,owner:info.owner===true,ownerReady:info.ownerReady===true,
+        pinEnabled:info.pinEnabled===true,version:info.version,uid,marker});
+      if(tripChatTabOpen() && trip===tripChatDraftId){
+        paintTripChatIdentity();
+        if(tripChatWatch?.rows)renderTripChat(tripChatWatch.rows);
+      }
+    }).catch(()=>{}).finally(()=>{if(zphotoAccessLoads.get(trip)?.request===request)zphotoAccessLoads.delete(trip);});
+    zphotoAccessLoads.set(trip,{uid,marker,request});
+    return request;
+  }
+  if(zphotoEndpoint)window.zplitzPrivatePhotoProvider={
+    available:trip=>{
+      const access=zphotoAccess.get(trip), pin=screenPinRecord(screenTrip(appState,trip)?.screenPin);
+      return access?.allowed===true && access.uid===firebase.auth().currentUser?.uid &&
+        pin?.v===2 && pin.salt===access.version;
+    },
+    async upload({trip,key,blob,w,h}){
+      const p=await zphotoRequest(trip,'prepare',{request:key,w,h});
+      if(!/^[a-f0-9]{32}$/.test(p.id||''))throw zphotoFailure('unavailable');
+      if(p.saved)return {id:p.id,w,h};
+      const iv=crypto.getRandomValues(new Uint8Array(12));
+      const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:zphotoAAD(trip,p.id)},
+        await zphotoCipher(p.key,'encrypt'),await blob.arrayBuffer()));
+      const clearIv=new Uint8Array(iv.length+cipher.length);clearIv.set(iv);clearIv.set(cipher,iv.length);
+      const info=await zphotoRequest(trip,'store',{request:key,w,h,bytes:zphotoBase64(clearIv)});
+      if(info.id!==p.id||info.w!==w||info.h!==h)throw zphotoFailure('unavailable');
+      return {id:info.id,w,h};
+    },
+    async read({trip,photo,signal}){
+      const info=await zphotoRequest(trip,'read',{id:photo},signal);
+      if(typeof info.bytes!=='string'||info.bytes.length>574000)throw zphotoFailure('unavailable');
+      const bytes=zphotoUnbase64(info.bytes);
+      if(bytes.length<29||bytes.length>zphotoLimit+28)throw zphotoFailure('unavailable');
+      const image=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:zphotoAAD(trip,photo)},
+        await zphotoCipher(info.key,'decrypt'),bytes.slice(12));
+      return new Blob([image],{type:'image/jpeg'});
+    }
+  };
+  // Owner connects a device once; recipients only use the trip PIN, never this private setup code.
+  function paintZPhotoAccess(){
+    const button=tc('zphotoAccessButton'), trip=tripChatDraftId;
+    if(!button)return;
+    const a=zphotoAccess.get(trip), pin=screenPinRecord(screenTrip(appState,trip)?.screenPin);
+    button.hidden=!zphotoEndpoint || !a || (a.ownerReady && !a.owner) ||
+      (!!a.owner && a.pinEnabled && pin?.v===2 && pin.salt===a.version);
+    button.textContent=a?.owner?zchatCopy('ตั้ง PIN สำหรับรูป','Set trip PIN for photos'):zchatCopy('เชื่อม Drive ของเจ้าของ','Connect owner Drive');
+  }
+  function openZPhotoAccess(){
+    const trip=tripChatDraftId, a=zphotoAccess.get(trip), view=tc('zphotoAccess');
+    if(!a || !tripChatAccess() || trip!==String(appState.activeTripId) || !view || view.open)return;
+    if(a.owner)return openScreenPinSettings('photo');
+    if(a.ownerReady)return;
+    view.dataset.trip=trip;
+    tc('zphotoAccessTitle').textContent=zchatCopy('เชื่อม Drive ของเจ้าของ','Connect owner Drive');
+    tc('zphotoAccessLabel').textContent=zchatCopy('ใส่รหัสเชื่อมของเจ้าของที่ได้รับครั้งเดียว','Enter the one-time owner activation code');
+    const field=tc('zphotoAccessCode');field.hidden=false;field.value='';field.readOnly=false;
+    tc('zphotoAccessStatus').textContent='';
+    tc('zphotoAccessAction').textContent=zchatCopy('เชื่อม Drive','Connect Drive');
+    tc('zphotoAccessAction').disabled=false;view.showModal();field.focus();
+  }
+  async function submitZPhotoAccess(event){
+    event.preventDefault();
+    const host=tc('zphotoAccess'), trip=host.dataset.trip, field=tc('zphotoAccessCode');
+    const btn=tc('zphotoAccessAction'), status=tc('zphotoAccessStatus'), value=field.value.trim();
+    if(!host.open || !tripChatAccess() || trip!==String(appState.activeTripId) || btn.disabled)return;
+    if(!/^[A-Za-z0-9_-]{43}$/.test(value)){status.textContent=zchatCopy('ตรวจรหัสเชื่อมอีกครั้ง','Check the activation code');return;}
+    btn.disabled=true;
+    try{
+      await zphotoRequest(trip,'claim',{code:value});
+      if(host.open && host.dataset.trip===trip)host.close();
+      await syncZPhotoAccess(trip,{force:true});
+    }catch{
+      if(host.open && host.dataset.trip===trip)status.textContent=zchatCopy('เชื่อมไม่ได้ รหัสอาจหมดอายุ','Could not connect; the code may have expired');
+    }finally{btn.disabled=false;}
+  }
+  async function verifyZPhotoPin(trip,version,pin){
+    // Only the server knows the real PIN verifier; Firebase stores a random version marker only.
+    try{
+      const result=await zphotoRequest(trip,'unlock',{pin});
+      return result.version===version;
+    }catch(error){
+      if(error.code==='pin')return false;
+      if(error.code==='rate')throw error;
+      // Only the linked owner can recover from a partial PIN rotation/removal transaction.
+      if(error.code==='auth')throw error;
+      throw zphotoFailure('unavailable');
+    }
+  }
+
   function paintTripChatIdentity(){
     const who=tripChatMember(),btn=tc('zchatChooseName');
     if(!btn)return;
     btn.hidden=!!who;
     const card=tripChatCardDrafts.get(tripChatDraftId);
-    const needReplyText=card?.kind==='reply' && !tc('zchatDraft')?.value.trim();
-    tc('zchatSend').disabled=!who || !!tripChatPhase || !tripChatWatch?.ref || !!tripChatWatch?.busy || needReplyText;
+    const photo=zphotoDrafts.get(tripChatDraftId);
+    const needReplyText=card?.kind==='reply' && !tc('zchatDraft')?.value.trim() && !photo;
+    tc('zchatSend').disabled=!who || !!tripChatPhase || !tripChatWatch?.ref || !!tripChatWatch?.busy || needReplyText ||
+      zphotoPicking.has(tripChatDraftId) || (!!photo && !zphotoProvider(tripChatDraftId));
+    paintZPhotoDraft();
+    paintZPhotoAccess();
   }
   function tripChatOrder(chat,plan){
     const a=['view-summary','view-settle'];
@@ -9749,6 +10114,9 @@ function settlementRowsSignature(rows) {
   }
   function stopTripChat(){
     const w=tripChatWatch;tripChatWatch=null;
+    clearZPhotoViews();
+    tc("zphotoAccess")?.close();
+    if(w && String(appState.activeTripId)!==w.id && zphotoDrafts.has(w.id))dropZPhotoDraft(w.id,zphotoDrafts.get(w.id));
     if(w?.query && w.cb)w.query.off('value',w.cb);
     if(w?.noticeTimer)clearTimeout(w.noticeTimer);
     if(w?.noticeToast)dismissToast(w.noticeToast);
@@ -9897,6 +10265,7 @@ function settlementRowsSignature(rows) {
   }
   function renderTripChat(rows){
     const list=tc('zchatList'),top=list.scrollTop,bottom=list.scrollHeight-top-list.clientHeight<88,frag=document.createDocumentFragment();
+    const photoTrip=String(appState.activeTripId), photoView=beginZPhotoViews(list);
     const valid=rows.filter(tripChatRowOk),mine=tripChatMine(tripChatMember()),keys=new Set(valid.map(m=>m.key)),authorFor=tripChatAuthorLookup();
     const locale=getLang();
     const dayFormat=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short'});
@@ -9952,7 +10321,9 @@ function settlementRowsSignature(rows) {
       }
       const card=normalizeTripChatCard(m.card);
       if(card)div.append(renderTripChatCard(card,{keys}));
-      if(!card || m.cardOnly!==true)div.append(tripChatEl('p','zchat-message-text',m.text));
+      const photo=zphotoMedia(m.photo);
+      if(photo)div.append(renderZPhoto(photo,photoTrip,photoView));
+      if((!photo || m.photoOnly!==true) && (!card || m.cardOnly!==true))div.append(tripChatEl('p','zchat-message-text',m.text));
       lastLine=tripChatEl('div','zchat-message-line');
       lastLine.append(div);
       group.append(lastLine);
@@ -9974,6 +10345,7 @@ function settlementRowsSignature(rows) {
         paintTripChatCardDraft();
       }
       tc('zchatTripName').textContent=trip.name;
+      syncZPhotoAccess(id);
       tc('zchatDraft').ariaLabel=t('zchat_placeholder');
       tripChatMeasure();
     }
@@ -9993,6 +10365,7 @@ function settlementRowsSignature(rows) {
       const {ref,uid}=await FB.tripChatRef(id);
       if(tripChatWatch!==w || !tripChatAccess() || String(tcTrip()?.id)!==id)return;
       w.ref=ref;w.uid=uid;w.query=ref.orderByKey().limitToLast(80);
+      if(tripChatTabOpen())syncZPhotoAccess(id);
       w.cb=snap=>{
         if(tripChatWatch!==w || !tripChatAccess() || String(tcTrip()?.id)!==id)return;
         const rows=[];snap.forEach(c=>{
@@ -10014,7 +10387,9 @@ function settlementRowsSignature(rows) {
     if(!w?.ref || w.busy || tripChatPhase || typed.length>1000 || !tripChatTabOpen() || !tripChatAccess() ||
         w.id!==String(appState.activeTripId) || w.id!==tripChatDraftId)return;
     const card=tripChatCardDrafts.get(w.id);
-    if(!typed && (!card || card.kind==='reply'))return;
+    const picture=zphotoDrafts.get(w.id), provider=picture && zphotoProvider(w.id);
+    if(zphotoPicking.has(w.id) || (picture && !provider))return;
+    if(!typed && !picture && (!card || card.kind==='reply'))return;
     const member=tripChatMember();
     if(!member)return openMePicker({forChat:true});
     if(card?.kind==='bill' && !findTripChatBill(card.id)){
@@ -10028,19 +10403,31 @@ function settlementRowsSignature(rows) {
         'ยอดอาจเปลี่ยนหรือยังซิงก์ไม่ครบ กลับไปหน้าเคลียร์แล้วแนบสรุปใหม่',
         'Balances may have changed or are still syncing. Reattach the summary from Settle.'),'info');
     }
-    const text=typed || tripChatCardTitle(card);
-    const cardOnly=!typed, name=tcName(participantText(member)), memberId=tripChatMemberId(member);
+    const text=typed || (picture ? '📷 '+zchatCopy('รูปภาพ','Photo') : tripChatCardTitle(card));
+    const cardOnly=!typed && !!card && !picture, photoOnly=!typed && !!picture;
+    const name=tcName(participantText(member)), memberId=tripChatMemberId(member);
     let draft=tripChatPending.get(w.id);
     if(!draft || draft.member!==member || draft.data.text!==text || draft.data.name!==name ||
         (draft.data.memberId??null)!==memberId || (draft.data.cardOnly===true)!==cardOnly ||
-        JSON.stringify(draft.data.card??null)!==signature){
-      draft={member,ref:w.ref.push(),data:{text,name,uid:w.uid,at:firebase.database.ServerValue.TIMESTAMP,
-        ...(memberId?{memberId}:{}),...(card?{card}:{}),...(cardOnly?{cardOnly:true}:{})}};
+        JSON.stringify(draft.data.card??null)!==signature || draft.picture!==picture){
+      draft={member,picture,ref:w.ref.push(),data:{text,name,uid:w.uid,at:firebase.database.ServerValue.TIMESTAMP,
+        ...(memberId?{memberId}:{}),...(card?{card}:{}),...(cardOnly?{cardOnly:true}:{}),...(photoOnly?{photoOnly:true}:{})}};
       tripChatPending.set(w.id,draft);
     }
     w.busy=true;tripChatSetPhase(tripChatPhase);
     try{
+      if(picture){
+        picture.uploading=true;paintZPhotoDraft();
+        if(!picture.uploaded)picture.uploaded=zphotoMedia(await provider.upload({
+          trip:w.id,key:picture.key,blob:picture.blob,w:picture.w,h:picture.h
+        }));
+        if(!picture.uploaded)throw Error('Upload did not return photo metadata');
+        if(tripChatWatch!==w || !tripChatAccess() || String(appState.activeTripId)!==w.id ||
+            tripChatMember()!==member || zphotoDrafts.get(w.id)!==picture)return;
+        draft.data.photo=picture.uploaded;
+      }
       await FB.writeTripChat(draft.ref,draft.data);
+      if(picture)dropZPhotoDraft(w.id,picture);
       if(tripChatPending.get(w.id)===draft)tripChatPending.delete(w.id);
       if(tripChatCardDrafts.get(w.id)===card){
         tripChatCardDrafts.delete(w.id);
@@ -10053,7 +10440,7 @@ function settlementRowsSignature(rows) {
       }
       if(tripChatWatch===w && tripChatTabOpen())tc('zchatList').scrollTop=tc('zchatList').scrollHeight;
     }catch{if(tripChatWatch===w)showToast(t('zchat_send_error'),'error');}
-    finally{w.busy=false;if(tripChatWatch===w)tripChatSetPhase(tripChatPhase);}
+    finally{if(picture)picture.uploading=false;w.busy=false;if(tripChatWatch===w)tripChatSetPhase(tripChatPhase);}
   }
   function installZplitzRightSwipe(list,selector,canStart,complete,ignore,options={}){
     if(!list || list.dataset.swipeReady==='true')return;
@@ -10149,10 +10536,19 @@ function settlementRowsSignature(rows) {
       row=>{
         const message=tripChatWatch?.rows?.find(m=>m.key===row.dataset.chatMessage);
         if(message)startTripChatReply(message);
-      },'.zchat-reply');
+      },'.zchat-reply,.zphoto-bubble');
     installHistoryChatDrawer(tc('historyList'));
   }
   function initTripChat(){
+    initZPhotoDraft();
+    tc('zphotoAccess')?.addEventListener('close',()=>{const f=tc('zphotoAccessCode');f.value='';f.readOnly=false;});
+    const photoDialog=tc('zphotoViewer');
+    photoDialog?.addEventListener('close',()=>{
+      tc('zphotoFull').removeAttribute('src');
+      if(zphotoViewerUrl)URL.revokeObjectURL(zphotoViewerUrl);
+      zphotoViewerUrl=null;
+    });
+    photoDialog?.addEventListener('click',event=>{if(event.target===photoDialog)closeZPhoto();});
     installTripChatSwipe();
     tc('zchatDraft')?.addEventListener('input',paintTripChatIdentity);
     addEventListener('online',()=>syncTripChat(!tripChatWatch?.ref || tripChatPhase==='connection'));
