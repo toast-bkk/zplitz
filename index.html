@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.53">
+  <meta name="zplitz-build" content="v4.54">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -5344,6 +5344,14 @@
   function getLang() {
     return localStorage.getItem('trip_lang') || 'th';
   }
+  const REPAYMENT_ITEM = 'จ่ายคืน';
+  function expenseDisplayTitle(entry, fallback = '') {
+    // A repayment is named by its type, not the localized button or form
+    // that originally saved it. Keep historical data and user notes intact.
+    return entry?.type === 'Repayment'
+      ? (getLang() === 'en' ? 'Repayment' : REPAYMENT_ITEM)
+      : String(entry?.item || fallback);
+  }
   function setLang(lang) {
     if (lang !== 'th' && lang !== 'en') return;
     if (lang === getLang()) { paintLangSwitch(); return; }
@@ -8027,7 +8035,7 @@ function settlementRowsSignature(rows) {
         }
         const recipients=Object.fromEntries([[row.to,row.amount]]);
         const record=expenseFields({
-          payer:row.from, item:'จ่ายคืน', amount:row.amount, currency:'THB', exchangeRate:'1',
+          payer:row.from, item:REPAYMENT_ITEM, amount:row.amount, currency:'THB', exchangeRate:'1',
           splitDetails:recipients, note:'บันทึกจากยอด'+(row.bucket==='locked'?'ที่ล็อก':'ใหม่'),type:'Repayment',receiptPhoto
         },'Repayment');
         // This metadata only affects projection while this exact lock is active.
@@ -9740,7 +9748,7 @@ function settlementRowsSignature(rows) {
       const copy = document.createElement('div');
       copy.className = 'save-flight-copy';
       const name = document.createElement('span');
-      name.className = 'save-flight-name'; name.textContent = data.item || data.category || '–';
+      name.className = 'save-flight-name'; name.textContent = expenseDisplayTitle(data, data.category || '–');
       const total = document.createElement('span');
       total.className = 'save-flight-amount'; total.textContent = amount;
       copy.append(name, total); card.append(emblem, copy);
@@ -9916,9 +9924,11 @@ function settlementRowsSignature(rows) {
       }
     }
 
-    const defaultItem = type === 'Repayment' ? 'โอนเงินคืน'
+    const defaultItem = type === 'Repayment' ? REPAYMENT_ITEM
       : type === 'Topup' ? 'เติมเงินกองกลาง'
       : (catLabel(document.getElementById('category').value) || 'ไม่ระบุ');
+    const previousRepayment = type === 'Repayment' && editingId
+      ? appState.history?.find(h => String(h.id) === editingId && h.type === 'Repayment') : null;
 
     // วันที่ — รับจาก field expenseDate ถ้าระบุไว้ ส่งเป็น ISO date
     const dateInput = document.getElementById('expenseDate');
@@ -9929,7 +9939,7 @@ function settlementRowsSignature(rows) {
       type: type,
       payer: payer,
       item: type === 'Repayment'
-        ? ((editingId && appState.history?.find(h => String(h.id) === editingId && h.type === 'Repayment')?.item) || defaultItem)
+        ? (previousRepayment?.item ?? defaultItem)
         : document.getElementById('item').value.trim() || defaultItem,
       category: type === 'Repayment' ? 'Repayment' : type === 'Topup' ? 'Topup' : document.getElementById('category').value,
       amount: amount,
@@ -10371,7 +10381,7 @@ function settlementRowsSignature(rows) {
     if (banner) {
       banner.classList.remove('hidden');
       const itemName = document.getElementById('editModeItemName');
-      if (itemName) itemName.innerText = rec.item || (getLang() === 'en' ? 'Untitled' : 'ไม่ระบุ');
+      if (itemName) itemName.innerText = expenseDisplayTitle(rec, getLang() === 'en' ? 'Untitled' : 'ไม่ระบุ');
     }
 
     switchTab('view-add');
@@ -10981,7 +10991,7 @@ function settlementRowsSignature(rows) {
     const head=tripChatEl('span','zchat-card-label',title);
     box.append(head);
     if(kind==='bill'){
-      const label=bill ? String(bill.item||title) : zchatCopy('ไม่พบรายการนี้ในทริป','This record is unavailable');
+      const label=bill ? expenseDisplayTitle(bill,title) : zchatCopy('ไม่พบรายการนี้ในทริป','This record is unavailable');
       const amount=bill ? (bill.currency==='THB'?baht(bill.amount)
         :fmt(bill.amount)+' '+String(bill.currency||'')) : '';
       const detail=tripChatEl('span','zchat-bill-line');
@@ -14600,7 +14610,10 @@ function settlementRowsSignature(rows) {
     const tripId = appState.activeTripId;
     confirmAction(
       'ลบรายการนี้?',
-      rec ? `"${rec.item}" จะถูกลบและคำนวณยอดใหม่` : 'รายการนี้จะถูกลบ',
+      rec?.type === 'Repayment'
+        ? mixedText(`"${expenseDisplayTitle(rec)}" จะถูกลบและคำนวณยอดใหม่`,
+          `"${expenseDisplayTitle(rec)}" will be deleted and balances recalculated`)
+        : rec ? `"${rec.item}" จะถูกลบและคำนวณยอดใหม่` : 'รายการนี้จะถูกลบ',
       () => {
         if (appState.activeTripId !== tripId) return;
         if (rec?.type === 'Repayment') {
@@ -15913,7 +15926,7 @@ function settlementRowsSignature(rows) {
           tripId: appState.activeTripId,
           type: 'Repayment',
           payer: s.from,
-          item: t('mark_paid'),
+          item: REPAYMENT_ITEM,
           category: 'Repayment',
           amount: s.amount,
           currency: 'THB',
@@ -17268,7 +17281,8 @@ function settlementRowsSignature(rows) {
     const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
     if (query) {
       filtered = filtered.filter(h => {
-        const item = (h.item || '').toLowerCase();
+        const item = expenseDisplayTitle(h).toLowerCase();
+        const originalItem = String(h.item || '').toLowerCase();
         const payer = (displayPayerName(h.payer) + ' ' + (h.payer || '') +
           (h.mixedPoolAmount ? ' กองกลาง Pool' : '')).toLowerCase();
         const cat = (String(catLabel(h.category) || '') + ' ' + (h.category || '')).toLowerCase();
@@ -17276,7 +17290,7 @@ function settlementRowsSignature(rows) {
         const amount = String(h.amount || '').toLowerCase();
         const keys = Object.keys(h.details || {});
         const involved = keys.concat(keys.map(participantText)).join(' ').toLowerCase();
-        return item.includes(query) || payer.includes(query) ||
+        return item.includes(query) || originalItem.includes(query) || payer.includes(query) ||
                cat.includes(query) || note.includes(query) ||
                amount.includes(query) || involved.includes(query);
       });
@@ -17611,7 +17625,7 @@ function settlementRowsSignature(rows) {
         <header class="expense-slip-heading">
           <div class="expense-slip-icon" aria-hidden="true">${E(icon)}</div>
           <p class="expense-slip-kicker">${repay?text('สลิปคืนเงิน','Repayment receipt'):text('สลิปรายจ่าย','Expense receipt')}</p>
-          <h2 id="historyReceiptTitle" class="expense-slip-title">${E(h.item || text('รายจ่าย','Expense'))}</h2>
+          <h2 id="historyReceiptTitle" class="expense-slip-title">${E(expenseDisplayTitle(h, text('รายจ่าย','Expense')))}</h2>
           <p class="expense-slip-date" data-receipt-date>${E(date)}</p>
         </header>
         <div class="expense-slip-total">
@@ -17757,9 +17771,9 @@ function settlementRowsSignature(rows) {
     const hasActions = canRepeat || canEdit || canDelete;
     const canSwipe = canDiscuss || hasActions;
     const hasReceipt = expenseReceiptEligible(h);
-    const itemTitle = escapeHtml(h.item), hasPhoto=hasReceipt && !!zphotoMedia(h.receiptPhoto);
+    const itemTitle = escapeHtml(expenseDisplayTitle(h)), hasPhoto=hasReceipt && !!zphotoMedia(h.receiptPhoto);
     const photoLabel=hasPhoto?escapeHtml(mixedText('มีรูปแนบ','Photo attached')):'';
-    const receiptTitle = escapeHtml(mixedText('ดูสลิป ','View receipt for ') + h.item);
+    const receiptTitle = escapeHtml(mixedText('ดูสลิป ','View receipt for ') + expenseDisplayTitle(h));
     const card = `
       <div data-hid="${escapeHtml(String(h.id))}" data-review-outline="${review}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 history-review-card${kindClass}${canSwipe ? ' history-chat-swipeable' : ''}${canDiscuss ? '' : ' card-hover'}${hasReceipt ? ' history-receipt-card' : ''}${flashCls}"${flashStyle}${hasReceipt ? ' onclick="showHistoryReceipt(event,this)"' : hasActions ? ' tabindex="0" aria-keyshortcuts="ArrowLeft"' : ''}>
         <div class="history-review-rail zp-static-control">
