@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.64.1">
+  <meta name="zplitz-build" content="v4.64.2">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -968,6 +968,7 @@
       padding-inline:2px; background:var(--surface-2); border:1px solid var(--zchat-line); border-radius:999px;
       color:var(--text); font-size:9px; line-height:1; font-weight:750; }
     .zchat-reader-dot.is-emoji { padding:0; border:0; border-radius:0; background:transparent; font-size:15px; font-weight:400; }
+    .zchat-reader-dot.is-gliding { position:relative; z-index:2; }
     .zchat-reader-dot.overflow { color:var(--text-2); font-variant-numeric:tabular-nums; }
     .zchat-receipt:focus-visible { outline:2px solid var(--primary); border-radius:3px; }
     .zchat-placeholder { margin:auto; color:var(--text-2); text-align:center; font-size:13px; padding:10px; }
@@ -12718,21 +12719,47 @@ function settlementRowsSignature(rows) {
     }
     if(tail)list.scrollTop=list.scrollHeight;
     else restoreTripChatScroll(list,anchor,top);
-    if(motion && previous){
-      const screen=list.getBoundingClientRect();
-      for(const {el} of changes)for(const dot of el.querySelectorAll('[data-zchat-reader]')){
-        const id=dot.dataset.zchatReader, before=previous.get(id), after=position.get(id);
-        // Do not replay old positions, jump backwards, or animate off-screen.
-        if(!after || (before && before>=after) || typeof dot.animate!=='function')continue;
+    if(!previous)return;
+    const screen=list.getBoundingClientRect();
+    const visible=rect=>!!rect && rect.bottom>screen.top && rect.top<screen.bottom;
+    const translate=(x,y)=>'translate3d('+x.toFixed(2)+'px, '+y.toFixed(2)+'px, 0)';
+    for(const {el} of changes){
+      const arrivals=[],neighbors=[];
+      for(const dot of el.querySelectorAll('[data-zchat-reader]')){
+        const id=dot.dataset.zchatReader,before=previous.get(id),after=position.get(id);
+        if(!after || typeof dot.animate!=='function')continue;
         const target=dot.getBoundingClientRect(),old=oldDots.get(id);
-        if(target.bottom<screen.top || target.top>screen.bottom)continue;
-        const travelled=old && old.bottom>=screen.top && old.top<=screen.bottom?target.top-old.top:0;
-        const from=-Math.min(110,Math.max(23,travelled));
-        dot.animate([
-          {transform:'translateY('+from+'px) scale(.88)',opacity:old?1:0,offset:0},
-          {transform:'translateY(3px) scale(1.06)',opacity:1,offset:.76,easing:'ease-out'},
-          {transform:'translateY(0) scale(1)',opacity:1,offset:1}
-        ],{duration:Math.min(430,290+Math.abs(from)*1.3),easing:'cubic-bezier(.47,.05,.63,1)'});
+        if(!visible(target))continue;
+        if(before===after){
+          if(visible(old) && Math.abs(old.left-target.left)>1)neighbors.push({dot,x:old.left-target.left});
+          continue;
+        }
+        if(before && before>after)continue;
+        // Start at the actual previous glyph, not a capped jump near the end.
+        // If it wasn't on screen, enter from just above the destination.
+        const fromOld=visible(old) && old.top<=target.top;
+        const x=fromOld?old.left-target.left:Math.min(9,screen.right-target.right-3);
+        const y=fromOld?old.top-target.top:-Math.min(64,Math.max(0,target.top-screen.top));
+        const rail=Math.max(x,screen.right-target.right-5);
+        arrivals.push({dot,x,y,rail,fromOld,duration:Math.min(780,475+Math.abs(y)*.65)});
+      }
+      if(!arrivals.length)continue;
+      const join=Math.min(...arrivals.map(move=>move.duration))*.54;
+      for(const {dot,x} of neighbors){
+        dot.animate([{transform:translate(x,0)},{transform:translate(0,0)}],
+          {delay:join,duration:205,fill:'backwards',easing:'cubic-bezier(.25,.1,.24,1)'});
+      }
+      for(const {dot,x,y,rail,fromOld,duration} of arrivals){
+        dot.classList.add('is-gliding');
+        const animation=dot.animate([
+          {transform:translate(x,y),opacity:fromOld?1:0,offset:0},
+          {transform:translate(rail,y*.87),opacity:1,offset:.16},
+          {transform:translate(rail,y*.29),opacity:1,offset:.67},
+          {transform:translate(rail*.48,y*.075),opacity:1,offset:.89},
+          {transform:translate(0,0),opacity:1,offset:1}
+        ],{duration,easing:'cubic-bezier(.34,.06,.3,1)'});
+        const settled=()=>dot.classList.remove('is-gliding');
+        animation.finished.then(settled,settled);
       }
     }
   }
