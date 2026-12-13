@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.45">
+  <meta name="zplitz-build" content="v4.46">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -848,6 +848,13 @@
     #zpushSetup .zchat-push-intro-title { font-size:1.12rem; margin-top:8px; }
     #zpushSetup p { font-size:.84rem; margin-top:6px; line-height:1.5; }
     #zpushSetup .zchat-push-intro-actions { margin-top:12px; }
+    .znotify-option { display:flex; gap:10px; align-items:flex-start; margin-top:7px; padding:9px 10px; min-height:44px;
+      border-radius:10px; background:var(--surface-2); font-size:.85rem; line-height:1.4; }
+    .znotify-option input { margin-top:3px; width:17px; height:17px; flex:none; accent-color:var(--primary); }
+    .znotify-option b { display:block; }
+    .znotify-option small { display:block; margin-top:3px; color:var(--text-2); font-size:.75rem; }
+    #tripNotifySetting [hidden], #tripNotifySetting[hidden], #zpushSetup [hidden] { display:none !important; }
+    #zpushSetupStatus:empty { display:none; }
     .zchat-push-intro[hidden] { display:none !important; }
     .zchat-push-intro-title { font-size:.84rem; line-height:1.35; font-weight:750; }
     .zchat-push-intro p { margin:3px 0 0; font-size:.73rem; line-height:1.4; }
@@ -3735,11 +3742,21 @@
 <!-- ===== Daily trip postcard ===== -->
   <dialog id="zpushSetup" aria-labelledby="zpushSetupTitle" aria-describedby="zpushSetupHint">
     <span aria-hidden="true">🔔</span>
-    <h2 id="zpushSetupTitle" class="zchat-push-intro-title text-main">เปิดแจ้งเตือนแชททริปนี้ไหม?</h2>
-    <p id="zpushSetupHint" class="text-soft">เห็นชื่อคนส่งและข้อความใหม่ตามการตั้งค่า iPhone</p>
+    <h2 id="zpushSetupTitle" class="zchat-push-intro-title text-main">แนะนำให้เปิดแจ้งเตือนทริป</h2>
+    <p id="zpushSetupHint" class="text-soft">เลือกไว้ให้ครบแล้ว เปลี่ยนได้ในตั้งค่า การแสดงรายละเอียดบนหน้าจอล็อกขึ้นกับการตั้งค่า iPhone</p>
+    <label id="zpushSetupChatRow" class="znotify-option" hidden>
+      <input id="zpushSetupChat" type="checkbox" checked onchange="paintTripNotifyChoices()">
+      <span><b id="zpushSetupChatLabel">ข้อความใหม่ในแชท</b><small id="zpushSetupChatHint">เห็นชื่อคนส่งและข้อความ</small></span>
+    </label>
+    <label id="zpushSetupLedgerRow" class="znotify-option" hidden>
+      <input id="zpushSetupLedger" type="checkbox" checked onchange="paintTripNotifyChoices()">
+      <span><b id="zpushSetupExpenseLabel">รายจ่ายใหม่ในทริป</b><small id="zpushSetupExpenseHint">เห็นชื่อรายการและยอด</small>
+        <b class="mt-1.5" id="zpushSetupRefundLabel">เงินคืนที่บันทึกให้คุณ</b><small id="zpushSetupRefundHint">เห็นชื่อคนโอนและยอดเมื่อมีคนบันทึกใน Zplitz</small></span>
+    </label>
+    <p id="zpushSetupStatus" class="text-soft" role="status"></p>
     <div class="zchat-push-intro-actions">
       <button id="zpushSetupLater" type="button" class="zchat-quiet-btn" onclick="deferTripPushSetup()">ไว้ทีหลัง</button>
-      <button id="zpushSetupEnable" type="button" class="btn-primary" onclick="enableTripPushSetup()">เปิดแจ้งเตือน</button>
+      <button id="zpushSetupEnable" type="button" class="btn-primary" onclick="enableTripPushSetup()">เปิดทั้งหมด</button>
     </div>
   </dialog>
 
@@ -4377,6 +4394,19 @@
         <span class="pool-switch-slider"></span>
       </label>
     </div>
+  </section>
+
+  <section id="tripNotifySetting" class="surface rounded-xl p-4 shadow-soft border border-themed" aria-labelledby="tripNotifyTitle" hidden>
+    <div class="flex items-start gap-3">
+      <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 accent-bg-soft accent-text" aria-hidden="true">
+        <i data-lucide="bell" class="h-5 w-5"></i>
+      </div>
+      <div class="min-w-0">
+        <h3 id="tripNotifyTitle" class="font-semibold text-main text-sm">การแจ้งเตือนทริป</h3>
+        <p id="tripNotifyHint" class="text-xs text-soft mt-0.5 leading-snug" aria-live="polite"></p>
+      </div>
+    </div>
+    <button type="button" id="tripNotifyAll" onclick="enableAllTripAlerts()" class="btn-primary w-full mt-3 py-2.5 rounded-lg text-sm font-semibold min-h-[44px]" hidden>เปิดทั้งหมด</button>
     <button type="button" id="tripPushToggle" onclick="toggleTripPush()" hidden role="switch" aria-checked="false"
       aria-labelledby="tripPushLabel" aria-describedby="tripPushHint" class="w-full mt-2 rounded-lg surface-2 p-2.5 text-left">
       <div class="flex items-center justify-between gap-2">
@@ -4397,11 +4427,8 @@
         <span class="text-xs surface-3 px-2 py-1 rounded-full font-semibold shrink-0" id="tripPushPreviewsValue" aria-hidden="true">ปิด</span>
       </span>
     </button>
-  </section>
-
-  <section id="zledgerSetting" class="surface rounded-xl p-4 shadow-soft border border-themed" hidden>
-    <button type="button" id="zledgerToggle" onclick="toggleLedgerPush()" role="switch" aria-checked="false"
-        aria-labelledby="zledgerLabel" aria-describedby="zledgerHint" class="w-full text-left">
+    <button type="button" id="zledgerToggle" onclick="toggleLedgerPush()" role="switch" aria-checked="false" hidden
+        aria-labelledby="zledgerLabel" aria-describedby="zledgerHint" class="w-full mt-2 rounded-lg surface-2 p-2.5 text-left">
       <span class="flex items-center justify-between gap-2">
         <span class="min-w-0">
           <span id="zledgerLabel" class="block font-semibold text-sm text-main">แจ้งเตือนรายจ่ายและเงินคืน</span>
@@ -12050,7 +12077,7 @@ function settlementRowsSignature(rows) {
     return !!state&&isOnline()&&tripChatAccess()&&!document.hidden&&Notification.permission!=='denied';
   }
   function zpushIntroMode(state){
-    if(!zpushMayPrompt(state)||!tripChatTabOpen()||zpushSetupKey===state.key)return null;
+    if(!zpushMayPrompt(state)||!tripChatTabOpen()||zpushSetupKey===znotifyKey(state))return null;
     return zpushIsOn(state)
       ? !state.local.previews&&!seenTripPushPreview(state)?'preview':null
       : !seenTripPushIntro(state)?'enable':null;
@@ -12067,11 +12094,12 @@ function settlementRowsSignature(rows) {
     void zpushPrepare();
     tc('zchatPushIntroTitle').textContent=mode==='preview'
       ? zchatCopy('ให้แจ้งเตือนแสดงชื่อและข้อความไหม?','Show the sender and message in alerts?')
-      : zchatCopy('เปิดแจ้งเตือนแชททริปนี้ไหม?','Get notified about this trip’s chat?');
-    tc('zchatPushIntroHint').textContent=zpushPreviewHint();
+      : zchatCopy('แนะนำให้เปิดแจ้งเตือนทริป','Turn on trip notifications');
+    tc('zchatPushIntroHint').textContent=mode==='preview'?zpushPreviewHint():
+      zchatCopy('รู้เมื่อมีแชทใหม่ รายจ่ายใหม่ หรือเงินคืนที่บันทึกให้คุณ','Get alerts for new chat messages, expenses and repayments to you.');
     tc('zchatPushLater').textContent=zchatCopy('ไว้ทีหลัง','Not now');
     tc('zchatPushEnable').textContent=busy?zchatCopy('กำลังเปิด…','Turning on…'):
-      mode==='preview'?zchatCopy('แสดงชื่อและข้อความ','Show previews'):zchatCopy('เปิดแจ้งเตือน','Turn on');
+      mode==='preview'?zchatCopy('แสดงชื่อและข้อความ','Show previews'):zchatCopy('เลือกการแจ้งเตือน','Choose alerts');
     tc('zchatPushLater').disabled=!!busy;
     tc('zchatPushEnable').disabled=!!busy;
   }
@@ -12085,15 +12113,30 @@ function settlementRowsSignature(rows) {
     const state=zpushState(), mode=zpushIntroMode(state);
     if(!mode||zpushInFlight.has(state.key))return;
     if(mode==='preview')return toggleTripPushPreviews();
-    return toggleTripPush();
+    return openTripPushSetup(state.id,true);
   }
-  function openTripPushSetup(id){
-    const state=zpushState(), dialog=tc('zpushSetup');
-    if(!dialog?.showModal||dialog.open||state?.id!==id||!zpushMayPrompt(state)||
-        zpushIsOn(state)||seenTripPushIntro(state)||
+  const znotifyKey=state=>state?JSON.stringify([state.id,state.uid,state.version]):null;
+  const znotifyBusy=new Set();
+  function zledgerIsOn(state){
+    return !!state&&Notification.permission==='granted'&&state.local?.expiresAt>Date.now()&&
+      state.memberId===state.local.memberId;
+  }
+  function znotifyView(){
+    const chat=zpushState(), ledger=zledgerState(), state=ledger||chat;
+    const chan={chat:chat&&!zpushIsOn(chat),ledger:ledger?.memberId&&!zledgerIsOn(ledger)};
+    return {chat,ledger,state,key:znotifyKey(state),chatOff:!!chan.chat,ledgerOff:!!chan.ledger,
+      busy:!!(chat&&zpushInFlight.has(chat.key)||ledger&&zledgerInFlight.has(ledger.key)||znotifyBusy.has(znotifyKey(state)))};
+  }
+  function openTripPushSetup(id,fromChat=false){
+    const view=znotifyView(), {state,key,chatOff,ledgerOff}=view, dialog=tc('zpushSetup');
+    if(!dialog?.showModal||dialog.open||state?.id!==String(id)||!isOnline()||document.hidden||
+        Notification.permission==='denied'||(!chatOff&&!ledgerOff)||(!fromChat&&seenTripPushIntro(state))||
         document.querySelector('#splashScreen, #appLoading, #onboarding.show, #welcomeOverlay, #installGate, .modal-overlay.flex:not(.hidden), dialog[open]'))return;
     void zpushPrepare();
-    zpushSetupKey=state.key;
+    tc('zpushSetupChat').checked=chatOff;
+    tc('zpushSetupLedger').checked=ledgerOff;
+    tc('zpushSetupStatus').textContent='';
+    zpushSetupKey=key;
     try{dialog.showModal();}catch{zpushSetupKey=null;return;}
     zpushPaint();
   }
@@ -12103,36 +12146,145 @@ function settlementRowsSignature(rows) {
     if(dialog?.open)dialog.close();
   }
   function deferTripPushSetup(){
-    const state=zpushState();
-    if(state?.key===zpushSetupKey){
-      if(zpushInFlight.has(state.key))return;
-      rememberTripPushIntro(state);
+    const view=znotifyView();
+    if(view.key===zpushSetupKey&&view.state){
+      if(view.busy)return;
+      rememberTripPushIntro(view.state);
     }
     closeTripPushSetup();zpushPaint();
   }
   function enableTripPushSetup(){
-    const state=zpushState();
-    if(!tc('zpushSetup')?.open||!zpushMayPrompt(state)||state.key!==zpushSetupKey||zpushIsOn(state))return;
-    return toggleTripPush();
+    const view=znotifyView();
+    if(!tc('zpushSetup')?.open||!view.state||view.key!==zpushSetupKey)return;
+    return enableTripAlertKinds({chat:tc('zpushSetupChat').checked,ledger:tc('zpushSetupLedger').checked});
   }
-  function zpushPaintSetup(state,busy){
+  function paintTripNotifyChoices(){
+    zpushPaintSetup(znotifyView());
+  }
+  function zpushPaintSetup(view){
     const dialog=tc('zpushSetup');
     if(!dialog?.open)return;
-    if(state?.key!==zpushSetupKey||!isOnline()||zpushIsOn(state)||Notification.permission==='denied'){
-      closeTripPushSetup();return;
-    }
-    tc('zpushSetupTitle').textContent=zchatCopy('เปิดแจ้งเตือนแชททริปนี้ไหม?','Turn on this trip’s chat notifications?');
-    tc('zpushSetupHint').textContent=zpushPreviewHint();
+    const {key,busy,chatOff,ledgerOff}=view;
+    if(key!==zpushSetupKey||!isOnline()||!view.state){closeTripPushSetup();return;}
+    const chat=tc('zpushSetupChat'), ledger=tc('zpushSetupLedger'), denied=Notification.permission==='denied';
+    tc('zpushSetupChatRow').hidden=!chatOff;
+    tc('zpushSetupLedgerRow').hidden=!ledgerOff;
+    chat.disabled=ledger.disabled=busy||denied;
+    tc('zpushSetupTitle').textContent=zchatCopy('แนะนำให้เปิดแจ้งเตือนทริป','We recommend trip notifications');
+    tc('zpushSetupHint').textContent=zchatCopy('เลือกได้ว่าจะรับอะไร รายละเอียดบนหน้าจอล็อกขึ้นกับการตั้งค่า iPhone',
+      'Choose what to receive. Lock Screen details follow your iPhone settings.');
+    tc('zpushSetupChatLabel').textContent=zchatCopy('ข้อความใหม่ในแชท','New chat messages');
+    tc('zpushSetupChatHint').textContent=zchatCopy('เห็นชื่อคนส่งและข้อความ','See the sender and message.');
+    tc('zpushSetupExpenseLabel').textContent=zchatCopy('รายจ่ายใหม่ในทริป','New trip expenses');
+    tc('zpushSetupExpenseHint').textContent=zchatCopy('เห็นชื่อรายการและยอด','See the expense name and amount.');
+    tc('zpushSetupRefundLabel').textContent=zchatCopy('เงินคืนที่บันทึกให้คุณ','Repayments to you');
+    tc('zpushSetupRefundHint').textContent=zchatCopy('เห็นชื่อคนโอนและยอดเมื่อมีคนบันทึกใน Zplitz','See who paid and how much when it’s recorded in Zplitz.');
+    const all=(!chatOff||chat.checked)&&(!ledgerOff||ledger.checked);
     tc('zpushSetupLater').textContent=zchatCopy('ไว้ทีหลัง','Not now');
-    tc('zpushSetupEnable').textContent=busy?zchatCopy('กำลังเปิด…','Turning on…'):zchatCopy('เปิดแจ้งเตือน','Turn on');
-    tc('zpushSetupLater').disabled=!!busy;
-    tc('zpushSetupEnable').disabled=!!busy;
+    tc('zpushSetupEnable').textContent=busy?zchatCopy('กำลังเปิด…','Turning on…'):
+      all?zchatCopy('เปิดทั้งหมด','Turn on all'):zchatCopy('เปิดที่เลือก','Turn on selected');
+    tc('zpushSetupLater').disabled=busy;
+    tc('zpushSetupEnable').disabled=busy||denied||!(chatOff&&chat.checked||ledgerOff&&ledger.checked);
+  }
+  function paintTripNotifySettings(view){
+    const panel=tc('tripNotifySetting'), button=tc('tripNotifyAll');
+    if(!panel||!button)return;
+    const {state,chat,ledger,chatOff,ledgerOff,busy}=view;
+    panel.hidden=!state;
+    if(!state)return;
+    const denied=Notification.permission==='denied', missingName=!!ledger&&!ledger.memberId;
+    tc('tripNotifyTitle').textContent=zchatCopy('การแจ้งเตือนทริป','Trip notifications');
+    tc('tripNotifyHint').textContent=denied?
+      zchatCopy('เปิดสิทธิ์ในตั้งค่า iPhone → การแจ้งเตือน → Zplitz','Allow alerts in iPhone Settings → Notifications → Zplitz.'):
+      chat&&ledger?zchatCopy('แชทใหม่ รายจ่ายใหม่ และเงินคืนที่บันทึกให้คุณ','New chat messages, expenses and repayments to you.'):
+      ledger?zchatCopy('รายจ่ายใหม่ และเงินคืนที่บันทึกให้คุณ','New expenses and repayments to you.'):
+      zchatCopy('ข้อความใหม่ในแชททริป','New messages in this trip’s chat.');
+    button.hidden=denied||!chatOff&&!ledgerOff&&!missingName;
+    button.disabled=busy||!isOnline();
+    button.textContent=busy?zchatCopy('กำลังเปิด…','Turning on…'):missingName?
+      zchatCopy('เลือกชื่อเพื่อเปิดทั้งหมด','Choose your name to turn on all'):
+      zchatCopy('เปิดทั้งหมด','Turn on all');
+  }
+  function enableAllTripAlerts(){
+    const view=znotifyView();
+    if(!view.state||view.busy||!isOnline()||Notification.permission==='denied')return;
+    if(view.ledger&&!view.ledger.memberId)return openMePicker();
+    return enableTripAlertKinds({chat:true,ledger:true});
+  }
+  function tripNotifyFeedback(text,kind='info'){
+    const status=tc('zpushSetupStatus');
+    if(tc('zpushSetup')?.open&&status)status.textContent=text;
+    else showToast(text,kind);
+  }
+  async function enableTripAlertKinds(wanted){
+    const view=znotifyView(), {state,key,chat,ledger,chatOff,ledgerOff}=view;
+    if(!state||view.busy||!isOnline()||Notification.permission==='denied')return;
+    const addChat=wanted.chat&&chatOff, addLedger=wanted.ledger&&ledgerOff;
+    if(!addChat&&!addLedger)return;
+    const ready=zpushConnection;
+    if(!ready){
+      void zpushPrepare(true);
+      tripNotifyFeedback(zchatCopy('กำลังเตรียมแจ้งเตือน รอสักครู่แล้วแตะอีกครั้ง','Getting notifications ready. Tap again in a moment.'));return;
+    }
+    znotifyBusy.add(key);
+    if(addChat)zpushInFlight.add(chat.key);
+    if(addLedger)zledgerInFlight.add(ledger.key);
+    try{
+      // Start at most one browser subscription, synchronously from the tap.
+      const pending=ready.sub||ready.reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:ready.key});
+      if(tc('zpushSetup')?.open)tc('zpushSetupStatus').textContent='';
+      zpushPaint();
+      const sub=await pending;
+      ready.sub=sub;
+      if(znotifyView().key!==key)return;
+      const sameChat=()=>{const current=zpushState();return current?.key===chat.key&&current.version===chat.version;};
+      const jobs=[];
+      if(addChat)jobs.push((async()=>{
+        if(!sameChat())throw Error('trip');
+        const saved=await zpushDevice(chat,'subscribe',sub,true);
+        if(saved.enabled!==true)throw Error('chat');
+        rememberTripPushIntro(chat);
+        if(saved.previews)rememberTripPushPreview(chat);
+        zpushPersist(chat,saved);
+      })());
+      if(addLedger)jobs.push((async()=>{
+        if(!zledgerMatches(ledger))throw Error('member');
+        const saved=await zledgerDevice(ledger,'subscribe',sub);
+        if(saved.enabled!==true||saved.memberId!==ledger.memberId)throw Error('ledger');
+        zledgerPersist(ledger,saved);
+      })());
+      const result=await Promise.allSettled(jobs);
+      if(znotifyView().key!==key)return;
+      const failed=result.filter(v=>v.status==='rejected').length;
+      if(failed){
+        tripNotifyFeedback(failed<result.length?
+          zchatCopy('เปิดได้บางส่วน แตะอีกครั้งเพื่อเปิดส่วนที่เหลือ','Some alerts are on. Tap again to turn on the rest.'):
+          zchatCopy('ยังเปิดแจ้งเตือนไม่สำเร็จ ลองเปิดทริปใหม่แล้วแตะอีกครั้ง','Notifications couldn’t be enabled. Reopen the trip and try again.'));
+      }else{
+        rememberTripPushIntro(state);
+        if(zpushSetupKey===key)closeTripPushSetup();
+        tripNotifyFeedback(zchatCopy('เปิดการแจ้งเตือนที่เลือกแล้ว','Selected notifications are on.'),'success');
+      }
+    }catch{
+      if(znotifyView().key===key)tripNotifyFeedback(Notification.permission==='denied'?
+        zchatCopy('เปิดสิทธิ์ในตั้งค่า iPhone → การแจ้งเตือน → Zplitz','Allow alerts in iPhone Settings → Notifications → Zplitz.'):
+        zchatCopy('ยังเปิดแจ้งเตือนไม่สำเร็จ ลองอีกครั้ง','Could not turn on notifications. Try again.'));
+    }finally{
+      znotifyBusy.delete(key);
+      if(addChat)zpushInFlight.delete(chat.key);
+      if(addLedger){
+        zledgerInFlight.delete(ledger.key);
+        if(!zledgerMatches(ledger)&&zledgerMatches(ledger,false))void zledgerRefresh(true);
+      }
+      zpushPaint();
+    }
   }
   function zpushPaint(){
-    zledgerPaint();
     const button=tc('tripPushToggle'), previews=tc('tripPushPreviews');
-    const state=zpushState(), busy=state&&zpushInFlight.has(state.key), enabled=zpushIsOn(state);
-    zpushPaintSetup(state,busy);
+    const view=znotifyView(), state=view.chat, busy=view.busy, enabled=zpushIsOn(state);
+    zledgerPaint(view.ledger,busy);
+    zpushPaintSetup(view);
+    paintTripNotifySettings(view);
     zpushPaintIntro(state,busy);
     if(previews){
       previews.hidden=!enabled;
@@ -12150,7 +12302,7 @@ function settlementRowsSignature(rows) {
     if(!state)return;
     button.setAttribute('aria-checked',String(!!enabled));
     button.disabled=!!busy||!isOnline();
-    tc('tripPushLabel').textContent=zchatCopy('แจ้งเตือนแชททริปนี้','Notify me for this trip');
+    tc('tripPushLabel').textContent=zchatCopy('ข้อความใหม่ในแชท','New chat messages');
     tc('tripPushHint').textContent=enabled?zchatCopy('แจ้งได้แม้ปิดแอป','Alerts even when the app is closed.'):
       zchatCopy('เปิดแล้วจะแสดงชื่อและข้อความตามการตั้งค่า iPhone','Notifications show the sender and message according to your iPhone settings.');
     tc('tripPushValue').textContent=busy?zchatCopy('กำลังอัปเดต…','Updating…'):
@@ -12210,7 +12362,7 @@ function settlementRowsSignature(rows) {
   }
   async function toggleTripPush(){
     const state=zpushState();
-    if(!state||!isOnline()||zpushInFlight.has(state.key))return;
+    if(!state||!isOnline()||zpushInFlight.has(state.key)||znotifyBusy.has(znotifyKey(state)))return;
     const on=Notification.permission==='granted'&&state.local?.expiresAt>Date.now();
     if(!on&&Notification.permission==='denied'){
       showToast(zchatCopy('ไปที่การตั้งค่า iPhone → การแจ้งเตือน → Zplitz แล้วอนุญาตแจ้งเตือน',
@@ -12270,7 +12422,7 @@ function settlementRowsSignature(rows) {
   }
   async function toggleTripPushPreviews(){
     const state=zpushState();
-    if(!zpushIsOn(state)||!isOnline()||zpushInFlight.has(state.key))return;
+    if(!zpushIsOn(state)||!isOnline()||zpushInFlight.has(state.key)||znotifyBusy.has(znotifyKey(state)))return;
     const desired=state.local.previews!==true;
     zpushInFlight.add(state.key);zpushPaint();
     try{
@@ -12345,19 +12497,18 @@ function settlementRowsSignature(rows) {
     if(local?.version!==version)local=null;
     return {id,uid,version,name,memberId:zledgerMemberRE.test(memberId||'')?memberId:null,key,local};
   }
-  function zledgerPaint(){
-    const panel=tc('zledgerSetting'), control=tc('zledgerToggle');
-    if(!panel||!control)return;
-    const state=zledgerState();
-    panel.hidden=!state;
+  function zledgerPaint(state=zledgerState(),bundleBusy=false){
+    const control=tc('zledgerToggle');
+    if(!control)return;
+    control.hidden=!state;
     if(!state)return;
-    const enabled=Notification.permission==='granted'&&state.local?.expiresAt>Date.now();
+    const enabled=zledgerIsOn(state);
     const busy=zledgerInFlight.has(state.key);
     control.setAttribute('aria-checked',String(!!enabled));
-    control.disabled=busy||!isOnline();
+    control.disabled=bundleBusy||busy||!isOnline();
     tc('zledgerLabel').textContent=zchatCopy('แจ้งเตือนรายจ่ายและเงินคืน','Expense and repayment alerts');
     tc('zledgerHint').textContent=enabled||state.memberId?zchatCopy(
-      'แสดงชื่อและยอดตามการตั้งค่า iPhone · เงินคืนเตือนตามชื่อที่เลือก',
+      'เห็นชื่อรายการและยอด · เงินคืนแจ้งตามชื่อที่เลือก',
       'Show names and amounts per iPhone settings. Repayments follow your selected name.'):
       zchatCopy('เลือกชื่อของคุณก่อน เพื่อรับแจ้งเตือนเงินคืน','Choose your name to receive repayment alerts.');
     tc('zledgerValue').textContent=busy?zchatCopy('กำลังอัปเดต…','Updating…'):
@@ -12370,7 +12521,7 @@ function settlementRowsSignature(rows) {
         localStorage.setItem(state.key,JSON.stringify({version:state.version,expiresAt:result.expiresAt,memberId:result.memberId}));
       else localStorage.removeItem(state.key);
     }catch{}
-    zledgerPaint();
+    zpushPaint();
   }
   async function zledgerDevice(state,action,subscription){
     const user=firebase.auth().currentUser;
@@ -12386,8 +12537,8 @@ function settlementRowsSignature(rows) {
   }
   async function toggleLedgerPush(){
     const state=zledgerState();
-    if(!state||!isOnline()||zledgerInFlight.has(state.key))return;
-    const enabled=Notification.permission==='granted'&&state.local?.expiresAt>Date.now();
+    if(!state||!isOnline()||zledgerInFlight.has(state.key)||znotifyBusy.has(znotifyKey(state)))return;
+    const enabled=zledgerIsOn(state);
     if(!enabled&&!state.memberId)return openMePicker();
     if(!enabled&&Notification.permission==='denied'){
       showToast(zchatCopy('ไปที่การตั้งค่า iPhone → การแจ้งเตือน → Zplitz แล้วอนุญาตแจ้งเตือน',
@@ -12402,7 +12553,7 @@ function settlementRowsSignature(rows) {
     zledgerInFlight.add(state.key);
     try{
       if(enabled){
-        zledgerPaint();
+        zpushPaint();
         const reg=ready?.reg||await zpushServiceRegistration();
         const sub=await reg.pushManager.getSubscription();
         if(!zledgerMatches(state,false))return;
@@ -12413,7 +12564,7 @@ function settlementRowsSignature(rows) {
       }
       // Keep the iOS user gesture and reuse the shared browser subscription.
       const pending=ready.sub||ready.reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:ready.key});
-      zledgerPaint();
+      zpushPaint();
       const sub=await pending;
       if(!zledgerMatches(state))return;
       ready.sub=sub;
@@ -12426,12 +12577,12 @@ function settlementRowsSignature(rows) {
         zchatCopy('ยังเปลี่ยนการแจ้งเตือนไม่สำเร็จ ลองอีกครั้ง','Could not update alerts. Try again.'),'info');
     }finally{
       zledgerInFlight.delete(state.key);
-      zledgerPaint();
+      zpushPaint();
       if(!zledgerMatches(state)&&zledgerMatches(state,false))void zledgerRefresh(true);
     }
   }
   async function zledgerRefresh(force=false){
-    zledgerPaint();
+    zpushPaint();
     const state=zledgerState();
     if(!state||!isOnline()||document.hidden)return;
     void zpushPrepare();
@@ -12457,7 +12608,7 @@ function settlementRowsSignature(rows) {
       if(result.enabled!==true||result.memberId!==state.memberId||result.expiresAt>Date.now()+7*86400000)zledgerPersist(state,result);
       else zledgerPersist(state,await zledgerDevice(state,'subscribe',sub));
     }catch(error){if([401,403].includes(error.status))zledgerPersist(state,{enabled:false});}
-    finally{zledgerInFlight.delete(state.key);zledgerPaint();}
+    finally{zledgerInFlight.delete(state.key);zpushPaint();}
   }
   async function zpushSendEvent(job){
     const key=job.key||job.id;
