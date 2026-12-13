@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.59">
+  <meta name="zplitz-build" content="v4.60">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -791,6 +791,14 @@
     .sp-dot { width:12px; height:12px; box-sizing:border-box; border:1.5px solid var(--primary); border-radius:50%; }
     .sp-dot.filled { background:var(--primary); }
     #screenPinGateError { min-height:19px; margin:6px 0 10px; color:var(--danger); font-size:11px; }
+    #screenPinGateError[data-verifying] { color:var(--text-2); font-weight:650; }
+    #screenPinGateError[data-verifying]::before {
+      content:""; display:inline-block; width:10px; height:10px; box-sizing:border-box; margin-inline-end:6px;
+      border:1.5px solid var(--border); border-inline-end-color:var(--primary);
+      border-radius:50%; vertical-align:-1px; animation:sp-verifying-spin .8s linear infinite;
+    }
+    @keyframes sp-verifying-spin { to { transform:rotate(360deg); } }
+    @media (prefers-reduced-motion:reduce) { #screenPinGateError[data-verifying]::before { animation:none; } }
     .sp-key-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 13px; max-width:254px; margin:0 auto; justify-items:center; }
     .sp-key { display:grid; place-items:center; width:clamp(54px,17vw,68px); aspect-ratio:1; background:var(--surface-2); color:var(--text); border-radius:50%; font-size:24px; font-weight:550; touch-action:manipulation; }
     .sp-key:active { background:var(--primary-soft); color:var(--primary); }
@@ -944,10 +952,11 @@
     .zchat-message.mine.is-first { border-start-start-radius:12px; border-start-end-radius:4px; }
     .zchat-message-text { font-size:14px; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
     .zchat-time { flex:none; color:var(--text-2); font-size:9px; line-height:1.25; white-space:nowrap; margin-block-end:2px; font-variant-numeric:tabular-nums; }
-    .zchat-group.mine .zchat-message-line > .zchat-time { order:-1; }
-    .zchat-meta { order:-1; flex:0 0 auto; display:flex; flex-direction:column; align-items:flex-end; min-width:0; gap:1px; }
+    .zchat-meta { flex:0 0 auto; display:flex; flex-direction:column; align-items:flex-start; min-width:0; gap:1px; }
+    .zchat-group.mine .zchat-meta { order:-1; align-items:flex-end; }
     .zchat-receipt { color:var(--text-2); max-width:min(24vw,84px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-      font-size:10px; line-height:1.18; padding-block:3px 0; text-align:end; }
+      font-size:10px; line-height:1.18; padding-block:3px 0; text-align:start; }
+    .zchat-group.mine .zchat-receipt { text-align:end; }
     .zchat-receipt:focus-visible { outline:2px solid var(--primary); border-radius:3px; }
     .zchat-message-line:has(.zchat-receipt:not([hidden])) > .zchat-message { max-width:calc(100% - min(24vw,84px) - 5px); }
     .zchat-placeholder { margin:auto; color:var(--text-2); text-align:center; font-size:13px; padding:10px; }
@@ -4821,6 +4830,7 @@
       sp_format: "กรอก PIN 4–6 หลัก",
       sp_retry: "ลองใหม่อีกครั้งใน 20 วินาที",
       sp_wrong: "PIN ไม่ถูกต้อง",
+      sp_verifying: "กำลังตรวจสอบ…",
       sp_note: "PIN นี้ล็อกเฉพาะหน้าจอในแอป อย่าใช้ PIN เดียวกับบัญชีอื่น",
       sp_current: "PIN ปัจจุบัน",
       sp_new: "PIN ใหม่ 4–6 หลัก",
@@ -5097,6 +5107,7 @@
       sp_format: "Enter 4–6 digits",
       sp_retry: "Try again in 20 seconds",
       sp_wrong: "Incorrect PIN",
+      sp_verifying: "Verifying…",
       sp_note: "This PIN only locks the app screen. Don’t reuse a PIN from another account.",
       sp_current: "Current PIN",
       sp_new: "New PIN, 4–6 digits",
@@ -10689,11 +10700,16 @@ function settlementRowsSignature(rows) {
     sp('screenPinBackspace').disabled=!!panel.busy || !panel.digits;
     for(const b of sp('screenPinKeys').querySelectorAll('[data-sp-key]')) b.disabled=!!panel.busy;
   }
+  function screenPadVerifyStatus(on){
+    const status=sp('screenPinGateError');
+    status.toggleAttribute('data-verifying',on);
+    status.textContent=on?t('sp_verifying'):'';
+  }
   function screenPadRender(panel,title,hint){
     panel.digits='';panel.busy=false;
     sp('screenPinTitle').textContent=t(title);
     sp('screenPinHint').textContent=t(hint);
-    sp('screenPinGateError').textContent='';
+    screenPadVerifyStatus(false);
     screenPadPaint(panel);
   }
   function screenPadOpen(panel,title,hint){
@@ -10734,6 +10750,7 @@ function settlementRowsSignature(rows) {
     if(screenPinSetup){screenPinSetup.digits='';screenPinSetup.first='';}
     screenPinGate=null;screenPinSetup=null;
     sp('screenPinGate').hidden=true;
+    screenPadVerifyStatus(false);
     document.body.classList.remove('screen-pin-locked');
   }
   function showScreenPinGate(trip,resume,trips=[],refreshResume=false) {
@@ -10760,7 +10777,7 @@ function settlementRowsSignature(rows) {
     if(!pinRegex.test(gate.digits))return;
     if(Date.now()<gate.until){gate.digits='';screenPadPaint(gate);error.textContent=t('sp_retry');return;}
     const pin=gate.digits;
-    gate.busy=true;screenPadPaint(gate);error.textContent='';
+    gate.busy=true;screenPadPaint(gate);screenPadVerifyStatus(true);
     try{
       let match;
       if(gate.pin.v===2){
@@ -10770,6 +10787,7 @@ function settlementRowsSignature(rows) {
       }else match=await screenPinHash(pin,gate.pin.salt)===gate.pin.hash;
       if(!match){
         if(screenPinGate!==gate)return;
+        screenPadVerifyStatus(false);
         gate.tries++;
         if(gate.tries>=5){gate.tries=0;gate.until=Date.now()+20000;}
         error.textContent=t(gate.until>Date.now()?'sp_retry':'sp_wrong');
@@ -10779,9 +10797,12 @@ function settlementRowsSignature(rows) {
       screenRemember(gate.id,gate.pin.salt);
       closeScreenPinGate();
       gate.resume();
-    }catch(e){if(screenPinGate===gate)error.textContent=e.code==='rate'
-      ? zchatCopy('ลองหลายครั้งเกินไป กรุณารอสักพัก','Too many attempts. Try again later.')
-      : t('sp_unavailable');}
+    }catch(e){if(screenPinGate===gate){
+      screenPadVerifyStatus(false);
+      error.textContent=e.code==='rate'
+        ? zchatCopy('ลองหลายครั้งเกินไป กรุณารอสักพัก','Too many attempts. Try again later.')
+        : t('sp_unavailable');
+    }}
     finally{if(screenPinGate===gate){gate.busy=false;gate.digits='';screenPadPaint(gate);}}
   }
   function updateScreenPinControl() {
@@ -10846,7 +10867,7 @@ function settlementRowsSignature(rows) {
     if(!s||s.busy||s.step==='remove-confirm'||!pinRegex.test(s.digits))return;
     const entered=s.digits;
     if(s.step==='verify'){
-      s.busy=true;screenPadPaint(s);
+      s.busy=true;screenPadPaint(s);screenPadVerifyStatus(true);
       try{
         const match=s.prior.v===2 ? ((await zphotoRequest(s.id,'access')).owner===true)
           : await screenPinHash(entered,s.prior.salt)===s.prior.hash;
@@ -12060,7 +12081,7 @@ function settlementRowsSignature(rows) {
     cancelTripChatTail();
     const w=tripChatWatch;tripChatWatch=null;
     clearTimeout(w?.pinTimer);
-    clearTripChatReceiptTimers(w);
+    clearTripChatReceiptTimers(w);dropTripChatReadSocket(w);
     paintTripChatPageStatus(null);
     paintTripChatPinStrip(null);
     clearZPhotoViews();
@@ -12140,7 +12161,7 @@ function settlementRowsSignature(rows) {
       clearTripChatNotice(w);
       return;
     }
-    clearTripChatReceiptTimers(w);
+    clearTripChatReceiptTimers(w);dropTripChatReadSocket(w);
     if(!arrived?.size || !tripChatForeground())return;
     const pending=(w.noticeKeys??=new Set());
     for(const m of unread)if(arrived.has(m.key))pending.add(m.key);
@@ -12378,7 +12399,7 @@ function settlementRowsSignature(rows) {
   // Shared receipts are independent of local unread counts. Only exact
   // bubbles visible in the active online chat are marked, not whole pages.
   const zchatReadSense=700, zchatReadFast=12000, zchatReadMember=/^[A-Za-z0-9_-]{1,100}$/;
-  let zchatReadsEnabled=false;
+  let zchatReadsEnabled=false,zchatReadLiveEnabled=false;
   function tripChatReadState(w){
     if(!zchatReadsEnabled || !canPageTripChat(w) || !tripChatPinVersion(w))return null;
     const member=tripChatMember(),id=tripChatMemberId(member);
@@ -12386,27 +12407,26 @@ function settlementRowsSignature(rows) {
     if(w.reads?.id!==id)w.reads={id,member,seen:new Set(),pending:new Set(),readers:new Map(),want:[]};
     return w.reads;
   }
-  function tripChatReadRosters(me){
-    const others=new Map(), ids=new Set([me]);let complete=true;
+  function tripChatReadRoster(){
+    const members=new Map();let complete=true;
     for(const name of appState.participants||[]){
       const id=tripChatMemberId(name);
-      if(id===me && name===tripChatMember())continue;
-      if(!id || !zchatReadMember.test(id) || ids.has(id)){complete=false;continue;}
-      ids.add(id);
-      others.set(id,tcName(displayName(name)) || tcName(name) || t('zchat_guest'));
+      if(!id || !zchatReadMember.test(id) || members.has(id)){complete=false;continue;}
+      members.set(id,tcName(displayName(name)) || tcName(name) || t('zchat_guest'));
     }
-    return {others,complete};
+    return {members,complete};
   }
   function paintTripChatReceipts(w){
     const state=tripChatReadState(w),list=tc('zchatList');
     if(!list)return;
-    const roster=state?tripChatReadRosters(state.id):null;
+    const roster=state?tripChatReadRoster():null;
     const changes=[];
     for(const el of list.querySelectorAll('[data-zchat-receipt]')){
       const map=state?.readers.get(el.dataset.zchatReceipt);
-      const present=roster?[...roster.others].filter(([id])=>map?.has(id)):[];
+      const author=el.dataset.zchatAuthor;
+      const present=roster?[...roster.members].filter(([id])=>id!==author && map?.has(id)):[];
       const names=present.map(([,name])=>name);
-      const all=names.length>0 && roster.complete && names.length===roster.others.size;
+      const all=names.length>0 && roster.complete && roster.members.has(author) && names.length===roster.members.size-1;
       const full=names.length?zchatCopy('อ่านแล้วโดย ','Read by ')+names.join(', '):'';
       const label=!names.length?'':all?zchatCopy('อ่านทุกคน','Read by everyone'):
         names.join(', ').length<=15?zchatCopy('อ่าน: ','Read: ')+names.join(', '):
@@ -12427,6 +12447,64 @@ function settlementRowsSignature(rows) {
     clearTimeout(w?.readSenseTimer);clearTimeout(w?.readSendTimer);
     if(w){w.readSenseTimer=null;w.readSendTimer=null;}
   }
+  const zchatReadProtocol='zchat-receipts-v1',zchatReadLiveInterval=2750;
+  function tripChatReadSocketOpen(w){return w?.readSocket?.readyState===1;}
+  function dropTripChatReadSocket(w){
+    if(!w)return;
+    const connection=w.readSocket;
+    w.readSocket=null;w.readListenerId=null;w.readDirty=false;
+    clearTimeout(w.readRetryTimer);w.readRetryTimer=null;
+    clearTimeout(w.readLeaseTimer);w.readLeaseTimer=null;
+    if(connection)try{connection.close();}catch{}
+  }
+  function retryTripChatReadSocket(w,delay){
+    w.readRetryAt=Date.now()+delay;
+    clearTimeout(w.readRetryTimer);
+    w.readRetryTimer=setTimeout(()=>{
+      w.readRetryTimer=null;
+      if(!tripChatReadState(w))return;
+      queueTripChatReceiptPoll(w);
+    },delay);
+  }
+  function connectTripChatReadSocket(w,ticket){
+    if(!zchatReadLiveEnabled || !tripChatReadState(w) || w.readSocket)return;
+    if(typeof ticket!=='string' || !/^[-_A-Za-z0-9]{1,500}\.[-_A-Za-z0-9]{43}$/.test(ticket)){
+      retryTripChatReadSocket(w,zchatPinEvery);
+      return;
+    }
+    let socket;
+    try{
+      const url=new URL('/v1/chat-read-live',zpushRoot);
+      if(url.protocol!=='https:')return;
+      url.protocol='wss:';
+      socket=new WebSocket(url,[zchatReadProtocol,'zt.'+ticket]);
+    }catch{retryTripChatReadSocket(w,zchatPinEvery);return;}
+    w.readSocket=socket;
+    const lost=()=>{
+      if(w.readSocket!==socket)return;
+      dropTripChatReadSocket(w);
+      const delay=Math.min(zchatPinEvery,Math.max(4000,(w.readRetryDelay||2000)*2));
+      w.readRetryDelay=delay;retryTripChatReadSocket(w,delay);
+    };
+    w.readLeaseTimer=setTimeout(lost,12000);
+    socket.addEventListener('open',()=>{
+      if(w.readSocket!==socket)return;
+      if(!tripChatReadState(w)){dropTripChatReadSocket(w);return;}
+      w.readRetryDelay=2000;w.readRetryAt=0;
+      clearTimeout(w.readLeaseTimer);
+      w.readLeaseTimer=setTimeout(lost,4.8*60000);
+      // Catch a read committed between the initial snapshot and upgrade.
+      if(w.reads?.want.length){w.readDirty=true;queueTripChatReceiptPoll(w);}
+    });
+    socket.addEventListener('close',lost);
+    socket.addEventListener('error',lost);
+    socket.addEventListener('message',event=>{
+      if(w.readSocket!==socket || event.data!=='read')return;
+      if(!tripChatReadState(w)){dropTripChatReadSocket(w);return;}
+      if(!w.reads?.want.length)return;
+      w.readDirty=true;queueTripChatReceiptPoll(w);
+    });
+  }
   function detectTripChatReceipts(w){
     clearTimeout(w?.readSenseTimer);
     if(!tripChatReadState(w) || document.querySelector('dialog[open]'))return;
@@ -12445,28 +12523,29 @@ function settlementRowsSignature(rows) {
         const overlap=Math.min(box.bottom,bottom)-Math.max(box.top,top);
         if(overlap<Math.min(22,box.height*.75))continue;
         const peer=!bubble.classList.contains('mine');
+        if(bubble.parentElement.querySelector('[data-zchat-receipt]'))wanted.push(key);
         if(peer && !state.seen.has(key)){
           // Check for real obstruction, including the keyboard or a sheet.
           const over=document.elementFromPoint((box.left+box.right)/2,Math.max(box.top,top)+overlap/2);
           if(bubble.contains(over))state.pending.add(key);
-        }else if(!peer && bubble.parentElement.querySelector('[data-zchat-receipt]')){
-          wanted.push(key);
         }
       }
       state.want=wanted.slice(-40);
       if(state.pending.size>320)state.pending=new Set([...state.pending].slice(-320));
-      if(state.pending.size || state.want.some(key=>!state.readers.has(key)))queueTripChatReceiptPoll(w);
+      const needsSocket=zchatReadLiveEnabled && !w.readSocket && Date.now()>=(w.readRetryAt||0);
+      if(needsSocket || w.readDirty || state.pending.size || state.want.some(key=>!state.readers.has(key)))queueTripChatReceiptPoll(w);
     },zchatReadSense);
   }
   function queueTripChatReceiptPoll(w){
-    if(!tripChatReadState(w) || w.readSendTimer)return;
-    const minWait=Math.max(zchatReadFast,w.readBackoff||0);
+    if(!tripChatReadState(w) || w.readSendTimer || w.pinWriting || w.pinFetch)return;
+    const interval=tripChatReadSocketOpen(w)?zchatReadLiveInterval:zchatReadFast;
+    const minWait=Math.max(interval,w.readBackoff||0);
     w.readSendTimer=setTimeout(()=>{
       w.readSendTimer=null;
       if(!tripChatReadState(w))return;
-      if(w.pinWriting || w.pinFetch){queueTripChatReceiptPoll(w);return;}
-      // At most one foreground sync per 12 s. Reuse the pin poll and its
-      // authorization, even while scrolling, instead of polling both.
+      if(w.pinWriting || w.pinFetch)return;
+      // One bounded, debounced fetch after a live event, not constant polling.
+      // Without a socket retain the previous rate and foreground sync.
       refreshTripChatPin(w,true);
     },Math.max(500,minWait-(Date.now()-(w.pinCheckedAt||0))));
   }
@@ -12477,7 +12556,7 @@ function settlementRowsSignature(rows) {
     const list=tc('zchatList'), tail=list?[...list.querySelectorAll('[data-zchat-receipt]')]
       .slice(-12).map(el=>el.dataset.zchatReceipt):[];
     const want=[...new Set([...tail,...state.want])].slice(-40);
-    return {state,body:{memberId:state.id,seen,want}};
+    return {state,body:{memberId:state.id,seen,want,includeSelf:true}};
   }
   function applyTripChatReceiptResult(w,request,data){
     if(!request || tripChatReadState(w)!==request.state)return;
@@ -12496,19 +12575,21 @@ function settlementRowsSignature(rows) {
       if(Array.isArray(row) && requested.has(row[0]) && Array.isArray(row[1]))
         state.readers.set(row[0],new Set(row[1].filter(id=>typeof id==='string'&&zchatReadMember.test(id)).slice(0,120)));
     }
+    // Older relays omit the caller. Their confirmed local reads remain valid on this device.
+    for(const key of requested)if(state.seen.has(key))state.readers.get(key)?.add(state.id);
     if(state.readers.size>400)for(const key of state.readers.keys())if(!requested.has(key) && state.readers.size>400)state.readers.delete(key);
     paintTripChatReceipts(w);
     const last=w.readFollow;
     const roster=last && last.until>Date.now() && last.memberId===state.id && state.want.includes(last.key)
-      ? tripChatReadRosters(state.id) : null;
-    const fresh=roster && (!roster.complete || [...roster.others.keys()].some(id=>!state.readers.get(last.key)?.has(id)));
-    if(state.pending.size || fresh)queueTripChatReceiptPoll(w);
+      ? tripChatReadRoster() : null;
+    const fresh=roster && (!roster.complete || [...roster.members.keys()].some(id=>id!==state.id && !state.readers.get(last.key)?.has(id)));
+    if(!tripChatReadSocketOpen(w) && fresh)w.readDirty=true;
   }
   function tripChatPinVersion(w){return /^2:[-_A-Za-z0-9]{32}$/.test(w?.scope?.version||'')?w.scope.version.slice(2):null;}
   async function zchatPinSupported(){
     if(!zpushRoot)return false;
     if(!zchatPinConfig)zchatPinConfig=zpushFetch('/v1/config','GET')
-      .then(config=>{zchatReadsEnabled=config.chatRead===true;return config.chatPin===true;})
+      .then(config=>{zchatReadsEnabled=config.chatRead===true;zchatReadLiveEnabled=config.chatReadLive===true;return config.chatPin===true;})
       .catch(()=>{zchatPinConfig=null;return false;});
     return zchatPinConfig;
   }
@@ -12521,7 +12602,7 @@ function settlementRowsSignature(rows) {
     if((data.key!==null && !zchatPinKey(data.key)) || (data.revision!==null &&
       (typeof data.revision!=='string' || !/^[a-f0-9-]{36}$/.test(data.revision))) ||
       (data.key!==null && data.revision===null))throw Error('pin response');
-    return {key:data.key,revision:data.revision,reads:data.reads};
+    return {key:data.key,revision:data.revision,reads:data.reads,readTicket:data.readTicket};
   }
   function tripChatPinMessagePreview(row){
     if(!row)return null;
@@ -12633,23 +12714,35 @@ function settlementRowsSignature(rows) {
     clearTimeout(w.pinTimer);
     const wait=zchatPinEvery-(Date.now()-(w.pinCheckedAt||0));
     if(!force && wait>0){w.pinTimer=setTimeout(()=>refreshTripChatPin(w),wait);return;}
+    clearTimeout(w.readSendTimer);w.readSendTimer=null;
     w.pinCheckedAt=Date.now();
     w.pinFetch=(async()=>{
       if(!await zchatPinSupported() || !canPageTripChat(w))return;
       const receipts=collectTripChatReceiptRequest(w);
-      const value=await tripChatPinCall(w,receipts?{action:'get',reads:receipts.body}:{action:'get'});
+      const listen=zchatReadLiveEnabled && !!receipts && !w.readSocket && Date.now()>=(w.readRetryAt||0);
+      if(listen)w.readListenerId=crypto.randomUUID();
+      const fields={action:'get',...(receipts?{reads:receipts.body}:{}),
+        ...(listen?{listen:true}:{}),...(w.readListenerId?{listenId:w.readListenerId}:{}),...(tripChatReadSocketOpen(w)?{live:true}:{})};
+      w.readDirty=false;
+      const value=await tripChatPinCall(w,fields);
       if(canPageTripChat(w)){
+        if(listen)connectTripChatReadSocket(w,value.readTicket);
         updateTripChatPin(w,{key:value.key,revision:value.revision});
         applyTripChatReceiptResult(w,receipts,value.reads);
         detectTripChatReceipts(w);
       }
     })().catch(error=>{
       if(canPageTripChat(w) && [401,403].includes(error.status)){
-        w.reads=null;clearTripChatReceiptTimers(w);updateTripChatPin(w,null);paintTripChatReceipts(w);
+        w.reads=null;clearTripChatReceiptTimers(w);dropTripChatReadSocket(w);updateTripChatPin(w,null);paintTripChatReceipts(w);
+      }else if(canPageTripChat(w) && error.status===429){
+        w.readBackoff=60000;
       }
     }).finally(()=>{
       w.pinFetch=null;
-      if(canPageTripChat(w))w.pinTimer=setTimeout(()=>refreshTripChatPin(w),zchatPinEvery);
+      if(canPageTripChat(w)){
+        w.pinTimer=setTimeout(()=>refreshTripChatPin(w),zchatPinEvery);
+        if(w.readDirty || (w.reads?.pending.size && !w.readSenseTimer))queueTripChatReceiptPoll(w);
+      }else dropTripChatReadSocket(w);
     });
     return w.pinFetch;
   }
@@ -12722,27 +12815,11 @@ function settlementRowsSignature(rows) {
     const longDay=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',year:'numeric'});
     const timeFormat=new Intl.DateTimeFormat(locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
     const longTime=new Intl.DateTimeFormat(locale,{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-    let group=null,groupKey=null,lastTime=null,lastLine=null,lastMineKey=null,dayShown=null;
-    function finishGroup(){
-      if(!group)return;
-      if(lastTime && lastLine){
-        const at=tripChatEl('time','zchat-time',timeFormat.format(lastTime)), label=longTime.format(lastTime);
-        at.dateTime=lastTime.toISOString();
-        at.title=label;
-        at.setAttribute('aria-label',label);
-        if(watch && lastMineKey){
-          const meta=tripChatEl('div','zchat-meta');
-          const receipt=tripChatEl('button','zchat-receipt');
-          receipt.type='button';receipt.hidden=true;receipt.dataset.zchatReceipt=lastMineKey;
-          receipt.addEventListener('click',()=>{if(receipt.title)showToast(receipt.title,'info');});
-          meta.append(receipt,at);lastLine.append(meta);
-        }else lastLine.append(at);
-      }
-      frag.append(group);
-    }
+    let group=null,groupKey=null,dayShown=null;
+    function finishGroup(){if(group)frag.append(group);}
     for(const m of valid){
       if(gapBefore===m.key){
-        finishGroup();group=null;groupKey=null;lastTime=null;lastLine=null;lastMineKey=null;dayShown=null;
+        finishGroup();group=null;groupKey=null;dayShown=null;
         frag.append(tripChatLatestButton(watch));
       }
       const own=mine(m),sender=tripChatVisualSender(m),when=tripChatVisualTime(m.at);
@@ -12765,7 +12842,6 @@ function settlementRowsSignature(rows) {
           group.append(tripChatGroupAvatar(author),name);
         }
       }
-      lastTime=when;lastMineKey=own && zchatPinKey(m.key)?m.key:null;
       const div=tripChatEl('article','zchat-message'+(own?' mine':'')+(first?' is-first':''));
       div.dataset.screenPinLiteral='';
       div.dataset.chatMessage=m.key;
@@ -12797,9 +12873,20 @@ function settlementRowsSignature(rows) {
       const photo=zphotoMedia(m.photo);
       if(photo)div.append(renderZPhoto(photo,photoTrip,photoView));
       if((!photo || m.photoOnly!==true) && (!card || m.cardOnly!==true))div.append(tripChatEl('p','zchat-message-text',m.text));
-      lastLine=tripChatEl('div','zchat-message-line');
-      lastLine.append(div);
-      group.append(lastLine);
+      const line=tripChatEl('div','zchat-message-line'), meta=tripChatEl('div','zchat-meta');
+      if(watch && zchatPinKey(m.key)){
+        const receipt=tripChatEl('button','zchat-receipt');
+        receipt.type='button';receipt.hidden=true;receipt.dataset.zchatReceipt=m.key;
+        const authorId=own?tripChatMemberId(tripChatMember()):m.memberId ?? tripChatMemberId(authorFor(m).canonical);
+        if(typeof authorId==='string' && zchatReadMember.test(authorId))receipt.dataset.zchatAuthor=authorId;
+        receipt.addEventListener('click',()=>{if(receipt.title)showToast(receipt.title,'info');});
+        meta.append(receipt);
+      }
+      const at=tripChatEl(when?'time':'span','zchat-time',when?timeFormat.format(when):'—:—');
+      const timeLabel=when?longTime.format(when):zchatCopy('ไม่ทราบเวลา','Time unavailable');
+      if(when)at.dateTime=when.toISOString();
+      at.title=timeLabel;at.setAttribute('aria-label',timeLabel);
+      meta.append(at);line.append(div,meta);group.append(line);
     }
     finishGroup();
     if(!frag.childNodes.length){const e=tripChatEl('p','zchat-placeholder',t('zchat_empty'));frag.append(e);}
@@ -12838,7 +12925,7 @@ function settlementRowsSignature(rows) {
     }
     if(!isOnline()){
       if(tripChatWatch?.id!==id && tripChatWatch)stopTripChat();
-      clearTimeout(tripChatWatch?.pinTimer);clearTripChatReceiptTimers(tripChatWatch);paintTripChatPageStatus(null);
+      clearTimeout(tripChatWatch?.pinTimer);clearTripChatReceiptTimers(tripChatWatch);dropTripChatReadSocket(tripChatWatch);paintTripChatPageStatus(null);
       tripChatSetPhase('offline');
       renderOfflineTripChat(id);
       return;
@@ -12859,7 +12946,7 @@ function settlementRowsSignature(rows) {
       if(tripChatWatch!==w)return;
       if(/permission.denied|chat-access/i.test(String(error?.code||''))){
         w.denied=true;w.rows=null;w.older=null;w.pageBridge=null;w.pin=null;
-        clearTimeout(w.pinTimer);clearTripChatReceiptTimers(w);paintTripChatPageStatus(null);paintTripChatPinStrip(null);
+        clearTimeout(w.pinTimer);clearTripChatReceiptTimers(w);dropTripChatReadSocket(w);paintTripChatPageStatus(null);paintTripChatPinStrip(null);
         zchatForgetSnapshot(w);
         clearZPhotoViews();tc('zchatList')?.replaceChildren();
       }
@@ -13853,7 +13940,7 @@ function settlementRowsSignature(rows) {
     document.addEventListener('visibilitychange',()=>{
       if(!document.hidden)syncTripChat();
       else if(tripChatWatch){
-        clearTripChatNotice(tripChatWatch);clearTimeout(tripChatWatch.pinTimer);clearTripChatReceiptTimers(tripChatWatch);
+        clearTripChatNotice(tripChatWatch);clearTimeout(tripChatWatch.pinTimer);clearTripChatReceiptTimers(tripChatWatch);dropTripChatReadSocket(tripChatWatch);
       }
     });
     addEventListener('storage',e=>{
