@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.38">
+  <meta name="zplitz-build" content="v4.39">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -3122,7 +3122,7 @@
     }
     @media (prefers-reduced-motion: reduce) { .trip-end-stamp-new { animation: none; } }
 
-    /* The personal amount is the focal point; transfer rows stay quieter. */
+    /* Make personal transfer names and amounts the focal point. */
     .surface.my-balance-panel {
       --my-balance-ink: #864617;
       --my-balance-chip: #ffebd8;
@@ -3138,7 +3138,7 @@
     }
     .my-balance-header {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 7px 10px; margin-bottom: 12px;
+      gap: 6px 10px; margin-bottom: 6px;
     }
     .my-balance-heading {
       display: flex; align-items: center; gap: 7px; margin: 0;
@@ -3151,18 +3151,47 @@
     }
     .my-balance-person {
       display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
-      min-height: 30px; padding: 3px 8px; border: 1px solid var(--my-balance-edge);
+      min-height: 44px; padding: 3px 10px; border: 1px solid var(--my-balance-edge);
       border-radius: 999px; background: var(--my-balance-chip); color: var(--text);
       font-size: 11px; font-weight: 700;
     }
     .my-balance-person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .my-balance-person svg { flex: none; width: 12px; height: 12px; color: var(--my-balance-ink); }
     .my-balance-person:focus-visible { outline: 2px solid var(--my-balance-ink); outline-offset: 2px; }
-    .my-balance-total {
-      font-size: clamp(32px, 10vw, 40px); line-height: 1.1; font-weight: 800;
-      letter-spacing: -.025em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+    .my-transfer-group + .my-transfer-group { margin-top: 12px; }
+    .my-transfer-heading {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+      margin: 0 0 4px; color: var(--transfer-ink); font-size: 12px; font-weight: 750;
     }
-    .my-balance-split-total { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .my-transfer-heading-total { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+    .my-transfer-group { --transfer-ink: var(--danger); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px 3px; }
+    .my-transfer-group--in { --transfer-ink: var(--success); }
+    .my-transfer-list { list-style: none; margin: 0; padding: 0; }
+    .my-transfer-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; padding-block: 2px; }
+    .my-transfer-row + .my-transfer-row { border-top: 1px solid var(--border); }
+    .my-transfer-main { flex: 1 1 130px; min-width: 0; padding-block: 4px; }
+    .my-transfer-peer {
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+      column-gap: 8px; row-gap: 1px;
+    }
+    .my-transfer-name { font-size: 14px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+    .my-transfer-amount { color: var(--transfer-ink); font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .my-transfer-bucket { color: var(--text-2); font-size: 11px; }
+    .my-transfer-action {
+      margin-inline-start: auto; padding: 4px 9px; min-height: 44px; max-width: 100%;
+      border-radius: 9px; font-size: 12px; font-weight: 700; overflow-wrap: anywhere;
+    }
+    .my-transfer-action[data-settlement-pending] { color: var(--text-2); background: var(--surface-2); }
+    .my-transfer-empty { margin: 0; padding: 7px 2px; color: var(--success); font-weight: 700; font-size: 14px; }
+    .settlement-breakdown > summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; min-height: 44px; list-style: none; cursor: pointer;
+    }
+    .settlement-breakdown > summary::-webkit-details-marker { display: none; }
+    .settlement-breakdown > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: inherit; }
+    .settlement-breakdown-chevron { flex: none; }
+    .settlement-breakdown[open] > summary .settlement-breakdown-chevron { transform: rotate(180deg); }
+    .settlement-breakdown-body { padding: 0 14px 14px; }
 
     .settlement-panel { padding:14px; }
     .settlement-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px 8px; }
@@ -3229,31 +3258,23 @@
     }
     .settlement-bucket > svg { width: 15px; height: 15px; flex: none; }
     .settlement-transfer-row {
-      display:grid; gap:2px; padding:9px 11px 5px; min-width:0;
+      display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; padding:11px; min-width:0;
     }
     .settlement-transfer-route {
-      display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 6px;
+      flex:1 1 130px; display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 6px;
       font-size:14px; font-weight:750; color:var(--text); min-width:0;
     }
     .settlement-transfer-route > span { min-width:0; overflow-wrap:anywhere; }
     .settlement-transfer-arrow { color:var(--text-2); flex:none; }
     .settlement-transfer-value {
-      display:flex; justify-content:space-between; align-items:center; gap:6px 10px; flex-wrap:wrap;
+      display:flex; flex-direction:column; align-items:flex-end; min-width:0; max-width:100%;
+      margin-inline-start:auto; text-align:end;
     }
     .settlement-transfer-amount {
-      color:var(--text); font-size:18px; font-weight:800; line-height:1.25;
+      color:var(--text); font-size:16px; font-weight:800; line-height:1.25;
       font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
     }
-    .settlement-paid-secondary {
-      min-height:44px; min-width:44px; margin-inline-start:auto; padding:3px 7px;
-      display:inline-flex; align-items:center; justify-content:center; gap:5px;
-      border:0; border-radius:8px; background:transparent;
-      color:var(--text-2); font-size:12px; font-weight:700; touch-action:manipulation;
-    }
-    @media (hover: hover) {
-      .settlement-paid-secondary:hover { background: var(--surface-2); color: var(--text); }
-    }
-    .settlement-paid-secondary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .settlement-transfer-pending { font-size:11px; color:var(--text-2); overflow-wrap:anywhere; }
     [data-settlement-pending]:disabled { opacity:.72; cursor:default; background:var(--surface-2); color:var(--text-2); }
 
     /* ===== Balance Card (settle page) — redesigned ===== */
@@ -4055,10 +4076,7 @@
 
 <!-- ===== Page: Settle Up ===== -->
 <main id="view-settle" class="page-view w-full max-w-md mx-auto p-4 space-y-4">
-  <div class="px-1">
-    <h3 class="font-bold text-main text-lg" data-i18n="settle_page_title">ยอดต้องเคลียร์</h3>
-    <p class="text-xs text-soft mt-0.5" data-i18n="settle_page_subtitle">ยอดของแต่ละคน และวิธีเคลียร์หนี้ที่สั้นที่สุด</p>
-  </div>
+  <h2 class="px-1 font-bold text-main text-lg" data-i18n="settle_page_title">ยอดต้องเคลียร์</h2>
 
   <div id="myBalanceCard" class="hidden"></div>
 
@@ -4066,7 +4084,7 @@
     <div class="settlement-header">
       <h3 class="settlement-heading" id="settlementTransfersTitle">
         <i data-lucide="arrow-right-left" class="h-4 w-4 accent-text" aria-hidden="true"></i>
-        <span data-i18n="settle_transfer_list">รายการโอน</span>
+        <span data-i18n="settle_transfer_list">รายการโอนทั้งกลุ่ม</span>
       </h3>
       <span id="settlementTransferCount" class="settlement-count" hidden></span>
     </div>
@@ -4089,13 +4107,19 @@
 
   <div id="tripEndCard" hidden></div>
 
-  <!-- Per-person balance -->
-  <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
-    <h3 class="font-bold text-main mb-3 flex items-center gap-2">
-      <i data-lucide="users" class="h-4 w-4 accent-text"></i> <span data-i18n="per_person_balance">ยอดที่เหลือรายคน</span>
-    </h3>
-    <div id="balanceList" class="space-y-3"></div>
-  </div>
+  <details id="settlementMemberDetails" class="settlement-breakdown surface rounded-2xl border border-themed">
+    <summary>
+      <span class="flex items-center gap-2 font-bold text-sm text-main">
+        <i data-lucide="users" class="h-4 w-4 accent-text" aria-hidden="true"></i>
+        <span data-i18n="per_person_balance">รายละเอียดรายคน</span>
+      </span>
+      <i data-lucide="chevron-down" class="settlement-breakdown-chevron h-4 w-4 text-soft" aria-hidden="true"></i>
+    </summary>
+    <div class="settlement-breakdown-body">
+      <p class="text-xs text-soft mb-3" data-i18n="per_person_balance_hint">ดูเงินสำรองจ่าย ส่วนที่หาร และยอดที่โอนคืนแล้ว</p>
+      <div id="balanceList" class="space-y-3"></div>
+    </div>
+  </details>
 
   <div class="bottom-spacer" style="height: 24px;"></div>
 </main>
@@ -4547,8 +4571,7 @@
       ob_theme_system: 'ตามระบบ',
       ob_creating: 'กำลังเตรียมทริป...',
       settle_page_title: 'ยอดต้องเคลียร์',
-      settle_page_subtitle: 'เช็กยอดของคุณ และดูว่าใครโอนให้ใคร',
-      settle_transfer_list: 'รายการโอน',
+      settle_transfer_list: 'รายการโอนทั้งกลุ่ม',
       mark_paid: 'จ่ายแล้ว',
       mark_paid_confirm: 'บันทึกการจ่ายคืน?',
       mark_paid_msg: '{from} → {to} เป็นเงิน {amount}',
@@ -4606,7 +4629,8 @@
       by_category: 'สรุปตามหมวด',
       insights_title: 'ข้อมูลน่าสนใจ',
       daily_spending: 'รายจ่ายต่อวัน',
-      per_person_balance: 'ยอดที่เหลือรายคน',
+      per_person_balance: 'รายละเอียดรายคน',
+      per_person_balance_hint: 'ดูเงินสำรองจ่าย ส่วนที่หาร และยอดที่โอนคืนแล้ว',
       expense_matrix: 'ตารางค่าใช้จ่าย',
       mode_items: 'รายการ',
       mode_people: 'รายคน',
@@ -4803,8 +4827,7 @@
       ob_theme_system: 'System',
       ob_creating: 'Setting up your trip...',
       settle_page_title: 'Settle Up',
-      settle_page_subtitle: 'Check your balance and see who pays whom',
-      settle_transfer_list: 'Transfers',
+      settle_transfer_list: 'Group transfers',
       mark_paid: 'Mark paid',
       mark_paid_confirm: 'Record this repayment?',
       mark_paid_msg: '{from} → {to} : {amount}',
@@ -4858,7 +4881,8 @@
       by_category: 'By category',
       insights_title: 'Insights',
       daily_spending: 'Daily spending',
-      per_person_balance: 'Remaining by person',
+      per_person_balance: 'Balance breakdown by person',
+      per_person_balance_hint: 'See amounts paid up front, expense shares, and repayments already recorded.',
       expense_matrix: 'Expense table',
       mode_items: 'By item',
       mode_people: 'By person',
@@ -8090,7 +8114,7 @@ function settlementRowsSignature(rows) {
     document.querySelector(`[data-target="${tabId}"]`).classList.add('active');
     { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
-    if (scrollToTop && scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+    if (scrollToTop && scroller) scroller.scrollTo({ top: 0, behavior: tabId === 'view-settle' ? 'instant' : 'smooth' });
     if (tabId === 'view-settings') updateScreenPinControl();
     if (tabId === 'view-add') paintReceiptPhoto();
     if (tabId === 'view-settle') { renderTripEndCard(); renderSettlementLockControl(); }
@@ -12402,7 +12426,7 @@ function settlementRowsSignature(rows) {
     if (!me) {
       box.innerHTML = `<div class="surface rounded-2xl p-4 shadow-soft border border-themed">
         <p class="text-sm font-semibold text-main mb-0.5">${en ? 'Who are you?' : 'คุณคือใคร?'}</p>
-        <p class="text-xs text-soft mb-3">${en ? 'Pick your name to see what you owe or get back' : 'เลือกชื่อของคุณ เพื่อดูว่าต้องจ่ายหรือรอรับเท่าไหร่'}</p>
+        <p class="text-xs text-soft mb-3">${en ? 'Pick your name to see who you pay or receive from' : 'เลือกชื่อของคุณ เพื่อดูว่าต้องโอนให้ใครหรือรอรับจากใคร'}</p>
         <div class="flex flex-wrap gap-2">
           ${people.map((p, i) => `<button onclick="pickMe(${i})" class="px-3 py-1.5 rounded-full surface-2 border border-themed text-sm font-medium text-main">${escapeHtml(participantText(p))}</button>`).join('')}
           <button onclick="setMe('__none__')" class="px-3 py-1.5 rounded-full text-xs text-muted">${en ? 'Skip' : 'ข้าม'}</button>
@@ -12415,26 +12439,35 @@ function settlementRowsSignature(rows) {
       return;
     }
 
-    const b = (appState.balances || {})[me] || { paid: 0, share: 0, net: 0 };
-    // Show the same payable/receivable amount as the transfer rows on this page.
-    const transfers = actionableTransfersByMember(visibleSettlementRows()).get(me);
-    const owe = (transfers?.out || 0) > 0, get = (transfers?.in || 0) > 0;
-    const net = ((transfers?.in || 0) - (transfers?.out || 0)) / 100;
-    const both = owe && get;
-    const color = owe ? 'var(--danger)' : get ? 'var(--success)' : 'var(--text-2)';
-    const head = both ? (en ? 'Separated by group' : 'ยอดแยกตามชุด') : owe ? (en ? 'You owe' : 'คุณต้องจ่าย') : get ? (en ? 'You get back' : 'คุณรอรับ') : (en ? 'You are all settled' : 'คุณไม่มียอดค้าง');
-    const rows = visibleSettlementRows().map((s, idx) => ({ s, idx })).filter(x => x.s.from === me || x.s.to === me).map(({ s, idx }) => {
-      const pay = s.from === me, pending=settlementPaymentPending(s);
-      return `<div class="flex items-center gap-2 py-2 border-t border-themed">
-        <span class="text-lg shrink-0">${pay ? '➡️' : '⬅️'}</span>
-        <div class="flex-1 min-w-0">
-          <div class="text-sm text-main truncate">${pay ? (en ? 'Pay ' : 'โอนให้ ') + escapeHtml(participantText(s.to)) : escapeHtml(participantText(s.from)) + (en ? ' pays you' : ' โอนให้คุณ')}</div>
-          <div class="text-sm font-bold" style="color:${pay ? 'var(--danger)' : 'var(--success)'}">${baht(s.amount)}</div>
-          ${s.bucket ? `<div class="text-[10px] text-soft">${settlementBucketName(s.bucket,en)}</div>` : ''}
-        </div>
-        <button type="button" onclick="markAsPaid(${idx}${pay ? ', false, true' : ', true'})" ${pending?'disabled data-settlement-pending':''} class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${pending?settlementPendingLabel(pending,en):pay?(en?'Paid':'จ่ายแล้ว'):(en?'Received':'ได้รับแล้ว')}</button>
-      </div>`;
-    }).join('');
+    // Keep the exact indexed group transfer rows (including lock buckets and pending state).
+    const shown = visibleSettlementRows();
+    const personalRows = shown.map((s, idx) => ({ s, idx }));
+    const totals = actionableTransfersByMember(shown).get(me);
+    const group = (pay) => {
+      const items = personalRows.filter(({ s }) => (pay ? s.from : s.to) === me);
+      if (!items.length) return '';
+      const total = pay ? totals?.out : totals?.in;
+      const label = pay ? (en ? 'Pay to' : 'ต้องโอนให้') : (en ? 'Receive from' : 'รอรับจาก');
+      return `<section class="my-transfer-group my-transfer-group--${pay ? 'out' : 'in'}">
+        <h4 class="my-transfer-heading"><span aria-hidden="true">${pay ? '↗' : '↙'}</span> ${label}
+          ${items.length > 1 && total ? `<span class="my-transfer-heading-total">${en ? 'Total' : 'รวม'} ${baht(total / 100)}</span>` : ''}</h4>
+        <ul class="my-transfer-list" role="list">${items.map(({ s, idx }) => {
+          const pending = settlementPaymentPending(s);
+          const peer = escapeHtml(participantText(pay ? s.to : s.from));
+          const action = pay ? (en ? 'Paid' : 'จ่ายแล้ว') : (en ? 'Received' : 'ได้รับแล้ว');
+          const amount = baht(s.amount);
+          return `<li class="my-transfer-row">
+            <div class="my-transfer-main">
+              <div class="my-transfer-peer"><span class="my-transfer-name">${peer}</span><span class="my-transfer-amount">${amount}</span></div>
+              ${s.bucket ? `<div class="my-transfer-bucket">${settlementBucketName(s.bucket,en)}</div>` : ''}
+            </div>
+            <button type="button" onclick="markAsPaid(${idx}${pay ? ', false, true' : ', true'})"
+              ${pending ? 'disabled data-settlement-pending' : ''} class="my-transfer-action accent-bg-soft text-main">${pending ? settlementPendingLabel(pending,en) : action}</button>
+          </li>`;
+        }).join('')}</ul>
+      </section>`;
+    };
+    const groups = group(true) + group(false);
     box.innerHTML = `<section aria-labelledby="myBalanceTitle" class="surface my-balance-panel rounded-2xl p-4 shadow-soft border">
       <div class="my-balance-header">
         <h3 id="myBalanceTitle" class="my-balance-heading">
@@ -12442,15 +12475,11 @@ function settlementRowsSignature(rows) {
           ${en ? 'My balance' : 'ยอดของฉัน'}
         </h3>
         <button type="button" onclick="openMePicker()" class="my-balance-person" aria-label="${escapeHtml((en ? 'Change selected name: ' : 'เปลี่ยนชื่อที่เลือก: ') + me)}">
-          <span>👤 ${escapeHtml(me)}</span>
+          <span>👤 ${escapeHtml(participantText(me))}</span>
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>
         </button>
       </div>
-      <div class="text-sm text-soft">${head}</div>
-      ${both ? `<p class="my-balance-split-total text-base font-bold">${en ? 'To send' : 'ต้องโอน'} ${baht(transfers.out/100)} · ${en ? 'To receive' : 'รอรับ'} ${baht(transfers.in/100)}</p>`
-        : `<div class="my-balance-total" style="color:${color}">${owe || get ? baht(Math.abs(net)) : '✓'}</div>`}
-      <div class="text-xs text-soft mt-1.5">${en ? 'Paid' : 'จ่ายไป'} ${baht(b.paid, 0)} · ${en ? 'My share' : 'ส่วนของฉัน'} ${baht(b.share, 0)}</div>
-      ${rows ? `<div class="mt-3">${rows}</div>` : ''}
+      ${groups || `<p class="my-transfer-empty">✓ ${en ? 'You have no transfers left' : 'คุณไม่มียอดต้องโอนหรือรอรับ'}</p>`}
     </section>`;
   }
 
@@ -13886,6 +13915,8 @@ function settlementRowsSignature(rows) {
     const open = list.dataset.trip === trip
       ? new Set(Array.from(list.querySelectorAll('details[open]'), node => node.dataset.member))
       : new Set();
+    const details = document.getElementById('settlementMemberDetails');
+    if (details && list.dataset.trip !== trip) details.open = false;
     list.dataset.trip = trip;
     if (!appState.participants.length) {
       list.innerHTML = `<div class="text-center text-sm text-muted py-2">${en ? 'No members yet' : 'ยังไม่มีข้อมูล'}</div>`;
@@ -13927,8 +13958,8 @@ function settlementRowsSignature(rows) {
           <summary>${en ? 'See how this adds up' : 'ดูที่มาของยอด'}</summary>
           ${pills.length ? `<div class="balance-details">${pills.join('')}</div>` : ''}
           ${diffs ? `<p class="text-xs text-soft mt-1">${en
-            ? 'The amount above matches the transfer list. It can differ from the ledger if the recorded shares do not add up to the expense totals.'
-            : 'ยอดด้านบนอ้างอิงรายการโอนด้านล่าง อาจต่างจากยอดในบัญชีถ้ายอดหารรวมไม่ตรงกับยอดที่จ่าย'}</p>` : ''}
+            ? 'The amount above matches the group transfer list. It can differ from the ledger if the recorded shares do not add up to the expense totals.'
+            : 'ยอดด้านบนอ้างอิงรายการโอนทั้งกลุ่ม อาจต่างจากยอดในบัญชีถ้ายอดหารรวมไม่ตรงกับยอดที่จ่าย'}</p>` : ''}
         </details>` : ''}
       </div>`;
     }).join('');
@@ -13998,7 +14029,7 @@ function settlementRowsSignature(rows) {
       return;
     }
 
-    const rowHtml = (s, idx) => {
+    const rowHtml = (s) => {
       const pending=settlementPaymentPending(s);
       return `
         <div class="surface border border-themed shadow-soft rounded-xl overflow-hidden">
@@ -14011,9 +14042,7 @@ function settlementRowsSignature(rows) {
             </div>
             <div class="settlement-transfer-value">
               <span class="settlement-transfer-amount">${baht(s.amount)}</span>
-              <button type="button" onclick="markAsPaid(${idx})" ${pending?'disabled data-settlement-pending':''} class="settlement-paid-secondary">
-                <i data-lucide="${pending?'clock':'check'}" class="h-3.5 w-3.5" aria-hidden="true"></i> ${pending?settlementPendingLabel(pending):t('mark_paid')}
-              </button>
+              ${pending ? `<span class="settlement-transfer-pending">${settlementPendingLabel(pending)}</span>` : ''}
             </div>
           </div>
         </div>
@@ -14024,9 +14053,9 @@ function settlementRowsSignature(rows) {
       return;
     }
     const groups = new Map();
-    rows.forEach((s, idx) => {
+    rows.forEach(s => {
       if (!groups.has(s.bucket)) groups.set(s.bucket, []);
-      groups.get(s.bucket).push(rowHtml(s, idx));
+      groups.get(s.bucket).push(rowHtml(s));
     });
     div.innerHTML = Array.from(groups, ([bucket, items]) => {
       if (!bucket) return items.join('');
