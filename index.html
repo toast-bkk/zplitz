@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.55">
+  <meta name="zplitz-build" content="v4.56">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -10983,7 +10983,7 @@ function settlementRowsSignature(rows) {
     if(!target)return;
     const v=list.getBoundingClientRect(),r=target.getBoundingClientRect();
     const offset=Math.max(0,(list.clientHeight-r.height)/2);
-    tripChatKeepLatestUntil=0;
+    cancelTripChatTail();
     target.classList.add('zchat-message-focus');
     setTimeout(()=>target.classList.remove('zchat-message-focus'),1400);
     target.tabIndex=-1;
@@ -12062,6 +12062,7 @@ function settlementRowsSignature(rows) {
     finally{tripChatBusy=false;updateTripChatNav(tripChatEnabled(tcTrip()),!!appState.hasPlan);}
   }
   function stopTripChat(){
+    cancelTripChatTail();
     const w=tripChatWatch;tripChatWatch=null;
     clearZPhotoViews();
     const photoSetup=tc('zphotoAccess');
@@ -12160,22 +12161,31 @@ function settlementRowsSignature(rows) {
     paintTripChatIdentity();
   }
   let tripChatKeyboardWasOpen=false, tripChatKeepLatestUntil=0, tripChatMeasureFrame=0;
+  function cancelTripChatTail(){
+    tripChatKeepLatestUntil=0;
+    if(tripChatWatch)tripChatWatch.sentScroll=null;
+  }
+  function tripChatFollowingSent(){
+    return (tripChatWatch?.sentScroll?.until || 0)>Date.now();
+  }
   function tripChatMeasure(){
     const root=document.documentElement;
-    const open=tripChatTabOpen() && root.classList.contains('zp-native-keyboard');
+    const visible=tripChatTabOpen();
+    const open=visible && root.classList.contains('zp-native-keyboard');
     if(open){
       const height=document.querySelector('body > .app-header')?.offsetHeight;
       if(height)root.style.setProperty('--zchat-header-height',height+'px');
       if(!tripChatKeyboardWasOpen)tripChatKeepLatestUntil=Date.now()+600;
-      if(Date.now()<tripChatKeepLatestUntil && !tripChatMeasureFrame){
-        tripChatMeasureFrame=requestAnimationFrame(()=>{
-          tripChatMeasureFrame=0;
-          const list=tc('zchatList');
-          if(list&&tripChatTabOpen()&&root.classList.contains('zp-native-keyboard')&&Date.now()<tripChatKeepLatestUntil){
-            list.scrollTop=list.scrollHeight;
-          }
-        });
-      }
+    }
+    if(visible && (tripChatFollowingSent() || (open && Date.now()<tripChatKeepLatestUntil)) && !tripChatMeasureFrame){
+      tripChatMeasureFrame=requestAnimationFrame(()=>{
+        tripChatMeasureFrame=0;
+        const list=tc('zchatList');
+        if(list && tripChatTabOpen() && (tripChatFollowingSent() ||
+           (root.classList.contains('zp-native-keyboard') && Date.now()<tripChatKeepLatestUntil))){
+          list.scrollTop=list.scrollHeight;
+        }
+      });
     }
     tripChatKeyboardWasOpen=open;
   }
@@ -12294,7 +12304,15 @@ function settlementRowsSignature(rows) {
     }
     finishGroup();
     if(!frag.childNodes.length){const e=tripChatEl('p','zchat-placeholder',t('zchat_empty'));frag.append(e);}
-    list.replaceChildren(frag);list.scrollTop=bottom?list.scrollHeight:top;
+    // The write can resolve before or after the message listener runs.
+    // Follow our exact sent message once it is drawn, then keep the bottom in
+    // view while iOS finishes changing keyboard / composer height.
+    const sent=!offline && tripChatWatch?.sentScroll;
+    if(sent && !sent.until && keys.has(sent.key))sent.until=Date.now()+1100;
+    const follow=!!sent && tripChatFollowingSent();
+    list.replaceChildren(frag);
+    list.scrollTop=bottom || follow ? list.scrollHeight : top;
+    if(follow)tripChatMeasure();
   }
   async function syncTripChat(force=false){
     const trip=tcTrip(), id=String(trip?.id||'');
@@ -12401,6 +12419,7 @@ function settlementRowsSignature(rows) {
         ...(memberId?{memberId}:{}),...(card?{card}:{}),...(cardOnly?{cardOnly:true}:{}),...(photoOnly?{photoOnly:true}:{})}};
       tripChatPending.set(w.id,draft);
     }
+    const sentScroll={key:draft.ref.key,until:0};
     w.busy=true;tripChatSetPhase(tripChatPhase);
     try{
       if(picture){
@@ -12413,6 +12432,7 @@ function settlementRowsSignature(rows) {
             tripChatMember()!==member || zphotoDrafts.get(w.id)!==picture)return;
         draft.data.photo=picture.uploaded;
       }
+      if(tripChatWatch===w && tripChatTabOpen())w.sentScroll=sentScroll;
       await FB.writeTripChat(draft.ref,draft.data);
       zpushReportMessage(w,draft.ref.key);
       if(picture)dropZPhotoDraft(w.id,picture);
@@ -12427,8 +12447,11 @@ function settlementRowsSignature(rows) {
           tripChatDrafts.delete(w.id);
         }
       }
-      if(tripChatWatch===w && tripChatTabOpen())tc('zchatList').scrollTop=tc('zchatList').scrollHeight;
-    }catch{if(tripChatWatch===w)showToast(t('zchat_send_error'),'error');}
+      if(tripChatWatch===w && w.sentScroll===sentScroll)tripChatMeasure();
+    }catch{
+      if(w.sentScroll===sentScroll)w.sentScroll=null;
+      if(tripChatWatch===w)showToast(t('zchat_send_error'),'error');
+    }
     finally{if(picture)picture.uploading=false;w.busy=false;if(tripChatWatch===w)tripChatSetPhase(tripChatPhase);}
   }
   function installZplitzSwipe(list,selector,canStart,complete,ignore,options={}){
@@ -13268,6 +13291,17 @@ function settlementRowsSignature(rows) {
     });
     photoDialog?.addEventListener('click',event=>{if(event.target===photoDialog)closeZPhoto();});
     installTripChatSwipe();
+    const list=tc('zchatList');
+    if(list){
+      list.addEventListener('pointerdown',cancelTripChatTail,{passive:true});
+      list.addEventListener('wheel',cancelTripChatTail,{passive:true});
+      list.addEventListener('keydown',event=>{
+        if(['ArrowUp','PageUp','Home'].includes(event.key))cancelTripChatTail();
+      });
+      if(typeof ResizeObserver==='function'){
+        new ResizeObserver(()=>{if(tripChatFollowingSent())tripChatMeasure();}).observe(list);
+      }
+    }
     tc('zchatDraft')?.addEventListener('input',paintTripChatIdentity);
     addEventListener('online',()=>{
       closeZPhoto();
