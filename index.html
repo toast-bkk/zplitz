@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.62.3">
+  <meta name="zplitz-build" content="v4.62.4">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -12474,6 +12474,16 @@ function settlementRowsSignature(rows) {
     if(w.reads?.id!==id)w.reads={id,member,seen:new Set(),pending:new Set(),readers:new Map(),want:[]};
     return w.reads;
   }
+  function tripChatDisplayReadState(w){
+    // The network gate for writing/fetching receipts can briefly close while
+    // Firebase reconnects. Keep previously confirmed markers for the same
+    // unlocked trip, PIN and selected account, not an unverified new session.
+    if(!zchatReadsEnabled || !w?.ref || tripChatWatch!==w || w.denied || !isOnline() ||
+       !tripChatTabOpen() || !tripChatForeground() || !tripChatPinVersion(w) ||
+       zphotoAuthUid()!==w.uid || !zchatScopeCurrent(w.scope))return null;
+    const member=tripChatMemberId(tripChatMember());
+    return member && w.reads?.id===member?w.reads:null;
+  }
   function tripChatReadRoster(){
     const members=new Map(),icons=new Map();let complete=true;
     for(const name of appState.participants||[]){
@@ -12500,7 +12510,7 @@ function settlementRowsSignature(rows) {
     return null;
   }
   function paintTripChatReceipts(w){
-    const state=tripChatReadState(w),list=tc('zchatList');
+    const state=tripChatDisplayReadState(w),list=tc('zchatList');
     if(!list)return;
     const roster=state?tripChatReadRoster():null;
     const latestAuthor=state?tripChatLatestAuthorId(w):null;
@@ -13016,6 +13026,12 @@ function settlementRowsSignature(rows) {
       paintTripChatReceipts(watch);detectTripChatReceipts(watch);
       watch.pageScrollTop=Math.max(0,list.scrollTop);
     }
+  }
+  function resumeTripChatOnOnline(){
+    const w=tripChatWatch;
+    // Firebase already resumes a valid live listener on reconnection; don't
+    // tear it down and discard the verified receipts while it catches up.
+    return syncTripChat(!w?.ref || w.denied || tripChatPhase==='connection');
   }
   async function syncTripChat(force=false){
     const trip=tcTrip(), id=String(trip?.id||'');
@@ -14081,7 +14097,7 @@ function settlementRowsSignature(rows) {
         if(tripChatWatch)tripChatWatch.shownRows=null;
       }
       if(tripChatTabOpen() && tripChatAccess())void syncZPhotoAccess(String(appState.activeTripId),{force:true});
-      syncTripChat(true);
+      resumeTripChatOnOnline();
     });
     addEventListener('offline',()=>{closeZPhoto();syncTripChat();});
     document.addEventListener('visibilitychange',()=>{
