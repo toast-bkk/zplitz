@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.32">
+  <meta name="zplitz-build" content="v4.33">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -1858,9 +1858,7 @@
     }
 
     /* Keep transaction hues independent of the History review outline. */
-    .history-review-card.history-kind-repayment { background-color: #edf5ee; }
     .history-review-card.history-kind-pool { background-color: #edf3f9; }
-    html.dark .history-review-card.history-kind-repayment { background-color: #24322a; }
     html.dark .history-review-card.history-kind-pool { background-color: #26313e; }
     .history-review-card:is(.history-kind-repayment, .history-kind-pool) .success-text {
       color: color-mix(in srgb, var(--success) 72%, var(--text));
@@ -7117,8 +7115,10 @@ function settlementRowsSignature(rows) {
     }
     async function tripChatRef(tripId) {
       await online();const path=screenPinPath(tripId), uid=firebase.auth?.().currentUser?.uid;
-      if(!uid || !tripChatEnabled(await read(path)))throw Error('Chat unavailable');
-      return {uid,ref:db.ref('tripChatsV2/'+tripId+'/messages')};
+      const trip=uid?await read(path):null;
+      if(!uid || !tripChatEnabled(trip))throw Object.assign(Error('Chat unavailable'),{code:'chat-access'});
+      const pin=screenPinRecord(trip.screenPin);
+      return {uid,version:pin.v+':'+pin.salt,ref:db.ref('tripChatsV2/'+tripId+'/messages')};
     }
     const writeTripChat = (ref,data) => withTimeout(ref.set(data),IO_TIMEOUT);
     // ---------- dispatcher (whitelist เหมือน ALLOWED_FUNCTIONS เดิม) ----------
@@ -10283,27 +10283,154 @@ function settlementRowsSignature(rows) {
     if(error?.code==='auth')return zchatCopy('ยังดูรูปนี้ไม่ได้','Photo access unavailable');
     return zchatCopy('แตะเพื่อลองโหลดรูปอีกครั้ง','Tap to retry loading the photo');
   }
-  function renderOfflineChatPhotos(trip){
+  // An on-device copy of the latest chat snapshot, separate from photo access.
+  // It shares the photo cache's non-exportable key and last-app-open expiry.
+  const zchatCachePrefix='offline-chat:', zchatMaxRows=80, zchatMaxBytes=1024*1024;
+  const zchatDenied=new Set(), zchatCacheWrites=new Map();
+  function zchatCacheScope(trip=tcTrip()){
+    const pin=screenPinRecord(trip?.screenPin);
+    return pin && trip?.id!=null ? {trip:String(trip.id),version:pin.v+':'+pin.salt} : null;
+  }
+  const zchatCacheId=s=>zchatCachePrefix+JSON.stringify([s.uid,s.trip,s.version]);
+  function zchatScopeCurrent(s){
+    const scope=zchatCacheScope();
+    return !!s && tripChatAccess() && scope?.trip===s.trip && scope.version===s.version &&
+      String(appState.activeTripId)===s.trip;
+  }
+  function zchatOfflineCurrent(s){
+    const live=zphotoAuthUid();
+    return !isOnline() && zchatScopeCurrent(s) && (!live || live===s.uid) &&
+      (!zpicIdentitySeen || zpicIdentity===s.uid) && !zchatDenied.has(zchatCacheId(s));
+  }
+  function zchatSnapshotRows(rows){
+    return rows.filter(m=>tripChatRowOk(m) && zchatKey(m.key) && m.uid.length<=128)
+      .slice(-zchatMaxRows).map(m=>{
+        const card=normalizeTripChatCard(m.card), photo=zphotoMedia(m.photo);
+        const memberId=typeof m.memberId==='string' && m.memberId.length<=160?m.memberId:null;
+        const at=tripChatVisualTime(m.at);
+        return {key:m.key,uid:m.uid,name:tcName(m.name),text:m.text,at:at?at.getTime():null,
+          ...(memberId!=null?{memberId}:{}),...(card?{card,cardOnly:m.cardOnly===true}:{}),
+          ...(photo?{photo,photoOnly:m.photoOnly===true}:{})};
+      });
+  }
+  function zchatForgetSnapshot(w){
+    if(!w?.scope)return;
+    const id=zchatCacheId(w.scope);
+    zchatDenied.add(id);
+    void zpicCacheOpen().then(db=>db&&zpicDBRequest(db,'keys','readwrite',s=>s.delete(id))).catch(()=>{});
+  }
+  function zchatClearSnapshots(keys){
+    const request=keys.openCursor(IDBKeyRange.bound(zchatCachePrefix,zchatCachePrefix+'\uffff'));
+    request.onsuccess=()=>{const row=request.result;if(row){row.delete();row.continue();}};
+  }
+  function zchatCacheSnapshot(w){
+    const scope=w.scope, rows=w.rows;
+    if(!scope || w.denied || tripChatWatch!==w || !isOnline() || !FB.isConnected() ||
+        zphotoAuthUid()!==scope.uid || !zchatScopeCurrent(scope) || !rows)return;
+    const id=zchatCacheId(scope), pending=tripChatPending.get(w.id)?.ref?.key;
+    const safe=zchatSnapshotRows(rows.filter(m=>m.key!==pending));
+    let encoded=zphotoEncoder.encode(JSON.stringify(safe));
+    // Large transfer cards must not let a snapshot exceed the local budget.
+    while(encoded.byteLength>zchatMaxBytes && safe.length>1){
+      safe.splice(0,Math.max(1,Math.floor(safe.length/4)));
+      encoded=zphotoEncoder.encode(JSON.stringify(safe));
+    }
+    if(encoded.byteLength>zchatMaxBytes)return;
+    zchatDenied.delete(id);
+    const current=()=>tripChatWatch===w && w.rows===rows && zchatScopeCurrent(scope) &&
+      zphotoAuthUid()===scope.uid && !zchatDenied.has(id) && zchatCacheWrites.get(id)===write;
+    const write=(async()=>{
+      const generation=await zpicCacheSession(), db=await zpicCacheOpen();
+      if(!generation || !db || !current())return;
+      const key=await zpicCacheKey(db);if(!key || !current())return;
+      const iv=crypto.getRandomValues(new Uint8Array(12));
+      const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv,
+        additionalData:zphotoEncoder.encode(JSON.stringify([id,generation]))},key,encoded);
+      if(!current())return;
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction('keys','readwrite'), keys=tx.objectStore('keys'), session=keys.get('last-open');
+        session.onsuccess=()=>{
+          if(session.result?.generation!==generation || !current())return;
+          const request=keys.openCursor(IDBKeyRange.bound(zchatCachePrefix,zchatCachePrefix+'\uffff'));
+          const other=[];
+          request.onsuccess=()=>{
+            const row=request.result;
+            if(!current())return;
+            if(row){
+              if(row.key!==id){
+                if(row.value?.generation!==generation)row.delete();
+                else other.push({key:row.key,at:row.value.at,bytes:row.value.sealed?.byteLength||0});
+              }
+              row.continue();return;
+            }
+            keys.put({generation,iv,sealed,at:Date.now()},id);
+            let used=sealed.byteLength;
+            other.sort((a,b)=>b.at-a.at).forEach((item,i)=>{
+              if(i>=15 || used+item.bytes>3*zchatMaxBytes)keys.delete(item.key);
+              else used+=item.bytes;
+            });
+          };
+        };
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+      });
+    })().catch(()=>{}).finally(()=>{if(zchatCacheWrites.get(id)===write)zchatCacheWrites.delete(id);});
+    zchatCacheWrites.set(id,write);
+  }
+  async function zchatReadOffline(trip){
+    const pin=zchatCacheScope();
+    if(isOnline() || !pin || pin.trip!==trip || !tripChatAccess())return;
+    const generation=await zpicCacheSession(), db=await zpicCacheOpen();
+    if(!generation || !db)return;
+    const stored=await zpicDBRequest(db,'keys','readonly',keys=>keys.get('offline-identity'));
+    const uid=zphotoAuthUid() || (zpicIdentitySeen?zpicIdentity:stored?.uid);
+    if(!uid)return;
+    const scope={...pin,uid}, id=zchatCacheId(scope);
+    if(!zchatOfflineCurrent(scope))return;
+    await zchatCacheWrites.get(id);
+    const row=await new Promise((resolve,reject)=>{
+      const tx=db.transaction('keys','readonly'), keys=tx.objectStore('keys');
+      const session=keys.get('last-open'), snapshot=keys.get(id);
+      tx.oncomplete=()=>resolve(session.result?.generation===generation?snapshot.result:null);
+      tx.onabort=()=>reject(tx.error);
+    });
+    if(row?.generation!==generation || !(row.sealed?.byteLength>=18 && row.sealed.byteLength<=zchatMaxBytes+16) ||
+        !zchatOfflineCurrent(scope))return;
+    const key=await zpicCacheKey(db);if(!key)return;
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv,
+      additionalData:zphotoEncoder.encode(JSON.stringify([id,generation]))},key,row.sealed);
+    if(!zchatOfflineCurrent(scope))return;
+    const rows=JSON.parse(new TextDecoder().decode(plain));
+    if(Array.isArray(rows))return zchatSnapshotRows(rows);
+  }
+  function offlineChatPhotoPanel(photos,trip,state,compact=false){
+    const heading=tripChatEl(compact?'summary':'p','zchat-offline-heading',zchatCopy('รูปที่เคยโหลด','Previously loaded photos'));
+    const grid=tripChatEl('div','zchat-offline-photos');
+    for(const photo of photos)grid.append(renderZPhoto(photo,trip,state));
+    if(!compact)return [heading,grid];
+    const archive=tripChatEl('details','zchat-offline-archive');
+    archive.append(heading,grid);
+    return [archive];
+  }
+  function renderOfflineTripChat(trip){
     const list=tc('zchatList');
     if(!list || !tripChatTabOpen() || !tripChatAccess() || isOnline())return;
-    const identity=zphotoAuthUid() || (zpicIdentitySeen?zpicIdentity:null), pin=screenPinRecord(tcTrip()?.screenPin)?.salt;
-    const marker=JSON.stringify([trip,identity,pin,getLang()]);
+    const identity=zphotoAuthUid() || (zpicIdentitySeen?zpicIdentity:null), scope=zchatCacheScope();
+    const marker=JSON.stringify([trip,identity,scope?.version,getLang(),tripChatMember()]);
     if(zphotoRender?.offline===marker)return;
     const state=beginZPhotoViews(list);
     state.offline=marker;
     list.replaceChildren();
     const active=()=>state===zphotoRender && !isOnline() && tripChatTabOpen() &&
-      tripChatAccess() && trip===String(appState.activeTripId);
-    void zpicCacheChatPhotos(trip).catch(()=>[]).then(photos=>{
+      tripChatAccess() && trip===String(appState.activeTripId) && zchatCacheScope()?.version===scope?.version;
+    void Promise.all([zchatReadOffline(trip).catch(()=>null),zpicCacheChatPhotos(trip).catch(()=>[])]).then(([rows,photos])=>{
       if(!active())return;
-      if(!photos.length){
-        list.replaceChildren(tripChatEl('p','zchat-placeholder',zchatCopy('ยังไม่มีรูปแชทที่เก็บไว้ในเครื่อง','No chat photos saved on this device')));
-        return;
-      }
-      const heading=tripChatEl('p','zchat-offline-heading',zchatCopy('รูปที่เคยโหลด','Previously loaded photos'));
-      const grid=tripChatEl('div','zchat-offline-photos');
-      for(const photo of photos)grid.append(renderZPhoto(photo,trip,state));
-      list.replaceChildren(heading,grid);
+      if(rows?.length){
+        const inline=new Set(rows.map(m=>m.photo?.id));
+        renderTripChat(rows,{offline:marker,photos:photos.filter(p=>!inline.has(p.id))});
+      }else if(photos.length)list.replaceChildren(...offlineChatPhotoPanel(photos,trip,state));
+      else list.replaceChildren(tripChatEl('p','zchat-placeholder',zchatCopy(
+        'ยังไม่มีแชทที่เก็บไว้ในเครื่อง เปิดแชทตอนมีเน็ตก่อน',
+        'No saved chat yet. Open the chat while online first.')));
     });
   }
   // Cache only received images, encrypted locally. A seven-day gap between
@@ -10360,7 +10487,7 @@ function settlementRowsSignature(rows) {
           const same=previous && Number.isFinite(previous.at) && now>=previous.at &&
             now-previous.at<zpicCacheAge && typeof previous.generation==='string';
           generation=same?previous.generation:crypto.randomUUID();
-          if(!same){tx.objectStore('media').clear();expired=!!previous;}
+          if(!same){tx.objectStore('media').clear();zchatClearSnapshots(keys);expired=!!previous;}
           keys.put({at:now,generation},'last-open');
         };
         tx.oncomplete=()=>{
@@ -10837,10 +10964,11 @@ function settlementRowsSignature(rows) {
   function paintTripChatActivity(w,arrived=null){
     const trip=tcTrip();
     if(!isOnline()){
-      if(w)renderOfflineChatPhotos(w.id);
+      if(w)renderOfflineTripChat(w.id);
       return;
     }
-    if(!w || w!==tripChatWatch || !w.rows || w.id!==String(trip?.id) || !tripChatAccess(trip))return;
+    if(!w || w!==tripChatWatch || !w.rows || w.uid!==zphotoAuthUid() ||
+        w.id!==String(trip?.id) || !tripChatAccess(trip))return;
     const member=tripChatMember(), key=tripChatReadKey(w.id,member);
     const viewed=tripChatTabOpen() && tripChatForeground();
     const seen=tripChatReadIds(key),mine=tripChatMine(member);
@@ -10873,7 +11001,9 @@ function settlementRowsSignature(rows) {
   }
   function tripChatSetPhase(key){
     tripChatPhase=key;
-    tc('zchatStatus').textContent=key?t('zchat_'+key):'';
+    tc('zchatStatus').textContent=key==='offline' && zphotoRender?.offlineRows ? zchatCopy(
+      'ออฟไลน์ · แสดงข้อความที่เคยโหลด ยังส่งไม่ได้','Offline · Showing saved messages. Sending is unavailable.'
+    ) : key?t('zchat_'+key):'';
     tc('zchatRetry').hidden=key!=='connection';
     paintTripChatIdentity();
   }
@@ -10939,10 +11069,15 @@ function settlementRowsSignature(rows) {
     avatar.setAttribute('aria-hidden','true');
     return avatar;
   }
-  function renderTripChat(rows){
-    if(!isOnline())return renderOfflineChatPhotos(String(appState.activeTripId));
+  function renderTripChat(rows,{offline,photos=[]}={}){
+    if(!isOnline() && !offline)return renderOfflineTripChat(String(appState.activeTripId));
     const list=tc('zchatList'),top=list.scrollTop,bottom=list.scrollHeight-top-list.clientHeight<88,frag=document.createDocumentFragment();
     const photoTrip=String(appState.activeTripId), photoView=beginZPhotoViews(list);
+    if(offline){
+      photoView.offline=offline;photoView.offlineRows=true;
+      if(photos.length)frag.append(...offlineChatPhotoPanel(photos,photoTrip,photoView,true));
+      tripChatSetPhase('offline');
+    }
     const valid=rows.filter(tripChatRowOk),mine=tripChatMine(tripChatMember()),keys=new Set(valid.map(m=>m.key)),authorFor=tripChatAuthorLookup();
     const locale=getLang();
     const dayFormat=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short'});
@@ -10986,7 +11121,7 @@ function settlementRowsSignature(rows) {
       const div=tripChatEl('article','zchat-message'+(own?' mine':'')+(first?' is-first':''));
       div.dataset.screenPinLiteral='';
       div.dataset.chatMessage=m.key;
-      if(zchatKey(m.key)){
+      if(!offline && zchatKey(m.key)){
         const head=tripChatEl('div','zchat-message-head');
         const reply=tripChatEl('button','zchat-reply');
         reply.type='button';
@@ -11012,6 +11147,7 @@ function settlementRowsSignature(rows) {
   async function syncTripChat(force=false){
     const trip=tcTrip(), id=String(trip?.id||'');
     if(!tripChatAccess(trip)){
+      if(tripChatWatch?.id===id && !tripChatEnabled(trip))zchatForgetSnapshot(tripChatWatch);
       if(tripChatWatch || zphotoRender)stopTripChat();
       return;
     }
@@ -11029,10 +11165,11 @@ function settlementRowsSignature(rows) {
     if(!isOnline()){
       if(tripChatWatch?.id!==id && tripChatWatch)stopTripChat();
       tripChatSetPhase('offline');
-      renderOfflineChatPhotos(id);
+      renderOfflineTripChat(id);
       return;
     }
-    if(!force&&tripChatWatch?.id===id){
+    if(!force && tripChatWatch?.id===id && (!tripChatWatch.uid ||
+        (tripChatWatch.uid===zphotoAuthUid() && tripChatWatch.scope?.version===zchatCacheScope(trip)?.version))){
       if(tripChatPhase==='offline' && tripChatWatch.ref)tripChatSetPhase(tripChatWatch.rows?'':'loading');
       else paintTripChatIdentity();
       paintTripChatActivity(tripChatWatch);
@@ -11041,15 +11178,30 @@ function settlementRowsSignature(rows) {
     // Observe just the current unlocked trip, even on another tab. Never attach for a locked trip.
     stopTripChat();
     if(!isOnline())return tripChatSetPhase('offline');
-    const w=tripChatWatch={id,busy:false};
+    const w=tripChatWatch={id,busy:false}, scope=zchatCacheScope(trip);
     tripChatSetPhase('loading');
+    const unable=error=>{
+      if(tripChatWatch!==w)return;
+      if(/permission.denied|chat-access/i.test(String(error?.code||''))){
+        w.denied=true;w.rows=null;
+        zchatForgetSnapshot(w);
+        clearZPhotoViews();tc('zchatList')?.replaceChildren();
+      }
+      tripChatSetPhase(isOnline()?'connection':'offline');
+    };
     try{
-      const {ref,uid}=await FB.tripChatRef(id);
-      if(tripChatWatch!==w || !tripChatAccess() || String(tcTrip()?.id)!==id)return;
-      w.ref=ref;w.uid=uid;w.query=ref.orderByKey().limitToLast(80);
+      const uidAtStart=zphotoAuthUid();
+      if(uidAtStart)w.scope={...scope,uid:uidAtStart};
+      const {ref,uid,version}=await FB.tripChatRef(id);
+      const currentScope={...scope,uid};
+      if(tripChatWatch!==w || !zchatScopeCurrent(currentScope) || zphotoAuthUid()!==uid)return;
+      w.scope=currentScope;
+      if(version!==scope?.version)return unable({code:'chat-access'});
+      w.ref=ref;w.uid=uid;w.query=ref.orderByKey().limitToLast(zchatMaxRows);
       if(tripChatTabOpen())syncZPhotoAccess(id);
       w.cb=snap=>{
-        if(tripChatWatch!==w || !tripChatAccess() || String(tcTrip()?.id)!==id)return;
+        if(tripChatWatch!==w || w.denied || !zchatScopeCurrent(w.scope) ||
+            zphotoAuthUid()!==w.uid || !isOnline())return;
         const rows=[];snap.forEach(c=>{
           const m=c.val();
           if(tripChatRowOk(m)&&typeof c.key==='string')rows.push({...m,key:c.key});
@@ -11057,16 +11209,17 @@ function settlementRowsSignature(rows) {
         const old=w.rows && new Set(w.rows.map(m=>m.key));
         const arrived=old && new Set(rows.map(m=>m.key).filter(key=>!old.has(key)));
         w.rows=rows;
-        tripChatSetPhase(isOnline()?'':'offline');
+        zchatCacheSnapshot(w);
+        tripChatSetPhase('');
         paintTripChatActivity(w,arrived);
       };
-      w.query.on('value',w.cb,()=>{if(tripChatWatch===w)tripChatSetPhase('connection');});
-    }catch{if(tripChatWatch===w)tripChatSetPhase('connection');}
+      w.query.on('value',w.cb,unable);
+    }catch(error){unable(error);}
   }
   async function sendZChat(event){
     event.preventDefault();
     const w=tripChatWatch, input=tc('zchatDraft'), typed=input.value.trim();
-    if(!w?.ref || w.busy || tripChatPhase || typed.length>1000 || !tripChatTabOpen() || !tripChatAccess() ||
+    if(!isOnline() || !w?.ref || w.busy || tripChatPhase || typed.length>1000 || !tripChatTabOpen() || !tripChatAccess() ||
         w.id!==String(appState.activeTripId) || w.id!==tripChatDraftId)return;
     const card=tripChatCardDrafts.get(w.id);
     const picture=zphotoDrafts.get(w.id), provider=picture && zphotoProvider(w.id);
@@ -11111,6 +11264,7 @@ function settlementRowsSignature(rows) {
       await FB.writeTripChat(draft.ref,draft.data);
       if(picture)dropZPhotoDraft(w.id,picture);
       if(tripChatPending.get(w.id)===draft)tripChatPending.delete(w.id);
+      zchatCacheSnapshot(w);
       if(tripChatCardDrafts.get(w.id)===card){
         tripChatCardDrafts.delete(w.id);
         if(tripChatDraftId===w.id){
@@ -11214,7 +11368,7 @@ function settlementRowsSignature(rows) {
   }
   function installTripChatSwipe(){
     installZplitzRightSwipe(tc('zchatList'),'.zchat-message[data-chat-message]',
-      row=>tripChatTabOpen() && tripChatAccess() && zchatKey(row.dataset.chatMessage) && !!tripChatWatch?.rows,
+      row=>isOnline() && tripChatTabOpen() && tripChatAccess() && zchatKey(row.dataset.chatMessage) && !!tripChatWatch?.rows,
       row=>{
         const message=tripChatWatch?.rows?.find(m=>m.key===row.dataset.chatMessage);
         if(message)startTripChatReply(message);
@@ -11242,7 +11396,7 @@ function settlementRowsSignature(rows) {
         if(tripChatWatch)tripChatWatch.shownRows=null;
       }
       if(tripChatTabOpen() && tripChatAccess())void syncZPhotoAccess(String(appState.activeTripId),{force:true});
-      syncTripChat(!tripChatWatch?.ref || tripChatPhase==='connection');
+      syncTripChat(true);
     });
     addEventListener('offline',()=>{closeZPhoto();syncTripChat();});
     document.addEventListener('visibilitychange',()=>{
@@ -15246,7 +15400,7 @@ function settlementRowsSignature(rows) {
 
   function expenseReceiptEligible(h) {
     return !!h && !h.brokenMixed && ((h.type || 'Expense') === 'Expense' ||
-      (h.type === 'Repayment' && !!zphotoMedia(h.receiptPhoto)));
+      h.type === 'Repayment');
   }
   function expenseSlipNumber(value) {
     if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
@@ -17361,7 +17515,8 @@ function settlementRowsSignature(rows) {
     applyLang();
     // มือถือที่ไม่ได้เปิดจากไอคอนบนหน้าจอโฮม → ขึ้นหน้าวิธีติดตั้ง และไม่โหลดแอป
     if (needsInstallGate()) { showInstallGate(); return; }
-    if(zphotoEndpoint){void zpicCacheSession(true);zpicCacheScheduleSweep();}
+    void zpicCacheSession(true);
+    if(zphotoEndpoint)zpicCacheScheduleSweep();
     updateDeadLetterUI(); // แสดงปุ่ม "รายการ sync ไม่สำเร็จ" ถ้ามีค้างจากครั้งก่อน
 
     // Network listeners
@@ -17395,7 +17550,8 @@ function settlementRowsSignature(rows) {
     // ใช้ visibilitychange เป็น backup — ตอนกลับมาเห็นแอปอีกครั้ง + online → refresh data ล่าสุด
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        if(zphotoEndpoint){void zpicCacheSession(true);zpicCacheScheduleSweep();}
+        void zpicCacheSession(true);
+        if(zphotoEndpoint)zpicCacheScheduleSweep();
         // เช็คว่าเปลี่ยนประเทศ (timezone) ไหม → หน้าต้อนรับ
         checkCountryChange();
         if (isOnline() && appState && appState.activeTripId) {
