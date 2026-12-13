@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.62.1">
+  <meta name="zplitz-build" content="v4.62.2">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -958,6 +958,12 @@
     .zchat-receipt[hidden] { display:none; }
     .zchat-receipt:not([hidden]) { display:flex; align-self:flex-end; align-items:center; justify-content:flex-end; gap:2px;
       box-sizing:border-box; min-width:28px; min-height:21px; padding:2px 0 0; color:var(--text-2); white-space:nowrap; }
+    /* Peer markers share the bubble's row. Reserve a right column only
+       while a marker is visible so long messages and times never overlap it. */
+    .zchat-group:not(.mine) .zchat-message-row:has(> .zchat-receipt:not([hidden])) {
+      display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; column-gap:5px;
+    }
+    .zchat-group:not(.mine) .zchat-message-row > .zchat-receipt:not([hidden]) { align-self:end; padding-block:0; }
     .zchat-reader-dot { flex:none; box-sizing:border-box; display:grid; place-items:center; min-width:17px; height:17px;
       padding-inline:2px; background:var(--surface-2); border:1px solid var(--zchat-line); border-radius:999px;
       color:var(--text); font-size:9px; line-height:1; font-weight:750; }
