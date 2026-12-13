@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.62.4">
+  <meta name="zplitz-build" content="v4.63">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1834,16 +1834,17 @@
     }
     .history-receipt-trigger:focus-visible, .expense-slip-close:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
     dialog#historyReceipt {
-      --receipt-close-time:560ms;
+      --receipt-close-time:510ms;
       --receipt-stock:#fffdf6; --receipt-stock-bottom:#f8f2e7; --receipt-edge:rgba(118,88,54,.22);
-      --receipt-ridge:rgba(255,250,230,.88); --receipt-valley:rgba(72,45,29,.36); --receipt-facet:rgba(145,108,72,.24);
+      --receipt-fold-shadow:#e9ded0;
       --receipt-fiber-opacity:.22;
+      --receipt-fiber-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.61 .86' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .47 0 0 0 0 .35 0 0 0 0 .23 0 0 0 .44 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23f)'/%3E%3C/svg%3E");
       box-sizing:border-box; width:min(406px,calc(100% - 30px)); max-width:none; max-height:none;
       padding:0; margin:auto; border:0; overflow:visible; background:transparent; color:var(--text);
     }
     html.dark dialog#historyReceipt {
       --receipt-stock:#2a251f; --receipt-stock-bottom:#211d18; --receipt-edge:rgba(206,173,132,.23);
-      --receipt-ridge:rgba(205,172,133,.23); --receipt-valley:rgba(9,6,4,.70); --receipt-facet:rgba(14,10,7,.51);
+      --receipt-fold-shadow:#191510;
       --receipt-fiber-opacity:.16;
     }
     /* WebKit may briefly focus a dialog container when leaving its nested photo viewer. */
@@ -1855,51 +1856,62 @@
     #historyReceipt::backdrop { background:rgba(22,17,13,.55); animation:receiptFadeIn 220ms ease-out both; }
     #historyReceipt.is-leaving::backdrop { animation:receiptFadeOut var(--receipt-close-time) ease-in both; }
     .expense-slip-paper {
-      position:relative; padding-bottom:7px; transform-origin:50% 18%;
+      position:relative; transform-origin:50% 18%;
       filter:drop-shadow(0 16px 24px rgba(22,17,13,.23));
       animation:receiptFlutterIn 540ms linear backwards;
     }
-    .expense-slip-paper::before {
-      content:""; position:absolute; z-index:2; inset:0; pointer-events:none; opacity:0;
-      border-radius:10px 12px 0 0;
-      background:
-        linear-gradient(153deg,transparent 37%,var(--receipt-valley) 39%,var(--receipt-ridge) 40%,transparent 41.5%),
-        linear-gradient(68deg,transparent 37%,var(--receipt-valley) 39%,var(--receipt-ridge) 40%,transparent 42%),
-        linear-gradient(117deg,transparent 56%,var(--receipt-ridge) 57.5%,var(--receipt-valley) 59%,transparent 62%),
-        conic-gradient(from 31deg at 47% 54%,transparent 0 35deg,var(--receipt-facet) 36deg 81deg,transparent 82deg 202deg,var(--receipt-ridge) 203deg 218deg,transparent 220deg);
-    }
-    .expense-slip-paper::after {
+    .expense-slip-face { position:relative; padding-bottom:7px; }
+    .expense-slip-face::after {
       content:""; position:absolute; inset:auto 0 0; height:8px; pointer-events:none;
       background:linear-gradient(135deg,var(--receipt-stock-bottom) 50%,transparent 0) 0 0/14px 8px repeat-x,
                  linear-gradient(225deg,var(--receipt-stock-bottom) 50%,transparent 0) 0 0/14px 8px repeat-x;
     }
-    .expense-slip-folds { display:none; pointer-events:none; }
+    .expense-slip-fold-flap { display:none; pointer-events:none; }
     #historyReceipt.is-leaving .expense-slip-paper {
-      pointer-events:none; transform-origin:49% 47%;
-      animation:receiptCrumple var(--receipt-close-time) linear both;
+      pointer-events:none; transform-origin:50% 74%;
+      animation:receiptFoldAway var(--receipt-close-time) ease-in both;
     }
-    #historyReceipt.is-leaving .expense-slip-paper::before {
-      animation:receiptCreases var(--receipt-close-time) linear both;
+    #historyReceipt.is-leaving .expense-slip-paper > .expense-slip-face {
+      clip-path:inset(var(--slip-hinge,50%) 0 0 0);
     }
-    #historyReceipt.is-leaving .expense-slip-folds { display:block; position:absolute; z-index:3; inset:0; }
-    .expense-slip-folds > span { position:absolute; inset:0; opacity:0; }
-    .expense-slip-folds > :nth-child(1) {
-      clip-path:polygon(0 0,68% 0,54% 18%,45% 48%,31% 36%,0 27%); transform-origin:43% 40%;
-      background:linear-gradient(150deg,transparent 17%,var(--receipt-facet) 39%,var(--receipt-valley) 55%,var(--receipt-ridge) 58%,transparent 66%);
-      animation:receiptFoldTop var(--receipt-close-time) linear both;
+    #historyReceipt.is-leaving .expense-slip-fold-flap {
+      display:block; position:absolute; z-index:3; inset:0 0 calc(100% - var(--slip-hinge,50%));
+      transform-origin:50% 100%; transform-style:preserve-3d; -webkit-transform-style:preserve-3d;
+      animation:receiptFoldDown var(--receipt-close-time) cubic-bezier(.24,.68,.34,1) both;
     }
-    .expense-slip-folds > :nth-child(2) {
-      clip-path:polygon(100% 2%,100% 89%,78% 79%,72% 65%,50% 56%,67% 48%); transform-origin:61% 54%;
-      background:linear-gradient(283deg,transparent 12%,var(--receipt-ridge) 32%,var(--receipt-facet) 43%,var(--receipt-valley) 56%,transparent 74%);
-      animation:receiptFoldRight var(--receipt-close-time) linear both;
+    .expense-slip-fold-front,.expense-slip-fold-back {
+      position:absolute; inset:0; overflow:hidden;
+      backface-visibility:hidden; -webkit-backface-visibility:hidden;
     }
-    .expense-slip-folds > :nth-child(3) {
-      clip-path:polygon(2% 60%,28% 70%,48% 53%,64% 77%,77% 100%,0 100%); transform-origin:45% 62%;
-      background:linear-gradient(24deg,transparent 15%,var(--receipt-ridge) 28%,var(--receipt-facet) 38%,var(--receipt-valley) 48%,transparent 64%);
-      animation:receiptFoldBottom var(--receipt-close-time) linear both;
+    .expense-slip-fold-front > .expense-slip-face {
+      position:absolute; inset:0 0 auto;
+      height:var(--slip-height);
+    }
+    .expense-slip-fold-back {
+      transform:rotateX(180deg);
+      background:linear-gradient(178deg,var(--receipt-stock) 20%,var(--receipt-stock-bottom) 88%,var(--receipt-fold-shadow));
+      border:1px solid var(--receipt-edge); border-radius:1px 1px 3px 3px;
+      box-shadow:inset 0 -2px 0 var(--receipt-edge),0 2px 4px rgba(12,9,7,.16);
+    }
+    .expense-slip-fold-back::before {
+      content:""; position:absolute; inset:0; pointer-events:none; opacity:var(--receipt-fiber-opacity);
+      background-image:var(--receipt-fiber-image);background-size:96px 96px;mix-blend-mode:multiply;
+    }
+    html.dark .expense-slip-fold-back::before { mix-blend-mode:soft-light; }
+    @keyframes receiptFoldDown {
+      0% { transform:perspective(3000px) rotateX(0deg); }
+      12% { transform:perspective(3000px) rotateX(-8deg); }
+      59% { transform:perspective(3000px) rotateX(-177deg); }
+      70%,100% { transform:perspective(3000px) rotateX(-179.5deg); }
+    }
+    @keyframes receiptFoldAway {
+      0%,61% { opacity:1; transform:translateY(0); }
+      74% { opacity:1; transform:translateY(12px); }
+      87% { opacity:.82; transform:translateY(51px); }
+      100% { opacity:0; transform:translateY(145px); }
     }
     @keyframes receiptFadeIn { from { opacity:0; } to { opacity:1; } }
-    @keyframes receiptFadeOut { 0%,59% { opacity:1; } to { opacity:0; } }
+    @keyframes receiptFadeOut { 0%,62% { opacity:1; } to { opacity:0; } }
     /* Follow one broad sway, then settle; no repeated ease-out at each pose. */
     @keyframes receiptFlutterIn {
       0%   { opacity:0; transform:perspective(900px) translate(-25px,-56px) rotate(-8deg) rotateX(-16deg) rotateY(11deg) scale(.96,.94); }
@@ -1914,42 +1926,6 @@
       90%  { opacity:1; transform:perspective(900px) translate(-.3px,.15px) rotate(-.14deg) rotateX(.1deg) rotateY(.18deg) scale(1); }
       100% { opacity:1; transform:perspective(900px) translate(0,0) rotate(0) rotateX(0) rotateY(0) scale(1); }
     }
-    @keyframes receiptCreases {
-      0%,10% { opacity:0; }
-      30% { opacity:.61; }
-      62%,100% { opacity:1; }
-    }
-    @keyframes receiptFoldTop {
-      0%,6% { opacity:0; transform:perspective(640px) rotateX(0); }
-      27% { opacity:.72; transform:perspective(640px) translateY(2%) rotateX(-29deg) rotateZ(-2deg); }
-      61%,100% { opacity:1; transform:perspective(640px) translateY(8%) rotateX(-47deg) rotateZ(-6deg); }
-    }
-    @keyframes receiptFoldRight {
-      0%,16% { opacity:0; transform:perspective(640px) rotateY(0); }
-      42% { opacity:.82; transform:perspective(640px) translateX(-4%) rotateY(24deg) rotateZ(3deg); }
-      72%,100% { opacity:1; transform:perspective(640px) translateX(-12%) rotateY(49deg) rotateZ(11deg); }
-    }
-    @keyframes receiptFoldBottom {
-      0%,26% { opacity:0; transform:perspective(640px) rotateX(0); }
-      52% { opacity:.86; transform:perspective(640px) translateY(-4%) rotateX(34deg) rotateZ(-3deg); }
-      75%,100% { opacity:1; transform:perspective(640px) translateY(-9%) rotateX(54deg) rotateZ(-10deg); }
-    }
-    @keyframes receiptCrumple {
-      0% { opacity:1; transform:perspective(760px) translate(0,0) rotateZ(0) rotateX(0) rotateY(0) scale(1);
-        clip-path:polygon(0 0,26% 0,71% 0,100% 0,100% 25%,100% 62%,100% 100%,72% 100%,35% 100%,0 100%,0 70%,0 34%); }
-      21% { opacity:1; transform:perspective(760px) translate(-3px,0) rotateZ(-3.5deg) rotateX(-4deg) rotateY(7deg) scale(.97,.94);
-        clip-path:polygon(2% 6%,25% 8%,70% 2%,98% 4%,96% 25%,100% 62%,92% 94%,70% 99%,34% 97%,2% 96%,1% 70%,8% 33%); }
-      42% { opacity:1; transform:perspective(760px) translate(4px,1px) rotateZ(6deg) rotateX(9deg) rotateY(-9deg) scale(.82,.70);
-        clip-path:polygon(7% 17%,29% 9%,62% 12%,94% 8%,85% 30%,96% 64%,82% 81%,67% 76%,41% 97%,11% 86%,6% 66%,12% 36%); }
-      65% { opacity:1; transform:perspective(760px) translate(1px,3px) rotateZ(-7deg) rotateX(14deg) rotateY(10deg) scale(.51,.44);
-        clip-path:polygon(20% 25%,35% 15%,53% 16%,79% 20%,74% 38%,91% 59%,73% 82%,61% 76%,42% 89%,17% 73%,10% 57%,28% 39%); }
-      81% { opacity:.96; transform:perspective(760px) translate(4px,6px) rotateZ(12deg) rotateX(6deg) rotateY(-6deg) scale(.27,.23);
-        clip-path:polygon(24% 32%,37% 23%,55% 20%,76% 30%,70% 43%,85% 58%,73% 73%,61% 70%,46% 82%,24% 67%,15% 55%,33% 40%); }
-      90% { opacity:.78; transform:perspective(760px) translate(7px,12px) rotateZ(21deg) rotateX(13deg) rotateY(-8deg) scale(.23,.20);
-        clip-path:polygon(25% 33%,39% 24%,56% 20%,77% 31%,71% 45%,85% 56%,71% 73%,60% 70%,46% 82%,25% 66%,16% 54%,33% 41%); }
-      100% { opacity:0; transform:perspective(760px) translate(12px,25px) rotateZ(29deg) rotateX(18deg) rotateY(-10deg) scale(.20,.17);
-        clip-path:polygon(25% 33%,39% 24%,56% 20%,77% 31%,71% 45%,85% 56%,71% 73%,60% 70%,46% 82%,25% 66%,16% 54%,33% 41%); }
-    }
     .expense-slip-scroll {
       max-height:min(680px,calc(100dvh - 45px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));
       overflow-y:auto; overscroll-behavior:contain; padding:19px 20px 22px;
@@ -1959,7 +1935,7 @@
     }
     .expense-slip-scroll::before {
       content:""; position:absolute; z-index:-1; inset:0; pointer-events:none; opacity:var(--receipt-fiber-opacity);
-      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.61 .86' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .47 0 0 0 0 .35 0 0 0 0 .23 0 0 0 .44 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23f)'/%3E%3C/svg%3E");
+      background-image:var(--receipt-fiber-image);
       background-size:96px 96px; mix-blend-mode:multiply;
     }
     html.dark .expense-slip-scroll::before { mix-blend-mode:soft-light; }
@@ -2021,8 +1997,8 @@
       overflow-wrap:anywhere; white-space:pre-wrap; font-size:12px; color:var(--text-2); }
     @media (prefers-reduced-motion:reduce) {
       #historyReceipt .expense-slip-paper, #historyReceipt.is-leaving .expense-slip-paper,
-      #historyReceipt.is-leaving .expense-slip-paper::before, #historyReceipt::backdrop, #historyReceipt.is-leaving::backdrop { animation:none; }
-      #historyReceipt.is-leaving .expense-slip-folds { display:none; }
+      #historyReceipt::backdrop, #historyReceipt.is-leaving::backdrop { animation:none; }
+      #historyReceipt.is-leaving .expense-slip-fold-flap { display:none; }
     }
 
     .plan-item { display: grid; grid-template-columns: 46px 16px minmax(0, 1fr); column-gap: 8px; }
@@ -18455,6 +18431,7 @@ function settlementRowsSignature(rows) {
     const date = expenseSlipDate(h) + (h._pending ? text(' · รอซิงก์',' · Pending sync') : '');
     const close = text('ปิดสลิป','Close receipt');
     return `<div class="expense-slip-paper">
+      <div class="expense-slip-face">
       <button type="button" class="expense-slip-close" autofocus aria-label="${close}">
         <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></span>
       </button>
@@ -18488,9 +18465,29 @@ function settlementRowsSignature(rows) {
         ${note ? `<p class="expense-slip-note"><strong>${text('โน้ต','Note')}: </strong>${E(note)}</p>` : ''}
         ${hasPhoto?`<button type="button" class="receipt-photo-thumb" data-receipt-photo aria-label="${text('ดูรูปแนบ','View attachment')}">${text('ดูรูปแนบ','View attachment')}</button>`:''}
       </div>
-      <div class="expense-slip-folds" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
     </div>`;
   }
+  function prepareReceiptFold(dialog){
+    const paper=dialog.querySelector('.expense-slip-paper'),face=paper?.querySelector('.expense-slip-face');
+    if(!face?.offsetHeight)return false;
+    const flap=document.createElement('div'), front=document.createElement('div'), back=document.createElement('div');
+    flap.className='expense-slip-fold-flap';flap.setAttribute('aria-hidden','true');flap.inert=true;
+    front.className='expense-slip-fold-front';back.className='expense-slip-fold-back';
+    const copy=face.cloneNode(true);
+    for(const n of copy.querySelectorAll('[id],[aria-labelledby],[autofocus]')){
+      n.removeAttribute('id');n.removeAttribute('aria-labelledby');n.removeAttribute('autofocus');
+    }
+    // Only the paper and already displayed content move; a clone shouldn't
+    // load an attachment or create another actionable button.
+    for(const image of copy.querySelectorAll('img,picture,video,canvas,iframe,source,[data-receipt-photo],.expense-slip-close'))image.remove();
+    front.append(copy);flap.append(front,back);
+    paper.style.setProperty('--slip-height',face.offsetHeight+'px');
+    paper.style.setProperty('--slip-hinge',Math.round(face.offsetHeight/2)+'px');
+    paper.append(flap);
+    return true;
+  }
+
   function showHistoryReceipt(event, card) {
     if (event.defaultPrevented || !document.getElementById('view-history')?.classList.contains('active') ||
         document.getElementById('historyReceipt') || !appState.activeTripId) return;
@@ -18511,13 +18508,16 @@ function settlementRowsSignature(rows) {
     let pressedBackdrop = false, closeTimer;
     const close = () => {
       if (dialog.classList.contains('is-leaving')) return;
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { dialog.close(); return; }
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || !prepareReceiptFold(dialog)) { dialog.close(); return; }
       dialog.classList.add('is-leaving');
+      const sourceScroll=dialog.querySelector('.expense-slip-paper > .expense-slip-face .expense-slip-scroll');
+      const movingScroll=dialog.querySelector('.expense-slip-fold-front .expense-slip-scroll');
+      if(sourceScroll && movingScroll)movingScroll.scrollTop=sourceScroll.scrollTop;
       // animationend closes the sheet. Keep a backstop if the animation is interrupted.
       closeTimer = setTimeout(()=>{ if(dialog.open) dialog.close(); },850);
     };
     dialog.addEventListener('animationend',event=>{
-      if (event.animationName==='receiptCrumple' && dialog.open) dialog.close();
+      if (event.animationName==='receiptFoldAway' && dialog.open) dialog.close();
     });
     dialog.addEventListener('pointerdown',event=>{ pressedBackdrop = event.target === dialog; });
     dialog.addEventListener('click',event=>{ if(pressedBackdrop && event.target===dialog) close(); });
