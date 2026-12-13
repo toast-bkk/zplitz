@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.61">
+  <meta name="zplitz-build" content="v4.61.1">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1830,7 +1830,7 @@
       box-sizing:border-box; width:min(406px,calc(100% - 30px)); max-width:none; max-height:none;
       padding:0; margin:auto; border:0; overflow:visible; background:transparent; color:var(--text);
     }
-    [data-theme="dark"] dialog#historyReceipt {
+    html.dark dialog#historyReceipt {
       --receipt-stock:#2a251f; --receipt-stock-bottom:#211d18; --receipt-edge:rgba(206,173,132,.23);
       --receipt-ridge:rgba(205,172,133,.23); --receipt-valley:rgba(9,6,4,.70); --receipt-facet:rgba(14,10,7,.51);
       --receipt-fiber-opacity:.16;
@@ -1859,8 +1859,8 @@
     }
     .expense-slip-paper::after {
       content:""; position:absolute; inset:auto 0 0; height:8px; pointer-events:none;
-      background:var(--receipt-stock-bottom);
-      clip-path:polygon(0 0,100% 0,100% 67%,98% 49%,96% 88%,94% 28%,92% 61%,90% 42%,88% 87%,86% 51%,84% 78%,82% 39%,80% 56%,78% 20%,76% 63%,74% 38%,72% 86%,70% 52%,68% 63%,66% 26%,64% 84%,62% 51%,60% 72%,58% 39%,56% 79%,54% 56%,52% 88%,50% 27%,48% 61%,46% 35%,44% 76%,42% 56%,40% 87%,38% 27%,36% 65%,34% 57%,32% 77%,30% 31%,28% 62%,26% 49%,24% 86%,22% 33%,20% 63%,18% 41%,16% 81%,14% 53%,12% 72%,10% 34%,8% 64%,6% 29%,4% 83%,2% 51%,0 77%);
+      background:linear-gradient(135deg,var(--receipt-stock-bottom) 50%,transparent 0) 0 0/14px 8px repeat-x,
+                 linear-gradient(225deg,var(--receipt-stock-bottom) 50%,transparent 0) 0 0/14px 8px repeat-x;
     }
     .expense-slip-folds { display:none; pointer-events:none; }
     #historyReceipt.is-leaving .expense-slip-paper {
@@ -1951,7 +1951,7 @@
       background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.61 .86' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .47 0 0 0 0 .35 0 0 0 0 .23 0 0 0 .44 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23f)'/%3E%3C/svg%3E");
       background-size:96px 96px; mix-blend-mode:multiply;
     }
-    [data-theme="dark"] .expense-slip-scroll::before { mix-blend-mode:soft-light; }
+    html.dark .expense-slip-scroll::before { mix-blend-mode:soft-light; }
     .expense-slip-close {
       display:grid; place-items:center; width:44px; height:44px; position:absolute; z-index:1;
       inset-block-start:7px; inset-inline-end:7px; border-radius:50%; color:var(--text-2);
