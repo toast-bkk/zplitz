@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.63.4">
+  <meta name="zplitz-build" content="v4.64">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -11537,7 +11537,7 @@ function settlementRowsSignature(rows) {
   }
   // An on-device copy of the latest chat snapshot, separate from photo access.
   // It shares the photo cache's non-exportable key and last-app-open expiry.
-  const zchatCachePrefix='offline-chat:', zchatMaxRows=80, zchatMaxBytes=1024*1024;
+  const zchatCachePrefix='offline-chat:', zchatReadCachePrefix='offline-chat-reads:', zchatMaxRows=80, zchatMaxBytes=1024*1024;
   const zchatDenied=new Set(), zchatCacheWrites=new Map();
   function zchatCacheScope(trip=tcTrip()){
     const pin=screenPinRecord(trip?.screenPin);
@@ -11569,11 +11569,14 @@ function settlementRowsSignature(rows) {
     if(!w?.scope)return;
     const id=zchatCacheId(w.scope);
     zchatDenied.add(id);
+    forgetTripChatReceiptCache(w,true);
     void zpicCacheOpen().then(db=>db&&zpicDBRequest(db,'keys','readwrite',s=>s.delete(id))).catch(()=>{});
   }
   function zchatClearSnapshots(keys){
-    const request=keys.openCursor(IDBKeyRange.bound(zchatCachePrefix,zchatCachePrefix+'\uffff'));
-    request.onsuccess=()=>{const row=request.result;if(row){row.delete();row.continue();}};
+    for(const prefix of [zchatCachePrefix,zchatReadCachePrefix]){
+      const request=keys.openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+      request.onsuccess=()=>{const row=request.result;if(row){row.delete();row.continue();}};
+    }
   }
   function zchatCacheSnapshot(w){
     const scope=w.scope, rows=w.rows;
@@ -12486,19 +12489,152 @@ function settlementRowsSignature(rows) {
   // Shared receipts are independent of local unread counts. Only exact
   // bubbles visible in the active online chat are marked, not whole pages.
   const zchatReadSense=480, zchatReadFast=12000, zchatReadMember=/^[A-Za-z0-9_-]{1,100}$/;
-  let zchatReadsEnabled=false,zchatReadLiveEnabled=false;
-  function tripChatReadState(w){
-    if(!zchatReadsEnabled || !canPageTripChat(w) || !tripChatPinVersion(w))return null;
-    const member=tripChatMember(),id=tripChatMemberId(member);
-    if(!id || !zchatReadMember.test(id))return null;
-    if(w.reads?.id!==id)w.reads={id,member,seen:new Set(),pending:new Set(),readers:new Map(),absent:new Map(),want:[]};
+  let zchatReadsEnabled=null,zchatReadLiveEnabled=false;
+  function ensureTripChatReadState(w,id){
+    if(w.reads?.id!==id)w.reads={id,seen:new Set(),pending:new Set(),readers:new Map(),absent:new Map(),want:[],liveSnapshot:false};
     return w.reads;
+  }
+  function tripChatReadState(w){
+    if(!zchatReadsEnabled || !canPageTripChat(w))return null;
+    const scope=zchatReceiptScope(w);
+    return scope?ensureTripChatReadState(w,scope.member):null;
+  }
+  // Cached receipts are only previously confirmed message/member IDs. They
+  // never authorize requests, create a read, or include message or photo bytes.
+  const zchatReadCacheAge=zpicCacheAge,zchatReadCacheBudget=128*1024,zchatReadCacheSlots=12;
+  const zchatReadCacheWrites=new Map();
+  function zchatReceiptScope(w){
+    const id=tripChatMemberId(tripChatMember());
+    if(!w?.ref || tripChatWatch!==w || w.denied || !id || !zchatReadMember.test(id) ||
+       !tripChatPinVersion(w) || !w.uid || zphotoAuthUid()!==w.uid || !zchatScopeCurrent(w.scope))return null;
+    return {...w.scope,member:id};
+  }
+  function zchatReadRoomPrefix(s){
+    return zchatReadCachePrefix+JSON.stringify([s.uid,s.trip,s.version]).slice(0,-1)+',';
+  }
+  const zchatReadCacheId=s=>zchatReadRoomPrefix(s)+JSON.stringify(s.member)+']';
+  const zchatReadCacheAAD=(id,generation)=>zphotoEncoder.encode(JSON.stringify([id,generation]));
+  function forgetTripChatReceiptCache(w,all=false){
+    if(!w?.scope?.uid)return;
+    const exact=all?null:zchatReceiptScope(w);
+    const room=zchatReadRoomPrefix(w.scope),id=exact?zchatReadCacheId(exact):null;
+    // Cancel in-flight reads/writes from this old grant before deleting disk data.
+    w.receiptCacheRevoked=true;
+    w.receiptCacheLoad=null;w.receiptCacheSaved=null;
+    if(!all && !id)return;
+    const matches=k=>id?k===id:typeof k==='string'&&k.startsWith(room);
+    for(const k of zchatReadCacheWrites.keys())if(matches(k))zchatReadCacheWrites.delete(k);
+    void zpicCacheOpen().then(db=>{
+      if(!db)return;
+      if(id)return zpicDBRequest(db,'keys','readwrite',store=>store.delete(id));
+      const tx=db.transaction('keys','readwrite'),store=tx.objectStore('keys');
+      const request=store.openCursor(IDBKeyRange.bound(room,room+'\uffff'));
+      request.onsuccess=()=>{const c=request.result;if(c){c.delete();c.continue();}};
+    }).catch(()=>{});
+  }
+  function restoreTripChatReceiptCache(w){
+    const scope=zchatReceiptScope(w);
+    if(!scope || w.receiptCacheRevoked || zchatReadsEnabled===false)return;
+    const id=zchatReadCacheId(scope);
+    if(w.receiptCacheLoad?.id===id)return w.receiptCacheLoad.promise;
+    const task={id,promise:null};
+    w.receiptCacheLoad=task;
+    function current(){
+      const fresh=zchatReceiptScope(w);
+      return fresh && zchatReadCacheId(fresh)===id && w.receiptCacheLoad===task &&
+        !w.receiptCacheRevoked && zchatReadsEnabled!==false &&
+        !(w.reads?.id===scope.member && w.reads.liveSnapshot);
+    }
+    task.promise=(async()=>{
+      const generation=await zpicCacheSession(),db=await zpicCacheOpen();
+      if(!generation || !db || !current())return;
+      const row=await zpicDBRequest(db,'keys','readonly',store=>store.get(id));
+      const now=Date.now();
+      if(!row || row.generation!==generation || !Number.isFinite(row.at) ||
+         row.at>now || now-row.at>=zchatReadCacheAge || !row.iv ||
+         !(row.sealed instanceof ArrayBuffer) || row.sealed.byteLength>zchatReadCacheBudget+16)return;
+      const key=await zpicCacheKey(db);
+      if(!key || !current())return;
+      const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv,
+        additionalData:zchatReadCacheAAD(id,generation)},key,row.sealed);
+      if(!current())return;
+      const rows=JSON.parse(new TextDecoder().decode(clear));
+      if(!Array.isArray(rows) || rows.length>120)return;
+      const state=ensureTripChatReadState(w,scope.member);
+      for(const entry of rows){
+        if(!Array.isArray(entry) || !zchatPinKey(entry[0]) || !Array.isArray(entry[1]))continue;
+        const readers=new Set(entry[1].slice(0,120).filter(id=>typeof id==='string' && id!==scope.member && zchatReadMember.test(id)));
+        if(readers.size && !state.readers.has(entry[0]))state.readers.set(entry[0],readers);
+      }
+      // Cached rows are not network-fresh; do not mark seen or suppress the
+      // first receive-side sync for any of these keys.
+      if(tripChatTabOpen() && tripChatForeground())paintTripChatReceipts(w);
+    })().catch(()=>{});
+    return task.promise;
+  }
+  function storeTripChatReceiptCache(w,state){
+    const scope=zchatReceiptScope(w);
+    if(!scope || w.reads!==state || !state.liveSnapshot || w.receiptCacheRevoked)return;
+    const id=zchatReadCacheId(scope),at=Date.now();
+    const rows=[...state.readers].filter(([k,ids])=>ids.size && zchatPinKey(k))
+      .sort(([a],[b])=>a<b?1:a>b?-1:0).slice(0,120)
+      .map(([k,ids])=>[k,[...ids].filter(x=>x!==scope.member).sort()]);
+    let stamp=JSON.stringify(rows),clear=zphotoEncoder.encode(stamp);
+    while(clear.byteLength>zchatReadCacheBudget && rows.length>1){
+      rows.splice(Math.ceil(rows.length/2));stamp=JSON.stringify(rows);clear=zphotoEncoder.encode(stamp);
+    }
+    if(clear.byteLength>zchatReadCacheBudget)return;
+    if(w.receiptCacheSaved?.id===id && w.receiptCacheSaved.stamp===stamp && at-w.receiptCacheSaved.at<60*60*1000)return;
+    const write={id,stamp,at};
+    if(zchatReadCacheWrites.get(id)?.stamp===stamp)return;
+    zchatReadCacheWrites.set(id,write);
+    function current(){
+      const fresh=zchatReceiptScope(w);
+      return !!fresh && zchatReadCacheId(fresh)===id && !w.receiptCacheRevoked &&
+        w.reads===state && zchatReadCacheWrites.get(id)===write;
+    }
+    return (async()=>{
+      const generation=await zpicCacheSession(),db=await zpicCacheOpen();
+      if(!generation || !db || !current())return;
+      const key=await zpicCacheKey(db);
+      if(!key || !current())return;
+      const iv=crypto.getRandomValues(new Uint8Array(12));
+      const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv,
+        additionalData:zchatReadCacheAAD(id,generation)},key,clear);
+      if(!current())return;
+      const stored=await new Promise((resolve,reject)=>{
+        const tx=db.transaction('keys','readwrite'),keys=tx.objectStore('keys'),req=keys.get('last-open');
+        let done=false;
+        req.onsuccess=()=>{
+          if(req.result?.generation!==generation || !current())return;
+          keys.put({at,generation,iv,sealed},id);done=true;
+          const others=[],scan=keys.openCursor(IDBKeyRange.bound(zchatReadCachePrefix,zchatReadCachePrefix+'\uffff'));
+          scan.onsuccess=()=>{
+            const cursor=scan.result;
+            if(cursor){
+              const t=cursor.value?.at;
+              if(cursor.key!==id){
+                if(!Number.isFinite(t) || t>at || at-t>=zchatReadCacheAge)cursor.delete();
+                else others.push([cursor.key,t]);
+              }
+              cursor.continue();return;
+            }
+            others.sort((a,b)=>b[1]-a[1]);
+            for(const [key] of others.slice(zchatReadCacheSlots-1))keys.delete(key);
+          };
+        };
+        tx.oncomplete=()=>resolve(done);tx.onabort=()=>reject(tx.error);
+      });
+      if(stored && current())w.receiptCacheSaved=write;
+    })().catch(()=>{}).finally(()=>{
+      if(zchatReadCacheWrites.get(id)===write)zchatReadCacheWrites.delete(id);
+    });
   }
   function tripChatDisplayReadState(w){
     // The network gate for writing/fetching receipts can briefly close while
     // Firebase reconnects. Keep previously confirmed markers for the same
     // unlocked trip, PIN and selected account, not an unverified new session.
-    if(!zchatReadsEnabled || !w?.ref || tripChatWatch!==w || w.denied || !isOnline() ||
+    if(zchatReadsEnabled===false || !w?.ref || tripChatWatch!==w || w.denied || !isOnline() ||
        !tripChatTabOpen() || !tripChatForeground() || !tripChatPinVersion(w) ||
        zphotoAuthUid()!==w.uid || !zchatScopeCurrent(w.scope))return null;
     const member=tripChatMemberId(tripChatMember());
@@ -12711,7 +12847,8 @@ function settlementRowsSignature(rows) {
       state.want=wanted.slice(-40);
       if(state.pending.size>320)state.pending=new Set([...state.pending].slice(-320));
       const needsSocket=zchatReadLiveEnabled && !w.readSocket && Date.now()>=(w.readRetryAt||0);
-      if(needsSocket || w.readDirty || state.pending.size || state.want.some(key=>!state.readers.has(key)))queueTripChatReceiptPoll(w);
+      if(needsSocket || w.readDirty || state.pending.size ||
+         state.want.some(key=>!state.liveSnapshot || !state.readers.has(key)))queueTripChatReceiptPoll(w);
     },zchatReadSense);
   }
   function queueTripChatReceiptPoll(w){
@@ -12748,8 +12885,8 @@ function settlementRowsSignature(rows) {
       w.readDirty=true;
       return;
     }
-    w.readBackoff=0;w.readFailures=0;
-    const state=request.state;
+    w.readBackoff=0;w.readFailures=0;w.receiptCacheRevoked=false;
+    const state=request.state;if(request.body.want.length)state.liveSnapshot=true;
     const confirmed=new Set(data.marked);
     for(const key of request.body.seen)if(confirmed.has(key)){state.pending.delete(key);state.seen.add(key);}
     if(state.seen.size>640)state.seen=new Set([...state.seen].slice(-640));
@@ -12778,6 +12915,7 @@ function settlementRowsSignature(rows) {
       state.readers.delete(key);state.absent.delete(key);
     }
     paintTripChatReceipts(w);
+    void storeTripChatReceiptCache(w,state);
     const last=w.readFollow;
     const roster=last && last.until>Date.now() && last.memberId===state.id && state.want.includes(last.key)
       ? tripChatReadRoster() : null;
@@ -12788,7 +12926,12 @@ function settlementRowsSignature(rows) {
   async function zchatPinSupported(){
     if(!zpushRoot)return false;
     if(!zchatPinConfig)zchatPinConfig=zpushFetch('/v1/config','GET')
-      .then(config=>{zchatReadsEnabled=config.chatRead===true;zchatReadLiveEnabled=config.chatReadLive===true;return config.chatPin===true;})
+      .then(config=>{
+        zchatReadsEnabled=config.chatPin===true && config.chatRead===true;
+        zchatReadLiveEnabled=zchatReadsEnabled && config.chatReadLive===true;
+        if(!zchatReadsEnabled && tripChatTabOpen())paintTripChatReceipts(tripChatWatch);
+        return config.chatPin===true;
+      })
       .catch(()=>{zchatPinConfig=null;return false;});
     return zchatPinConfig;
   }
@@ -12935,6 +13078,7 @@ function settlementRowsSignature(rows) {
       }
     })().catch(error=>{
       if(canPageTripChat(w) && [401,403].includes(error.status)){
+        forgetTripChatReceiptCache(w);
         w.reads=null;w.readBackoff=zchatPinEvery;
         clearTripChatReceiptTimers(w);dropTripChatReadSocket(w);updateTripChatPin(w,null);paintTripChatReceipts(w);
       }else if(canPageTripChat(w) && error.status===429){
@@ -13148,6 +13292,7 @@ function settlementRowsSignature(rows) {
         (tripChatWatch.uid===zphotoAuthUid() && tripChatWatch.scope?.version===zchatCacheScope(trip)?.version))){
       if(tripChatPhase==='offline' && tripChatWatch.ref)tripChatSetPhase(tripChatWatch.rows?'':'loading');
       else paintTripChatIdentity();
+      void restoreTripChatReceiptCache(tripChatWatch);
       paintTripChatActivity(tripChatWatch);
       return;
     }
@@ -13177,6 +13322,7 @@ function settlementRowsSignature(rows) {
       // Request one look-behind key to decide whether to show "earlier".
       // It is never rendered, counted as unread, or cached with the live 80.
       w.ref=ref;w.uid=uid;
+      void restoreTripChatReceiptCache(w);
       warmTripChatPhotoAccess(trip);
       const listen=(limit)=>{
         const query=w.query=ref.orderByKey().limitToLast(limit);
