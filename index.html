@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.37">
+  <meta name="zplitz-build" content="v4.38">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -953,7 +953,6 @@
     .zchat-transfer-line { padding:4px 0; border-top:1px solid var(--border); font-size:12px; }
     .zchat-transfer-who { min-width:0; overflow-wrap:anywhere; }
     .zchat-transfer-kind { display:block; color:var(--text-2); font-size:10px; }
-    .zchat-transfer-more summary { color:var(--primary); cursor:pointer; font-size:11px; padding:4px 0; }
     .zchat-card-draft { display:flex; align-items:flex-start; gap:4px; min-width:0; }
     .zchat-card-draft .zchat-card { margin:0; max-height:min(110px,25dvh); overflow:auto; }
     .zchat-card-remove { width:34px; height:34px; font-size:21px; }
@@ -3165,13 +3164,24 @@
     }
     .my-balance-split-total { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
-    .settlement-header { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; }
-    .settlement-heading { flex: 1 1 88px; min-width: 0; }
-    .settlement-heading > svg { flex: none; }
-    .settlement-header-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; flex: none; white-space: nowrap; }
+    .settlement-panel { padding:14px; }
+    .settlement-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px 8px; }
+    .settlement-heading { display:flex; align-items:center; gap:7px; font-weight:800; min-width:0; color:var(--text); }
+    .settlement-heading > svg { flex:none; }
+    .settlement-count {
+      color:var(--text-2); background:var(--surface-2); border-radius:999px;
+      font-size:11px; font-weight:700; padding:3px 8px; font-variant-numeric:tabular-nums;
+    }
+    .settlement-header-actions {
+      display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px;
+      margin:8px 0 6px; padding:0 0 5px; border-bottom:1px solid var(--border);
+    }
+    .settlement-share-actions {
+      display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin-inline-start:auto;
+    }
     .settlement-lock-toggle {
       display: inline-flex; align-items: center; gap: 7px; color: var(--text); font-size: 12px;
-      font-weight: 700; border-radius: 8px; min-height: 40px;
+      font-weight: 700; border-radius: 8px; min-height: 44px;
     }
     .settlement-lock-toggle::before {
       content: ''; width: 32px; height: 19px; flex: none; border-radius: 100px;
@@ -3183,17 +3193,21 @@
     .settlement-lock-toggle:disabled { opacity: .55; }
     .settlement-lock-toggle:focus-visible { outline: 2px solid var(--primary); }
 
-    .settlement-chat-share {
-      margin-inline-start: auto; display: flex; align-items: center; gap: 6px;
-      min-height: 44px; max-width: 100%; padding: 4px 8px; border-radius: 8px;
-      color: var(--text-2); background: transparent; font-size: 12px; font-weight: 700;
+    .settlement-copy, .settlement-chat-share {
+      display:inline-flex; align-items:center; justify-content:center; gap:5px;
+      min-height:44px; padding:4px 7px; border-radius:8px; background:transparent;
+      color:var(--text-2); font-size:12px; font-weight:700;
     }
-    .settlement-chat-share svg { width: 15px; height: 15px; flex: none; }
-    .settlement-chat-share[hidden] { display: none; }
-    .settlement-chat-share[aria-disabled="true"] { opacity: .60; }
-    .settlement-chat-share:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-    @media (hover: hover) {
-      .settlement-chat-share:hover:not([aria-disabled="true"]) { color: var(--text); background: var(--surface-2); }
+    .settlement-copy svg, .settlement-chat-share svg { width:14px; height:14px; flex:none; }
+    .settlement-chat-share[hidden] { display:none; }
+    .settlement-chat-share[aria-disabled="true"] { opacity:.60; }
+    .settlement-copy:focus-visible, .settlement-chat-share:focus-visible {
+      outline:2px solid var(--primary); outline-offset:1px;
+    }
+    @media (hover:hover) {
+      .settlement-copy:hover, .settlement-chat-share:hover:not([aria-disabled="true"]) {
+        color:var(--text); background:var(--surface-2);
+      }
     }
     .settlement-group {
       display: grid; gap: 8px; padding: 10px; border-radius: 14px;
@@ -3215,25 +3229,26 @@
     }
     .settlement-bucket > svg { width: 15px; height: 15px; flex: none; }
     .settlement-transfer-row {
-      position: relative; display: flex; align-items: center; gap: 8px;
-      padding: 9px 11px 9px 14px;
+      display:grid; gap:2px; padding:9px 11px 5px; min-width:0;
     }
-    .settlement-transfer-row::before {
-      content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--danger);
+    .settlement-transfer-route {
+      display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 6px;
+      font-size:14px; font-weight:750; color:var(--text); min-width:0;
     }
+    .settlement-transfer-route > span { min-width:0; overflow-wrap:anywhere; }
+    .settlement-transfer-arrow { color:var(--text-2); flex:none; }
     .settlement-transfer-value {
-      display: grid; justify-items: end; gap: 2px; min-width: 0; max-width: 56%;
-      text-align: end;
+      display:flex; justify-content:space-between; align-items:center; gap:6px 10px; flex-wrap:wrap;
     }
     .settlement-transfer-amount {
-      line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+      color:var(--text); font-size:18px; font-weight:800; line-height:1.25;
+      font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
     }
     .settlement-paid-secondary {
-      min-height: 38px; min-width: 44px; padding: 4px 8px; border-radius: 8px;
-      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-      border: 1px solid var(--border); background: transparent;
-      color: var(--text-2); font-size: 12px; font-weight: 600;
-      white-space: nowrap; touch-action: manipulation;
+      min-height:44px; min-width:44px; margin-inline-start:auto; padding:3px 7px;
+      display:inline-flex; align-items:center; justify-content:center; gap:5px;
+      border:0; border-radius:8px; background:transparent;
+      color:var(--text-2); font-size:12px; font-weight:700; touch-action:manipulation;
     }
     @media (hover: hover) {
       .settlement-paid-secondary:hover { background: var(--surface-2); color: var(--text); }
@@ -4046,29 +4061,33 @@
   </div>
 
   <div id="myBalanceCard" class="hidden"></div>
-  <div id="tripEndCard" hidden></div>
 
-  <!-- Settlements with mark-paid button -->
-  <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
-    <div class="settlement-header mb-4">
-      <h3 class="font-bold text-main settlement-heading flex items-center gap-2">
-        <i data-lucide="arrow-right-left" class="h-4 w-4 accent-text"></i> <span data-i18n="to_settle">ยอดต้องเคลียร์</span>
+  <section class="settlement-panel surface rounded-2xl shadow-soft border border-themed" aria-labelledby="settlementTransfersTitle">
+    <div class="settlement-header">
+      <h3 class="settlement-heading" id="settlementTransfersTitle">
+        <i data-lucide="arrow-right-left" class="h-4 w-4 accent-text" aria-hidden="true"></i>
+        <span data-i18n="settle_transfer_list">รายการโอน</span>
       </h3>
-      <div class="settlement-header-actions">
-        <button type="button" id="settlementLockToggle" class="settlement-lock-toggle" role="switch"
-          aria-checked="false" aria-describedby="settlementLockHint" onclick="flipSettlementLock()" disabled>ล็อกยอด</button>
-        <button onclick="copySettlements()" class="accent-bg-soft px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1">
-          <i data-lucide="copy" class="h-3 w-3"></i> <span data-i18n="copy">คัดลอก</span>
+      <span id="settlementTransferCount" class="settlement-count" hidden></span>
+    </div>
+    <div class="settlement-header-actions">
+      <button type="button" id="settlementLockToggle" class="settlement-lock-toggle" role="switch"
+        aria-checked="false" aria-describedby="settlementLockHint" onclick="flipSettlementLock()" disabled>ล็อกยอด</button>
+      <div class="settlement-share-actions">
+        <button type="button" onclick="copySettlements()" class="settlement-copy">
+          <i data-lucide="copy" aria-hidden="true"></i><span data-i18n="copy">คัดลอก</span>
+        </button>
+        <button type="button" id="settlementChatShare" class="settlement-chat-share"
+          onclick="shareSettlementToTripChat()" hidden>
+          <i data-lucide="message-circle" aria-hidden="true"></i><span>แชร์เข้าแชท</span>
         </button>
       </div>
     </div>
     <p id="settlementLockHint" class="text-xs text-soft mb-2" hidden></p>
-    <button type="button" id="settlementChatShare" class="settlement-chat-share"
-      onclick="shareSettlementToTripChat()" hidden>
-      <i data-lucide="message-circle" aria-hidden="true"></i><span>แชร์เข้าแชท</span>
-    </button>
-    <div id="resultsList" class="space-y-3"></div>
-  </div>
+    <div id="resultsList" class="space-y-2"></div>
+  </section>
+
+  <div id="tripEndCard" hidden></div>
 
   <!-- Per-person balance -->
   <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
@@ -4528,7 +4547,8 @@
       ob_theme_system: 'ตามระบบ',
       ob_creating: 'กำลังเตรียมทริป...',
       settle_page_title: 'ยอดต้องเคลียร์',
-      settle_page_subtitle: 'ยอดของแต่ละคน และวิธีเคลียร์หนี้ที่สั้นที่สุด',
+      settle_page_subtitle: 'เช็กยอดของคุณ และดูว่าใครโอนให้ใคร',
+      settle_transfer_list: 'รายการโอน',
       mark_paid: 'จ่ายแล้ว',
       mark_paid_confirm: 'บันทึกการจ่ายคืน?',
       mark_paid_msg: '{from} → {to} เป็นเงิน {amount}',
@@ -4783,7 +4803,8 @@
       ob_theme_system: 'System',
       ob_creating: 'Setting up your trip...',
       settle_page_title: 'Settle Up',
-      settle_page_subtitle: 'Each person\'s balance and the shortest way to settle',
+      settle_page_subtitle: 'Check your balance and see who pays whom',
+      settle_transfer_list: 'Transfers',
       mark_paid: 'Mark paid',
       mark_paid_confirm: 'Record this repayment?',
       mark_paid_msg: '{from} → {to} : {amount}',
@@ -9990,15 +10011,9 @@ function settlementRowsSignature(rows) {
         line.append(who,tripChatEl('span','zchat-card-amount',baht(row.cents/100)));
         return line;
       });
-      const first=tripChatEl('ul','zchat-transfer-lines'),limit=draft?2:3;
-      first.append(...entries.slice(0,limit));
-      box.append(first);
-      if(entries.length>limit){
-        const more=tripChatEl('details','zchat-transfer-more'), rest=tripChatEl('ul','zchat-transfer-lines');
-        rest.append(...entries.slice(limit));
-        more.append(tripChatEl('summary','',zchatCopy('ดูอีก '+(entries.length-limit)+' รายการ','Show '+(entries.length-limit)+' more')),rest);
-        box.append(more);
-      }
+      const list=tripChatEl('ul','zchat-transfer-lines');
+      list.append(...entries);
+      box.append(list);
       if(!draft)box.append(tripChatEl('span','zchat-card-action',zchatCopy('ยอด ณ เวลาที่ส่ง','Balances when sent')));
     }
     return box;
@@ -13641,7 +13656,7 @@ function settlementRowsSignature(rows) {
     const caption = done ? (en ? 'Trip expenses' : 'รายจ่ายรวมของทริป') + ' ' + baht(total)
       : phase === 'waiting' ? (en ? 'The finish stamp appears after balances sync.' : 'ตราจบทริปจะขึ้นเมื่อยืนยันยอดที่ซิงก์แล้ว')
         : phase === 'pool' ? (en ? 'Pool balance: ' : 'ยอดกองกลางคงเหลือ ') + baht(remaining)
-          : (en ? 'See who pays whom in the list below.' : 'ดูว่าใครต้องโอนให้ใครจากรายการด้านล่าง');
+          : (en ? 'See who pays whom in the list above.' : 'ดูว่าใครต้องโอนให้ใครจากรายการด้านบน');
     box.innerHTML = `<section class="trip-end-panel${done ? ' trip-end-done' : ''}">
       <div class="min-w-0">
         <div class="trip-end-kicker">${en ? 'Trip wrap-up' : 'สรุปจบทริป'}</div>
@@ -13818,7 +13833,8 @@ function settlementRowsSignature(rows) {
     const button=document.getElementById('settlementLockToggle'), hint=document.getElementById('settlementLockHint');
     if (!button || !hint) return;
     const en=getLang()==='en', locked=!!appState.settlementLock;
-    button.textContent=en?'Lock transfers':'ล็อกยอด';
+    button.textContent=en?'Lock':'ล็อกยอด';
+    button.setAttribute('aria-label',en?'Lock transfers':'ล็อกยอด');
     button.setAttribute('aria-checked',String(locked));
     button.disabled=settlementLockBusy || !settlementLockActionReady() || (!locked && !(appState.settlements || []).length);
     if (locked) hint.textContent=en
@@ -13969,6 +13985,11 @@ function settlementRowsSignature(rows) {
   }
 
   function renderSettlementTransfers(div, rows) {
+    const count = document.getElementById('settlementTransferCount');
+    if (count) {
+      count.hidden = rows.length === 0;
+      count.textContent = rows.length ? rows.length + ' ' + t('items') : '';
+    }
     if (rows.length === 0) {
       div.innerHTML = `<div class="text-center p-4 success-bg-soft rounded-xl text-sm border border-themed">
         <i data-lucide="check-circle-2" class="h-8 w-8 mx-auto mb-2"></i>
@@ -13982,16 +14003,14 @@ function settlementRowsSignature(rows) {
       return `
         <div class="surface border border-themed shadow-soft rounded-xl overflow-hidden">
           <div class="settlement-transfer-row">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5 text-sm font-bold text-main">
-                <span class="min-w-0 truncate">${escapeHtml(participantText(s.from))}</span>
-                <i data-lucide="arrow-right" class="h-3.5 w-3.5 text-muted shrink-0" aria-hidden="true"></i>
-                <span class="min-w-0 truncate">${escapeHtml(participantText(s.to))}</span>
-              </div>
-              <span class="text-[10px] text-muted">${t('transfer_to')}</span>
+            <div class="settlement-transfer-route">
+              <span>${escapeHtml(participantText(s.from))}</span>
+              <span class="settlement-transfer-arrow" aria-hidden="true">→</span>
+              <span class="sr-only">${t('transfer_to')}</span>
+              <span>${escapeHtml(participantText(s.to))}</span>
             </div>
             <div class="settlement-transfer-value">
-              <span class="settlement-transfer-amount block text-lg font-black danger-text">${baht(s.amount)}</span>
+              <span class="settlement-transfer-amount">${baht(s.amount)}</span>
               <button type="button" onclick="markAsPaid(${idx})" ${pending?'disabled data-settlement-pending':''} class="settlement-paid-secondary">
                 <i data-lucide="${pending?'clock':'check'}" class="h-3.5 w-3.5" aria-hidden="true"></i> ${pending?settlementPendingLabel(pending):t('mark_paid')}
               </button>
