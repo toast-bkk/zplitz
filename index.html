@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.30">
+  <meta name="zplitz-build" content="v4.31">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -917,6 +917,9 @@
     }
     .zphoto-hint { font-size:12px; padding:8px; text-align:center; }
     .zphoto-thumbnail { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    .zchat-offline-heading { margin:4px 0 0; font-weight:700; color:var(--text-2); }
+    .zchat-offline-photos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:start; }
+    .zchat-offline-photos .zphoto-bubble { width:100%; margin:0; }
     #zphotoViewer { padding:52px 12px 16px; margin:auto; inset:0; background:transparent; color:white; border:none; max-width:100vw; max-height:100dvh; }
     #zphotoViewer::backdrop { background:rgba(12,10,9,.93); }
     #zphotoFull { display:block; margin:auto; max-width:calc(100vw - 24px); max-height:calc(100dvh - 72px); object-fit:contain; }
@@ -6178,6 +6181,7 @@ function settlementRowsSignature(rows) {
       // ล็อกอินแบบ Anonymous เงียบๆ (ไม่ต้องกรอกอะไร) — ใช้คู่กับ rules ที่ต้อง auth != null
       // ถ้ายังไม่ได้เปิด Anonymous ใน Console จะข้ามไป แอปยังทำงานได้ตราบที่ rules ยังเปิดอยู่
       if (typeof firebase.auth === 'function') {
+        firebase.auth().onAuthStateChanged?.(user=>zpicRememberIdentity(user?.uid));
         authReady = firebase.auth().signInAnonymously().catch(e => console.warn('anonymous sign-in skipped:', e && e.code));
       }
       return db;
@@ -9944,6 +9948,7 @@ function settlementRowsSignature(rows) {
     return {id,w,h};
   }
   function zphotoProvider(trip) {
+    if(!isOnline())return null;
     const p=window.zplitzPrivatePhotoProvider;
     try { return p?.available(trip)===true && typeof p.upload==='function' && typeof p.read==='function' ? p : null; }
     catch { return null; }
@@ -10028,8 +10033,12 @@ function settlementRowsSignature(rows) {
     state.controller.abort();state.observer?.disconnect();
     for(const url of state.urls)URL.revokeObjectURL(url);
   }
-  function openZPhoto(blob,trip) {
-    if(!tripChatAccess() || !tripChatTabOpen() || trip!==String(appState.activeTripId) || !zphotoProvider(trip))return;
+  async function openZPhoto(blob,trip,photo,state) {
+    const active=()=>state===zphotoRender && tripChatAccess() && tripChatTabOpen() && trip===String(appState.activeTripId);
+    if(!active())return;
+    if(isOnline()){if(!zphotoProvider(trip))return;}
+    else if(!await zpicCacheOfflineRead(trip,photo.id,state.controller.signal).catch(()=>null))return;
+    if(!active())return;
     const dialog=tc('zphotoViewer'),img=tc('zphotoFull');
     if(!dialog || typeof dialog.showModal!=='function')return;
     tc('zphotoClose').ariaLabel=zchatCopy('ปิดรูป','Close photo');
@@ -10060,12 +10069,10 @@ function settlementRowsSignature(rows) {
     const active=()=>state===zphotoRender && tripChatAccess() && tripChatTabOpen() && trip===String(appState.activeTripId);
     btn.zphotoLoad=async()=>{
       if(!active() || !btn.isConnected || loading || imageBlob)return;
-      const provider=zphotoProvider(trip);
-      if(!provider){hint.textContent=zchatCopy('ยังดูรูปนี้ไม่ได้','Photo access unavailable');return;}
       loading=true;
       hint.textContent=zchatCopy('กำลังโหลดรูป…','Loading photo…');
       try {
-        const blob=await provider.read({trip,photo:photo.id,signal:state.controller.signal});
+        const blob=await readZPhotoView(trip,photo,state.controller.signal,'chat');
         if(!active() || !btn.isConnected)return;
         if(!(blob instanceof Blob) || blob.type!=='image/jpeg' || blob.size<1 || blob.size>zphotoLimit)throw Error('invalid photo payload');
         const src=URL.createObjectURL(blob), img=tripChatEl('img','zphoto-thumbnail');
@@ -10073,11 +10080,11 @@ function settlementRowsSignature(rows) {
         await img.decode();
         if(!active() || !btn.isConnected)return;
         imageBlob=blob;btn.replaceChildren(img);btn.ariaLabel=zchatCopy('แตะดูรูปเต็มจอ','View photo');
-      }catch{
-        if(active() && btn.isConnected)hint.textContent=zchatCopy('แตะเพื่อลองโหลดรูปอีกครั้ง','Tap to retry loading photo');
+      }catch(error){
+        if(active() && btn.isConnected)hint.textContent=zphotoViewError(error);
       }finally {loading=false;}
     };
-    btn.addEventListener('click',()=>imageBlob?openZPhoto(imageBlob,trip):btn.zphotoLoad());
+    btn.addEventListener('click',()=>imageBlob?openZPhoto(imageBlob,trip,photo,state):btn.zphotoLoad());
     if(state.observer)state.observer.observe(btn);
     else requestAnimationFrame(btn.zphotoLoad);
     return btn;
@@ -10087,11 +10094,13 @@ function settlementRowsSignature(rows) {
   const zphotoAccess=new Map(), zphotoAccessLoads=new Map(), zphotoEncoder=new TextEncoder();
   function zphotoFailure(code){return Object.assign(Error('Private photo service unavailable'),{code});}
   async function zphotoRequest(trip,op,data={},signal){
+    if(!isOnline())throw zphotoFailure('offline');
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(zphotoEndpoint||'')||
       !/^[A-Za-z0-9_-]{1,100}$/.test(trip))throw zphotoFailure('unavailable');
     const u=firebase.auth().currentUser;
     if(!u)throw zphotoFailure('auth');
     const token=await u.getIdToken();
+    if(!isOnline() || firebase.auth().currentUser?.uid!==u.uid)throw zphotoFailure('auth');
     const rsp=await fetch(zphotoEndpoint,{method:'POST',credentials:'omit',mode:'cors',cache:'no-store',signal,
       headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({...data,op,trip,token})});
     if(!rsp.ok)throw zphotoFailure('unavailable');
@@ -10116,18 +10125,25 @@ function settlementRowsSignature(rows) {
     return !!uid && Array.from(zphotoAccess.values()).some(a=>a.owner && a.uid===uid);
   }
   function syncZPhotoAccess(trip,{force=false}={}){
-    if(!zphotoEndpoint || !trip)return;
+    if(!zphotoEndpoint || !trip || !isOnline())return;
     const uid=zphotoAuthUid();
     if(!uid)return;
     const localVersion=()=>{const p=screenPinRecord(screenTrip(appState,trip)?.screenPin);return p?.v===2?p.salt:null;};
     const marker=localVersion(), cached=zphotoAccess.get(trip), pending=zphotoAccessLoads.get(trip);
+    if(!force && pending?.uid===uid && pending.marker===marker)return pending.request;
     if(!force && cached?.uid===uid && cached.marker===marker)return;
-    if(pending?.uid===uid && pending.marker===marker && !force)return pending.request;
+    if(force){
+      zphotoAccess.delete(trip);
+      zpicGrants.delete(JSON.stringify([uid,trip,marker]));
+    }
     const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),12000);
-    const request=zphotoRequest(trip,'access',{},controller.signal).then(info=>{
+    const request=zphotoRequest(trip,'access',{},controller.signal).then(async info=>{
       if(zphotoAccessLoads.get(trip)?.request!==request || firebase.auth().currentUser?.uid!==uid || localVersion()!==marker)return;
       zphotoAccess.set(trip,{allowed:info.allowed===true,owner:info.owner===true,ownerReady:info.ownerReady===true,
         pinEnabled:info.pinEnabled===true,version:info.version,uid,marker,verifiedAt:Date.now()});
+      zpicRememberIdentity(uid);
+      if(marker)await zpicRememberGrant({trip,uid,version:marker},info.allowed===true && info.version===marker);
+      if(!isOnline() || zphotoAuthUid()!==uid || localVersion()!==marker)return;
       if(tripChatTabOpen() && trip===tripChatDraftId){
         paintTripChatIdentity();
         if(tripChatWatch?.rows)renderTripChat(tripChatWatch.rows);
@@ -10141,6 +10157,150 @@ function settlementRowsSignature(rows) {
     });
     zphotoAccessLoads.set(trip,{uid,marker,request});
     return request;
+  }
+  // A cached encrypted row is evidence of an earlier, successful server
+  // read for this Firebase UID + trip + PIN version, not a new grant.
+  const zpicOfflineRevoked=new Set();
+  let zpicIdentitySeen=false, zpicIdentity=null;
+  function zpicRememberIdentity(uid){
+    uid=typeof uid==='string' && uid ? uid : null;
+    if(zpicIdentitySeen && zpicIdentity===uid)return;
+    const changed=!!zpicIdentity && zpicIdentity!==uid;
+    zpicIdentitySeen=true;zpicIdentity=uid;
+    if(changed)zpicDropVisiblePhotos();
+    void zpicCacheOpen().then(db=>db && zpicDBRequest(db,'keys','readwrite',store=>store.put({uid},'offline-identity'))).catch(()=>{});
+  }
+  function zpicDropVisiblePhotos(){
+    clearZPhotoViews();
+    tc('zchatList')?.replaceChildren();
+    if(tripChatWatch)tripChatWatch.shownRows=null;
+    if(tripChatTabOpen())void syncTripChat();
+    document.querySelector('#historyReceipt[open] [data-receipt-photo]')?.dispatchEvent(new Event('zp-photo-refresh'));
+  }
+  const zpicOfflineGrantKey=s=>'offline-revoked:'+JSON.stringify([s.uid,s.trip,s.version]);
+  async function zpicRememberGrant(s,allowed){
+    if(!s?.uid || !s.version)return;
+    const key=zpicOfflineGrantKey(s);
+    if(allowed)zpicOfflineRevoked.delete(key);else zpicOfflineRevoked.add(key);
+    try{
+      const generation=await zpicCacheSession(), db=await zpicCacheOpen();
+      if(!db || !generation)return;
+      // Another response may have changed our decision while IDB was opening.
+      if(zpicOfflineRevoked.has(key)===allowed)return;
+      await zpicDBRequest(db,'keys','readwrite',store=>allowed?store.delete(key):store.put(generation,key));
+    }catch(_){}
+  }
+  function zpicLocalContext(trip,version){
+    const row=screenTrip(appState,trip);
+    return !screenPinGate && String(appState.activeTripId)===trip && screenUnlocked(row) &&
+      screenPinRecord(row?.screenPin)?.v===2 && screenPinRecord(row.screenPin).salt===version;
+  }
+  function zpicOfflineCurrent(s){
+    const live=zphotoAuthUid();
+    return !!s && !isOnline() && zpicLocalContext(s.trip,s.version) &&
+      (!live || live===s.uid) && (!zpicIdentitySeen || zpicIdentity===s.uid) &&
+      !zpicOfflineRevoked.has(zpicOfflineGrantKey(s));
+  }
+  async function zpicOfflineContext(trip){
+    if(isOnline())return;
+    const pin=screenPinRecord(screenTrip(appState,trip)?.screenPin);
+    if(pin?.v!==2 || !zpicLocalContext(trip,pin.salt))return;
+    const generation=await zpicCacheSession(), db=await zpicCacheOpen();
+    if(!db || !generation)return;
+    const stored=await zpicDBRequest(db,'keys','readonly',store=>store.get('offline-identity'));
+    const uid=zphotoAuthUid() || (zpicIdentitySeen?zpicIdentity:stored?.uid);
+    if(!uid)return;
+    const ctx={db,generation,trip,version:pin.salt,uid};
+    if(!zpicOfflineCurrent(ctx))return;
+    // Check the current generation, not just this tab's session snapshot.
+    const matches=await new Promise((resolve,reject)=>{
+      const tx=db.transaction('keys','readonly'), keys=tx.objectStore('keys');
+      const session=keys.get('last-open'), revoked=keys.get(zpicOfflineGrantKey(ctx));
+      tx.oncomplete=()=>resolve(session.result?.generation===generation && revoked.result!==generation);
+      tx.onabort=()=>reject(tx.error);
+    });
+    if(matches && zpicOfflineCurrent(ctx))return ctx;
+  }
+  async function zpicCacheOfflineRead(trip,photo,signal){
+    const ctx=await zpicOfflineContext(trip);
+    if(!ctx || signal?.aborted)return;
+    const id=JSON.stringify([ctx.uid,ctx.trip,ctx.version,photo]);
+    const row=await zpicDBRequest(ctx.db,'media','readonly',store=>store.get(id));
+    if(!zpicCacheFresh(row,ctx.generation) || !zpicOfflineCurrent(ctx))return;
+    return zpicDecryptCached(ctx.db,row,{...ctx,id},signal,()=>zpicOfflineCurrent(ctx));
+  }
+  async function zpicCacheChatPhotos(trip){
+    const ctx=await zpicOfflineContext(trip);
+    if(!ctx)return [];
+    const prefix=JSON.stringify([ctx.uid,ctx.trip,ctx.version]).slice(0,-1)+',';
+    return new Promise((resolve,reject)=>{
+      const tx=ctx.db.transaction('media','readonly'), photos=[];
+      const req=tx.objectStore('media').openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+      req.onsuccess=()=>{
+        const cursor=req.result;if(!cursor)return;
+        const row=cursor.value, photo=zphotoMedia(row.chat);
+        if(zpicCacheFresh(row,ctx.generation) && photo && row.id===prefix+JSON.stringify(photo.id)+']')
+          photos.push({...photo,at:row.at});
+        cursor.continue();
+      };
+      tx.oncomplete=()=>resolve(zpicOfflineCurrent(ctx)?photos.sort((a,b)=>b.at-a.at).slice(0,80):[]);
+      tx.onabort=()=>reject(tx.error);
+    });
+  }
+  async function zpicTagCachedChat(scope,chat){
+    if(!scope || !chat)return;
+    try{
+      const generation=await zpicCacheSession(), db=await zpicCacheOpen();
+      if(!db || !generation || !isOnline() || !zpicCacheScopeCurrent(scope))return;
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction('media','readwrite'), store=tx.objectStore('media'), req=store.get(scope.id);
+        req.onsuccess=()=>{
+          const row=req.result;
+          if(zpicCacheFresh(row,generation) && !row.chat && isOnline() && zpicCacheScopeCurrent(scope))
+            store.put({...row,chat});
+        };
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+      });
+    }catch(_){}
+  }
+  async function readZPhotoView(trip,photo,signal,source){
+    if(!isOnline()){
+      const blob=await zpicCacheOfflineRead(trip,photo.id,signal);
+      if(blob)return blob;
+      throw zphotoFailure('offline-miss');
+    }
+    await syncZPhotoAccess(trip);
+    const provider=zphotoProvider(trip);
+    if(!provider || signal?.aborted)throw zphotoFailure('auth');
+    return provider.read({trip,photo:photo.id,signal,chat:source==='chat'?photo:null});
+  }
+  function zphotoViewError(error){
+    if(error?.code==='offline-miss' || !isOnline())return zchatCopy('ยังไม่มีรูปนี้ในเครื่อง','This photo is not saved on this device');
+    if(error?.code==='auth')return zchatCopy('ยังดูรูปนี้ไม่ได้','Photo access unavailable');
+    return zchatCopy('แตะเพื่อลองโหลดรูปอีกครั้ง','Tap to retry loading the photo');
+  }
+  function renderOfflineChatPhotos(trip){
+    const list=tc('zchatList');
+    if(!list || !tripChatTabOpen() || !tripChatAccess() || isOnline())return;
+    const identity=zphotoAuthUid() || (zpicIdentitySeen?zpicIdentity:null), pin=screenPinRecord(tcTrip()?.screenPin)?.salt;
+    const marker=JSON.stringify([trip,identity,pin,getLang()]);
+    if(zphotoRender?.offline===marker)return;
+    const state=beginZPhotoViews(list);
+    state.offline=marker;
+    list.replaceChildren();
+    const active=()=>state===zphotoRender && !isOnline() && tripChatTabOpen() &&
+      tripChatAccess() && trip===String(appState.activeTripId);
+    void zpicCacheChatPhotos(trip).catch(()=>[]).then(photos=>{
+      if(!active())return;
+      if(!photos.length){
+        list.replaceChildren(tripChatEl('p','zchat-placeholder',zchatCopy('ยังไม่มีรูปแชทที่เก็บไว้ในเครื่อง','No chat photos saved on this device')));
+        return;
+      }
+      const heading=tripChatEl('p','zchat-offline-heading',zchatCopy('รูปที่เคยโหลด','Previously loaded photos'));
+      const grid=tripChatEl('div','zchat-offline-photos');
+      for(const photo of photos)grid.append(renderZPhoto(photo,trip,state));
+      list.replaceChildren(heading,grid);
+    });
   }
   // Cache only received images, encrypted locally. A seven-day gap between
   // app openings clears the cache before cached photos can be read.
@@ -10190,16 +10350,20 @@ function settlementRowsSignature(rows) {
       const db=await zpicCacheOpen();if(!db)return null;
       return new Promise((resolve,reject)=>{
         const tx=db.transaction(['keys','media'],'readwrite'), keys=tx.objectStore('keys'), req=keys.get('last-open');
-        let generation;
+        let generation, expired=false;
         req.onsuccess=()=>{
           const now=Date.now(), previous=req.result;
           const same=previous && Number.isFinite(previous.at) && now>=previous.at &&
             now-previous.at<zpicCacheAge && typeof previous.generation==='string';
           generation=same?previous.generation:crypto.randomUUID();
-          if(!same)tx.objectStore('media').clear();
+          if(!same){tx.objectStore('media').clear();expired=!!previous;}
           keys.put({at:now,generation},'last-open');
         };
-        tx.oncomplete=()=>resolve(generation||null);tx.onabort=()=>reject(tx.error);
+        tx.oncomplete=()=>{
+          resolve(generation||null);
+          if(expired)setTimeout(zpicDropVisiblePhotos,0);
+        };
+        tx.onabort=()=>reject(tx.error);
       });
     })().catch(()=>null);
     return zpicSession;
@@ -10253,12 +10417,13 @@ function settlementRowsSignature(rows) {
     const check=zphotoRequest(s.trip,'access',{},controller.signal).then(info=>{
       const ok=info.allowed===true && info.version===s.version && zpicCacheScopeCurrent(s) && isOnline();
       zpicGrants.set(key,{ok,at:Date.now()});
+      if(zpicCacheScopeCurrent(s))void zpicRememberGrant(s,info.allowed===true && info.version===s.version);
       return ok;
     }).catch(()=>null).finally(()=>{clearTimeout(timer);zpicChecks.delete(key);});
     zpicChecks.set(key,check);return check;
   }
-  // undefined means a cache miss; never use stored bytes without a current
-  // online grant. Access checks use a small response, not the image itself.
+  // Online cache hits still require a server check (recent checks are reused).
+  // Offline reads use the separate same-device, same-trip encrypted cache path.
   async function zpicCacheRead(s,signal){
     if(!s || signal?.aborted || !isOnline())return;
     const generation=await zpicCacheSession(), db=await zpicCacheOpen();if(!db || !generation)return;
@@ -10270,6 +10435,9 @@ function settlementRowsSignature(rows) {
     const allowed=await zpicCacheAuthorized(s);
     if(allowed===null)return; // A temporary check failure can retry via the original protected read.
     if(!allowed || !isOnline() || !zpicCacheScopeCurrent(s))throw zphotoFailure('auth');
+    return zpicDecryptCached(db,row,s,signal,()=>isOnline() && zpicCacheScopeCurrent(s));
+  }
+  async function zpicDecryptCached(db,row,s,signal,current){
     if(signal?.aborted)throw new DOMException('Aborted','AbortError');
     try{
       const key=await zpicCacheKey(db);if(!key)return;
@@ -10277,14 +10445,14 @@ function settlementRowsSignature(rows) {
         name:'AES-GCM',iv:row.iv,additionalData:zphotoEncoder.encode(s.id)
       },key,row.sealed);
       if(signal?.aborted)throw new DOMException('Aborted','AbortError');
-      if(!isOnline() || !zpicCacheScopeCurrent(s))throw zphotoFailure('auth');
+      if(!current())throw zphotoFailure('auth');
       return new Blob([bytes],{type:'image/jpeg'});
     }catch(error){
       if(error?.name==='AbortError' || error?.code==='auth')throw error;
       zpicCacheDrop(db,s.id);
     }
   }
-  async function zpicCacheWrite(s,blob,at){
+  async function zpicCacheWrite(s,blob,at,chat){
     if(!s || !zpicCacheScopeCurrent(s) || blob.size<1 || blob.size>zphotoLimit)return;
     try{
       const generation=await zpicCacheSession(), db=await zpicCacheOpen();if(!db || !generation)return;
@@ -10297,7 +10465,7 @@ function settlementRowsSignature(rows) {
       await new Promise((resolve,reject)=>{
         const tx=db.transaction(['keys','media'],'readwrite'), req=tx.objectStore('keys').get('last-open');
         req.onsuccess=()=>{
-          if(req.result?.generation===generation)tx.objectStore('media').put({id:s.id,at,iv,sealed,generation});
+          if(req.result?.generation===generation)tx.objectStore('media').put({id:s.id,at,iv,sealed,generation,...(chat?{chat}:{})});
         };
         tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
       });
@@ -10323,18 +10491,33 @@ function settlementRowsSignature(rows) {
       if(info.id!==p.id||info.w!==w||info.h!==h)throw zphotoFailure('unavailable');
       return {id:info.id,w,h};
     },
-    async read({trip,photo,signal}){
+    async read({trip,photo,signal,chat}){
       const scope=zpicCacheScope(trip,photo);
+      if(!isOnline() || !zpicCacheScopeCurrent(scope))throw zphotoFailure('auth');
       const cached=await zpicCacheRead(scope,signal);
-      if(cached)return cached;
-      const info=await zphotoRequest(trip,'read',{id:photo},signal);
+      const chatTag=zphotoMedia(chat);
+      if(cached){
+        if(chatTag?.id===photo)void zpicTagCachedChat(scope,chatTag);
+        return cached;
+      }
+      let info;
+      try{info=await zphotoRequest(trip,'read',{id:photo},signal);}
+      catch(error){
+        if(error?.code==='auth' && isOnline() && zpicCacheScopeCurrent(scope))await zpicRememberGrant(scope,false);
+        throw error;
+      }
       if(typeof info.bytes!=='string'||info.bytes.length>574000)throw zphotoFailure('unavailable');
       const bytes=zphotoUnbase64(info.bytes);
       if(bytes.length<29||bytes.length>zphotoLimit+28)throw zphotoFailure('unavailable');
       const image=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:zphotoAAD(trip,photo)},
         await zphotoCipher(info.key,'decrypt'),bytes.slice(12));
       const blob=new Blob([image],{type:'image/jpeg'});
-      void zpicCacheWrite(scope,blob,Date.now());
+      const stillAuthorized=()=>isOnline() && zpicCacheScopeCurrent(scope) && !signal?.aborted &&
+        !zpicOfflineRevoked.has(zpicOfflineGrantKey(scope));
+      if(!stillAuthorized())throw zphotoFailure('auth');
+      zpicRememberIdentity(scope.uid);
+      await zpicCacheWrite(scope,blob,Date.now(),chatTag?.id===photo?chatTag:null);
+      if(!stillAuthorized())throw zphotoFailure('auth');
       return blob;
     }
   };
@@ -10500,23 +10683,36 @@ function settlementRowsSignature(rows) {
       !screenPinGate && String(appState.activeTripId)===trip && screenUnlocked(screenTrip(appState,trip));
     const load=async()=>{
       if(!active() || loading)return;
-      if(src){if(zphotoProvider(trip))full=showReceiptPhotoFull(src,button);return;}
+      const online=isOnline();
+      if(src && online){
+        if(zphotoProvider(trip))full=showReceiptPhotoFull(src,button);
+        return;
+      }
+      const previous=src;
       loading=true;
       try{
-        await syncZPhotoAccess(trip);
-        const provider=active() && zphotoProvider(trip);
-        if(!provider){button.textContent=zchatCopy('ยังดูรูปนี้ไม่ได้','Photo not available');return;}
-        button.textContent=zchatCopy('กำลังโหลดรูป…','Loading photo…');
-        const b=await provider.read({trip,photo:photo.id,signal:control.signal});
-        if(!active())return;
+        if(!previous)button.textContent=zchatCopy('กำลังโหลดรูป…','Loading photo…');
+        const b=await readZPhotoView(trip,photo,control.signal);
+        if(!active() || online!==isOnline())return;
+        if(previous && previous===src){full=showReceiptPhotoFull(src,button);return;}
         const url=URL.createObjectURL(b), img=document.createElement('img');
         img.src=url;img.alt=zchatCopy('แตะดูรูปแนบเต็มจอ','Open full-size attachment');
         try{await img.decode();}catch(e){URL.revokeObjectURL(url);throw e;}
-        if(!active()){URL.revokeObjectURL(url);return;}
+        if(!active() || online!==isOnline()){URL.revokeObjectURL(url);return;}
         src=url;button.replaceChildren(img);
-      }catch{if(active())button.textContent=zchatCopy('แตะเพื่อลองโหลดรูปอีกครั้ง','Tap to retry loading the photo');}
-      finally{loading=false;}
+      }catch(error){if(active())button.textContent=zphotoViewError(error);}
+      finally{loading=false;if(active() && online!==isOnline())void load();}
     };
+    function reloadForConnection(event){
+      if(full?.open)full.close();
+      if(src){URL.revokeObjectURL(src);src=null;}
+      if(event.type==='online')void syncZPhotoAccess(trip,{force:true});
+      button.textContent=zchatCopy('กำลังโหลดรูป…','Loading photo…');
+      load();
+    }
+    addEventListener('online',reloadForConnection,{signal:control.signal});
+    addEventListener('offline',reloadForConnection,{signal:control.signal});
+    button.addEventListener('zp-photo-refresh',reloadForConnection,{signal:control.signal});
     button.addEventListener('click',load);
     dialog.addEventListener('close',()=>{
       control.abort();if(full?.open)full.close();if(src)URL.revokeObjectURL(src);
@@ -10636,6 +10832,10 @@ function settlementRowsSignature(rows) {
   }
   function paintTripChatActivity(w,arrived=null){
     const trip=tcTrip();
+    if(!isOnline()){
+      if(w)renderOfflineChatPhotos(w.id);
+      return;
+    }
     if(!w || w!==tripChatWatch || !w.rows || w.id!==String(trip?.id) || !tripChatAccess(trip))return;
     const member=tripChatMember(), key=tripChatReadKey(w.id,member);
     const viewed=tripChatTabOpen() && tripChatForeground();
@@ -10644,7 +10844,7 @@ function settlementRowsSignature(rows) {
     paintNavBadge('navChatBadge',viewed?0:unread.length,'nav_chat','nav_chat_unread');
     if(viewed){
       const roster=JSON.stringify([appState.participants||[],appState.participantProfiles||[]]);
-      if(w.shownRows!==w.rows || w.shownMember!==member || w.shownLang!==getLang() || w.shownRoster!==roster ||
+      if(zphotoRender?.offline || w.shownRows!==w.rows || w.shownMember!==member || w.shownLang!==getLang() || w.shownRoster!==roster ||
           (w.shownHistory!==appState.history && w.rows.some(m=>m.card?.kind==='bill'))){
         renderTripChat(w.rows);
         w.shownRows=w.rows;w.shownMember=member;w.shownLang=getLang();w.shownHistory=appState.history;w.shownRoster=roster;
@@ -10736,6 +10936,7 @@ function settlementRowsSignature(rows) {
     return avatar;
   }
   function renderTripChat(rows){
+    if(!isOnline())return renderOfflineChatPhotos(String(appState.activeTripId));
     const list=tc('zchatList'),top=list.scrollTop,bottom=list.scrollHeight-top-list.clientHeight<88,frag=document.createDocumentFragment();
     const photoTrip=String(appState.activeTripId), photoView=beginZPhotoViews(list);
     const valid=rows.filter(tripChatRowOk),mine=tripChatMine(tripChatMember()),keys=new Set(valid.map(m=>m.key)),authorFor=tripChatAuthorLookup();
@@ -10807,7 +11008,7 @@ function settlementRowsSignature(rows) {
   async function syncTripChat(force=false){
     const trip=tcTrip(), id=String(trip?.id||'');
     if(!tripChatAccess(trip)){
-      if(tripChatWatch)stopTripChat();
+      if(tripChatWatch || zphotoRender)stopTripChat();
       return;
     }
     if(tripChatTabOpen()){
@@ -10821,9 +11022,14 @@ function settlementRowsSignature(rows) {
       tc('zchatDraft').ariaLabel=t('zchat_placeholder');
       tripChatMeasure();
     }
+    if(!isOnline()){
+      if(tripChatWatch?.id!==id && tripChatWatch)stopTripChat();
+      tripChatSetPhase('offline');
+      renderOfflineChatPhotos(id);
+      return;
+    }
     if(!force&&tripChatWatch?.id===id){
-      if(!isOnline())tripChatSetPhase('offline');
-      else if(tripChatPhase==='offline' && tripChatWatch.ref)tripChatSetPhase(tripChatWatch.rows?'':'loading');
+      if(tripChatPhase==='offline' && tripChatWatch.ref)tripChatSetPhase(tripChatWatch.rows?'':'loading');
       else paintTripChatIdentity();
       paintTripChatActivity(tripChatWatch);
       return;
@@ -11025,8 +11231,16 @@ function settlementRowsSignature(rows) {
     photoDialog?.addEventListener('click',event=>{if(event.target===photoDialog)closeZPhoto();});
     installTripChatSwipe();
     tc('zchatDraft')?.addEventListener('input',paintTripChatIdentity);
-    addEventListener('online',()=>syncTripChat(!tripChatWatch?.ref || tripChatPhase==='connection'));
-    addEventListener('offline',()=>{if(tripChatWatch)tripChatSetPhase('offline');});
+    addEventListener('online',()=>{
+      closeZPhoto();
+      if(zphotoRender?.offline){
+        clearZPhotoViews(false);tc('zchatList')?.replaceChildren();
+        if(tripChatWatch)tripChatWatch.shownRows=null;
+      }
+      if(tripChatTabOpen() && tripChatAccess())void syncZPhotoAccess(String(appState.activeTripId),{force:true});
+      syncTripChat(!tripChatWatch?.ref || tripChatPhase==='connection');
+    });
+    addEventListener('offline',()=>{closeZPhoto();syncTripChat();});
     document.addEventListener('visibilitychange',()=>{
       if(!document.hidden)syncTripChat();
       else if(tripChatWatch)clearTripChatNotice(tripChatWatch);
