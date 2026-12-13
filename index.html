@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.57">
+  <meta name="zplitz-build" content="v4.58">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -947,6 +947,17 @@
     .zchat-group.mine .zchat-time { order:-1; }
     .zchat-placeholder { margin:auto; color:var(--text-2); text-align:center; font-size:13px; padding:10px; }
     .zchat-form { flex:0 0 auto; display:grid; gap:6px; min-width:0; padding:7px 12px 8px; background:var(--surface); border-top:1px solid var(--zchat-line); }
+    .zchat-pin-strip { display:flex; flex:none; align-items:center; background:var(--surface); border-bottom:1px solid var(--zchat-line); }
+    .zchat-pin-strip > button { width:100%; min-height:44px; padding:6px 14px; color:var(--text); text-align:start; font-size:12px; font-weight:700; }
+    .zchat-pin-strip > .zchat-pin-clear { flex:none; width:44px; text-align:center; font-size:17px; padding:0; }
+    .zchat-page-action { align-self:center; flex:none; min-height:42px; }
+    .zchat-message-head .zchat-pin-action {
+      position:absolute; inset-block-start:0; inset-inline-start:0; display:grid; place-items:center;
+      width:32px; height:34px; border-radius:8px; border:1px solid var(--zchat-line); background:var(--surface);
+      color:var(--primary); opacity:0; pointer-events:none; cursor:pointer;
+    }
+    .zchat-message.is-action-open .zchat-pin-action, .zchat-pin-action:focus-visible { opacity:1; pointer-events:auto; }
+    .zchat-pin-action:focus-visible { outline:2px solid var(--primary); outline-offset:-1px; }
     .zchat-name, .zchat-draft { width:100%; min-width:0; padding:10px 13px; border-radius:20px; }
     .zchat-draft { resize:none; min-height:44px; max-height:115px; line-height:1.35; }
     .zchat-send { flex:0 0 auto; min-width:44px; min-height:44px; padding:5px 11px; border-radius:22px; font-size:13px; font-weight:700; }
@@ -1050,6 +1061,7 @@
         opacity:1; pointer-events:auto; clip-path:none; z-index:1;
       }
     }
+    .zchat-message.is-action-open .zchat-reply:not(:focus-visible) { opacity:0; pointer-events:none; }
     .zchat-swiping, .zchat-swipe-return {
       transform:translateX(var(--zchat-swipe-x,0px));
     }
@@ -2468,6 +2480,28 @@
         line-height: 1.2;
       }
     }
+    /* An in-app money formula gets its own small chip above the operator row.
+       Keep that row and the bottom keypad in the existing measured panel. */
+    .calc-strip.zp-live-money-pad .calc-strip-inner {
+      display:grid;
+      grid-template-columns:repeat(5,minmax(0,1fr));
+    }
+    .calc-strip.zp-live-money-pad .calc-preview {
+      grid-column:1/-1;
+      justify-self:center;
+      max-width:100%;
+      padding:3px 10px;
+      border-radius:999px;
+      background:var(--surface-2);
+      color:var(--text);
+      text-align:center;
+      font-size:13px;
+      line-height:1.25;
+    }
+    .calc-strip.zp-live-money-pad .calc-preview:empty { display:none; }
+    .calc-strip.zp-live-money-pad .calc-preview.err { color:var(--danger); }
+    .calc-strip.zp-live-money-pad .calc-btn { min-width:0; }
+    input[data-zp-formula-pending]::placeholder { color:transparent; }
     .calc-preview.has-expr { color: var(--primary); }
     .calc-preview.err { color: var(--danger); }
     .calc-btn {
@@ -4042,7 +4076,7 @@
       <!-- Floating Calculator Strip — ลอยใต้แถว amount (เต็มความกว้าง) -->
       <div id="calcStrip" class="calc-strip" aria-hidden="true">
         <div class="calc-strip-inner">
-          <div id="calcPreview" class="calc-preview"></div>
+          <div id="calcPreview" class="calc-preview" aria-live="polite"></div>
           <button type="button" class="calc-btn" data-op="+" aria-label="บวก">+</button>
           <button type="button" class="calc-btn" data-op="-" aria-label="ลบ">−</button>
           <button type="button" class="calc-btn" data-op="*" aria-label="คูณ">×</button>
@@ -4369,6 +4403,7 @@
       <button id="zchatPushEnable" type="button" class="btn-primary" onclick="enableTripPushIntro()">เปิดแจ้งเตือน</button>
     </div>
   </section>
+  <div id="zchatPinStrip" class="zchat-pin-strip" aria-live="polite" hidden></div>
   <div id="zchatList" class="zchat-list" role="log" aria-live="polite" aria-label="ข้อความในห้อง"></div>
   <form id="zchatForm" class="zchat-form" onsubmit="sendZChat(event)">
     <button type="button" id="zchatChooseName" class="zchat-quiet-btn" onclick="openMePicker({forChat:true})" data-i18n="zc_choose_name" hidden>เลือกชื่อของคุณ</button>
@@ -8122,6 +8157,7 @@ function settlementRowsSignature(rows) {
       return {uid,version:pin.v+':'+pin.salt,ref:db.ref('tripChatsV2/'+tripId+'/messages')};
     }
     const writeTripChat = (ref,data) => withTimeout(ref.set(data),IO_TIMEOUT);
+    const readTripChatPage = (ref,before,count) => withTimeout(ref.orderByKey().endAt(before).limitToLast(count).once('value'),IO_TIMEOUT);
     // ---------- dispatcher (whitelist เหมือน ALLOWED_FUNCTIONS เดิม) ----------
     const API = { getAppData, addExpense, editExpense, deleteExpense, addTopupAll, refundPool,
                   addConfirmedPoolExpense:addExpense, editConfirmedPoolExpense:editExpense, saveMixedPoolExpense, deleteMixedPoolExpense,
@@ -8146,7 +8182,7 @@ function settlementRowsSignature(rows) {
       } finally { busy--; scheduleCheck(); }
     }
     return { call, onRemoteChange, noteTripApplied, requestTripRefresh,
-      computeSettlements, tripChatRef, writeTripChat, isConnected: () => connected };
+      computeSettlements, tripChatRef, writeTripChat, readTripChatPage, isConnected: () => connected };
   })();
 
   // เรียก backend — ใช้ชื่อ/รูปแบบเดิม (ส่วนอื่นของแอปไม่ต้องแก้)
@@ -9857,12 +9893,9 @@ function settlementRowsSignature(rows) {
     }
 
     const amountEl = document.getElementById('amount');
-    // ถ้ายังเป็น expression อยู่ → evaluate ก่อน
-    if (amountEl && isCalcExpr(amountEl.value)) {
-      const r = safeEvalExpr(amountEl.value);
-      if (r !== null) amountEl.value = (Math.round(r * 100) / 100).toString();
-    }
-    const amount = parseFloat(String(amountEl.value).replace(/,/g, ''));
+    // Do not parse an unfinished formula as just its numeric prefix.
+    const amount = moneyForSubmit(amountEl);
+    if (amount === null) return showToast(mixedText('ตรวจสูตรจำนวนเงินก่อนบันทึก','Check the amount formula before saving.'));
     const choice = document.getElementById('payer').value;
     const isMixed = mixedSelection();
     const payer = isMixed ? document.getElementById('mixedAdvancePayer').value : choice;
@@ -9918,18 +9951,11 @@ function settlementRowsSignature(rows) {
       } else {
         // custom mode — รองรับ expression ในแต่ละช่อง
         let sum = 0;
-        recordMemberControls('.custom-amount-input',e=>e.dataset.name).forEach(i => {
-          let v;
-          if (isCalcExpr(i.value)) {
-            const r = safeEvalExpr(i.value);
-            v = r !== null ? r : 0;
-            // อัปเดต field ให้แสดงผลลัพธ์
-            if (r !== null) i.value = (Math.round(r * 100) / 100).toString();
-          } else {
-            v = parseFloat(String(i.value).replace(/,/g, '')) || 0;
-          }
+        for(const i of recordMemberControls('.custom-amount-input',e=>e.dataset.name)) {
+          const v = moneyForSubmit(i);
+          if (v === null) return showToast(mixedText('ตรวจสูตรยอดหารก่อนบันทึก','Check the split formula before saving.'));
           if (v > 0) { splitDetails[i.dataset.name] = v; sum += v; }
-        });
+        }
         if (Math.abs(baseAmount - sum) > (isMixed ? .00500001 : .5)) {
           return showToast(`ยอดหาร ${baht(sum, 2)} ไม่ตรงกับยอดจ่าย ${baht(baseAmount, 2)}`);
         }
@@ -11064,7 +11090,7 @@ function settlementRowsSignature(rows) {
     return true;
   }
   function startTripChatReply(message){
-    if(!tripChatTabOpen() || !tripChatAccess() || !tripChatWatch?.rows?.some(row=>row.key===message.key))return;
+    if(!tripChatTabOpen() || !tripChatAccess() || !tripChatLoadedRows(tripChatWatch).some(row=>row.key===message.key))return;
     const prior=normalizeTripChatCard(message.card);
     const quote=message.cardOnly===true && prior ? tripChatCardTitle(prior) : message.text;
     stageTripChatCard({kind:'reply',id:message.key,name:tcName(message.name),quote});
@@ -11564,6 +11590,7 @@ function settlementRowsSignature(rows) {
   function renderOfflineTripChat(trip){
     const list=tc('zchatList');
     if(!list || !tripChatTabOpen() || !tripChatAccess() || isOnline())return;
+    paintTripChatPinStrip(null);
     const identity=zphotoAuthUid() || (zpicIdentitySeen?zpicIdentity:null), scope=zchatCacheScope();
     const marker=JSON.stringify([trip,identity,scope?.version,getLang(),tripChatMember()]);
     if(zphotoRender?.offline===marker)return;
@@ -12064,6 +12091,8 @@ function settlementRowsSignature(rows) {
   function stopTripChat(){
     cancelTripChatTail();
     const w=tripChatWatch;tripChatWatch=null;
+    clearTimeout(w?.pinTimer);
+    paintTripChatPinStrip(null);
     clearZPhotoViews();
     const photoSetup=tc('zphotoAccess');
     if(photoSetup?.open && (photoSetup.dataset.source!=='settings' || !zphotoSetupEntry(photoSetup.dataset.trip,'settings')))photoSetup.close();
@@ -12129,10 +12158,12 @@ function settlementRowsSignature(rows) {
     if(viewed){
       const roster=JSON.stringify([appState.participants||[],appState.participantProfiles||[]]);
       if(zphotoRender?.offline || w.shownRows!==w.rows || w.shownMember!==member || w.shownLang!==getLang() || w.shownRoster!==roster ||
-          (w.shownHistory!==appState.history && w.rows.some(m=>m.card?.kind==='bill'))){
-        renderTripChat(w.rows);
+          (w.shownHistory!==appState.history && tripChatLoadedRows(w).some(m=>m.card?.kind==='bill'))){
+        renderTripChat(tripChatLoadedRows(w),{watch:w});
         w.shownRows=w.rows;w.shownMember=member;w.shownLang=getLang();w.shownHistory=appState.history;w.shownRoster=roster;
       }
+      paintTripChatPinStrip(w);
+      refreshTripChatPin(w);
       markTripChatRead(key,seen,w.rows);
       zpushRead(w);
       clearTripChatNotice(w);
@@ -12231,15 +12262,257 @@ function settlementRowsSignature(rows) {
     avatar.setAttribute('aria-hidden','true');
     return avatar;
   }
-  function renderTripChat(rows,{offline,photos=[]}={}){
+
+  // These extra pages are in-memory only. Notifications, unread counts and the
+  // encrypted offline snapshot continue to use the latest live 80 messages.
+  const zchatPageSize=40, zchatHistoryLimit=200;
+  function tripChatSnapshotEntries(snapshot){
+    const rows=[];
+    snapshot.forEach(c=>{
+      if(!zchatKey(c.key))return;
+      const row=c.val();
+      rows.push({key:c.key,row:tripChatRowOk(row)?{...row,key:c.key}:null});
+    });
+    return rows;
+  }
+  function tripChatLoadedRows(w){
+    if(!w)return [];
+    const latest=w.rows||[], keys=new Set(latest.map(r=>r.key));
+    return [...(w.older?.rows||w.pageBridge||[]).filter(r=>!keys.has(r.key)),...latest];
+  }
+  function canPageTripChat(w){
+    return !!w?.ref && tripChatWatch===w && !w.denied && !tripChatPhase && isOnline() && FB.isConnected() &&
+      tripChatTabOpen() && tripChatForeground() && zphotoAuthUid()===w.uid && zchatScopeCurrent(w.scope);
+  }
+  function captureTripChatScroll(list){
+    const top=list.getBoundingClientRect().top;
+    for(const row of list.querySelectorAll('[data-chat-message]')){
+      const box=row.getBoundingClientRect();
+      if(box.bottom>top)return {key:row.dataset.chatMessage,offset:box.top-top};
+    }
+    return null;
+  }
+  function restoreTripChatScroll(list,anchor,fallback){
+    const row=anchor && Array.from(list.querySelectorAll('[data-chat-message]')).find(n=>n.dataset.chatMessage===anchor.key);
+    list.scrollTop=row?list.scrollTop+row.getBoundingClientRect().top-list.getBoundingClientRect().top-anchor.offset:fallback;
+  }
+  function tripChatOlderButton(w){
+    const b=tripChatEl('button','zchat-quiet-btn zchat-page-action',w.pageBusy?
+      zchatCopy('กำลังโหลดข้อความ…','Loading messages…'):zchatCopy('ดูข้อความก่อนหน้า','Show earlier messages'));
+    b.type='button';b.dataset.zchatEarlier='';b.disabled=!!w.pageBusy;
+    b.addEventListener('click',()=>loadEarlierTripChat(w,b));
+    return b;
+  }
+  function tripChatLatestButton(w){
+    const b=tripChatEl('button','zchat-quiet-btn zchat-page-action',zchatCopy('กลับไปที่ข้อความล่าสุด ↓','Back to latest messages ↓'));
+    b.type='button';
+    b.addEventListener('click',()=>{
+      if(!canPageTripChat(w))return;
+      w.older=null;
+      renderPagedTripChat(w,null);
+      openTripChatFromNav();
+    });
+    return b;
+  }
+  function renderPagedTripChat(w,anchor){
+    if(!canPageTripChat(w))return;
+    renderTripChat(tripChatLoadedRows(w),{watch:w,anchor});
+    w.shownRows=w.rows;
+  }
+  async function loadEarlierTripChat(w,button){
+    if(!canPageTripChat(w) || w.pageBusy || !(w.older?.more ?? w.liveMore))return;
+    const before=w.older?.before||w.liveBefore;
+    if(!zchatKey(before))return;
+    cancelTripChatTail();
+    const prior=w.older;
+    w.pageBusy=true;
+    if(button){button.disabled=true;button.textContent=zchatCopy('กำลังโหลดข้อความ…','Loading messages…');}
+    try{
+      const snapshot=await FB.readTripChatPage(w.ref,before,zchatPageSize+2);
+      if(!canPageTripChat(w) || w.older!==prior)return;
+      const entries=tripChatSnapshotEntries(snapshot).filter(entry=>entry.key!==before);
+      const page=entries.slice(-zchatPageSize);
+      const saved=new Map();
+      // A live push can move the tail while this page is in flight. Also keep
+      // this boundary interval, otherwise one message could fall between pages.
+      for(const row of (w.pageBridge||[]))saved.set(row.key,row);
+      for(const row of (prior?.rows||[]))saved.set(row.key,row);
+      for(const entry of page)if(entry.row)saved.set(entry.key,entry.row);
+      const rows=[...saved.values()].sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
+      const anchor=captureTripChatScroll(tc('zchatList'));
+      const restoreFocus=button===document.activeElement;
+      w.older={rows:rows.slice(0,zchatHistoryLimit),before:page[0]?.key||before,
+        more:entries.length>zchatPageSize,gap:!!prior?.gap || rows.length>zchatHistoryLimit};
+      w.pageBusy=false;
+      renderPagedTripChat(w,anchor);
+      if(restoreFocus){
+        const list=tc('zchatList');
+        const control=list.querySelector('[data-zchat-earlier]') ||
+          Array.from(list.querySelectorAll('[data-chat-message]')).find(row=>row.dataset.chatMessage===anchor?.key);
+        if(control){if(control.tagName!=='BUTTON')control.tabIndex=-1;control.focus({preventScroll:true});}
+      }
+    }catch{
+      if(canPageTripChat(w))showToast(zchatCopy('โหลดข้อความก่อนหน้าไม่สำเร็จ ลองอีกครั้ง','Could not load earlier messages. Try again.'),'error');
+    }finally{
+      w.pageBusy=false;w.pageBridge=null;
+      if(canPageTripChat(w))for(const b of tc('zchatList').querySelectorAll('[data-zchat-earlier]')){
+        b.disabled=false;b.textContent=zchatCopy('ดูข้อความก่อนหน้า','Show earlier messages');
+      }
+    }
+  }
+  function tripChatRetainLiveBoundary(w,first){
+    if(!first || !w.rows || w.older?.gap || (!w.older && !w.pageBusy))return;
+    const gone=w.rows.filter(row=>row.key<first);
+    if(!gone.length)return;
+    if(w.pageBusy)w.pageBridge=[...(w.pageBridge||[]),...gone].slice(-zchatHistoryLimit);
+    // Keep the prior page object identity so in-flight pagination can detect a
+    // genuine context switch without rejecting normal live updates.
+    if(w.older){
+      w.older.rows=[...w.older.rows,...gone];
+      if(w.older.rows.length>zchatHistoryLimit){
+        w.older.rows=w.older.rows.slice(0,zchatHistoryLimit);w.older.gap=true;
+      }
+    }
+  }
+
+  // The verified-PIN relay stores only a target ID and an opaque revision.
+  // This feature is separate from notification subscription and never sends one.
+  const zchatPinEvery=60000, zchatPinKey=key=>typeof key==='string'&&/^[-_A-Za-z0-9]{20}$/.test(key);
+  let zchatPinConfig=null;
+  function tripChatPinVersion(w){return /^2:[-_A-Za-z0-9]{32}$/.test(w?.scope?.version||'')?w.scope.version.slice(2):null;}
+  async function zchatPinSupported(){
+    if(!zpushRoot)return false;
+    if(!zchatPinConfig)zchatPinConfig=zpushFetch('/v1/config','GET')
+      .then(config=>config.chatPin===true).catch(()=>{zchatPinConfig=null;return false;});
+    return zchatPinConfig;
+  }
+  async function tripChatPinCall(w,fields){
+    const version=tripChatPinVersion(w), user=firebase.auth().currentUser;
+    if(!version || !user || user.uid!==w.uid || !canPageTripChat(w))throw Error('scope changed');
+    const token=await user.getIdToken();
+    if(firebase.auth().currentUser?.uid!==w.uid || !canPageTripChat(w))throw Error('scope changed');
+    const data=await zpushFetch('/v1/chat-pin','POST',{trip:w.id,version,token,...fields});
+    if((data.key!==null && !zchatPinKey(data.key)) || (data.revision!==null &&
+      (typeof data.revision!=='string' || !/^[a-f0-9-]{36}$/.test(data.revision))) ||
+      (data.key!==null && data.revision===null))throw Error('pin response');
+    return {key:data.key,revision:data.revision};
+  }
+  function paintTripChatPinStrip(w){
+    const strip=tc('zchatPinStrip');if(!strip)return;
+    const key=w?.pin?.key, member=tripChatMember();
+    const mark=key?JSON.stringify([w.id,key,getLang(),!!member]):'';
+    if(strip.dataset.pin===mark)return;
+    const list=tc('zchatList'), anchor=list?captureTripChatScroll(list):null;
+    const top=list?.scrollTop||0, tail=!!list && list.scrollHeight-top-list.clientHeight<88;
+    strip.dataset.pin=mark;
+    strip.replaceChildren();
+    strip.hidden=!key;
+    if(key){
+      const open=tripChatEl('button','',zchatCopy('📌 ข้อความที่ปักหมุด · ไปที่ข้อความ','📌 Pinned message · Jump to message'));
+      open.type='button';open.addEventListener('click',()=>openTripChatPin(w,key));
+      strip.append(open);
+      if(member){
+        const remove=tripChatEl('button','zchat-pin-clear','×');remove.type='button';
+        remove.ariaLabel=remove.title=zchatCopy('เลิกปักหมุดข้อความ','Unpin message');
+        remove.addEventListener('click',()=>setTripChatPin(w,null));
+        strip.append(remove);
+      }
+    }
+    if(list){
+      if(tail)list.scrollTop=list.scrollHeight;
+      else restoreTripChatScroll(list,anchor,top);
+    }
+  }
+  function updateTripChatPin(w,next){
+    const wasReady=!!w.pin;
+    w.pin=next;
+    paintTripChatPinStrip(w);
+    if(wasReady!==!!next)renderPagedTripChat(w,captureTripChatScroll(tc('zchatList')));
+  }
+  function refreshTripChatPin(w,force=false){
+    if(!canPageTripChat(w) || !tripChatPinVersion(w) || !zpushRoot)return;
+    if(w.pinFetch || w.pinWriting)return w.pinFetch;
+    clearTimeout(w.pinTimer);
+    const wait=zchatPinEvery-(Date.now()-(w.pinCheckedAt||0));
+    if(!force && wait>0){w.pinTimer=setTimeout(()=>refreshTripChatPin(w),wait);return;}
+    w.pinCheckedAt=Date.now();
+    w.pinFetch=(async()=>{
+      if(!await zchatPinSupported() || !canPageTripChat(w))return;
+      const value=await tripChatPinCall(w,{action:'get'});
+      if(canPageTripChat(w))updateTripChatPin(w,value);
+    })().catch(error=>{
+      if(canPageTripChat(w) && [401,403].includes(error.status))updateTripChatPin(w,null);
+    }).finally(()=>{
+      w.pinFetch=null;
+      if(canPageTripChat(w))w.pinTimer=setTimeout(()=>refreshTripChatPin(w),zchatPinEvery);
+    });
+    return w.pinFetch;
+  }
+  async function setTripChatPin(w,key){
+    if(!canPageTripChat(w) || w.pinWriting)return;
+    if(!tripChatPinVersion(w))return showToast(zchatCopy(
+      'ปักหมุดร่วมกันได้เมื่อใช้ PIN ทริปที่ยืนยันกับระบบแล้ว','Shared pins require this trip’s server-verified PIN.'),'info');
+    const memberId=tripChatMemberId(tripChatMember());
+    if(!memberId)return showToast(zchatCopy('เลือกชื่อสมาชิกก่อนปักหมุด','Choose your trip member name before pinning.'),'info');
+    if(key!==null && (!zchatPinKey(key) || !tripChatLoadedRows(w).some(row=>row.key===key)))return;
+    const shown=w.pin;
+    if(w.pinFetch)await w.pinFetch;
+    if(!canPageTripChat(w) || w.pinWriting)return;
+    const current=w.pin;
+    if(!current)return showToast(zchatCopy('ยังเชื่อมต่อปักหมุดไม่ได้ ลองอีกครั้ง','Pins are unavailable. Try again.'),'info');
+    if(shown?.revision!==current.revision)return showToast(zchatCopy('หมุดเปลี่ยนจากอีกเครื่อง ลองอีกครั้ง',
+      'Another device changed the pin. Try again.'),'error');
+    if(current.key===key)return;
+    w.pinWriting=true;clearTimeout(w.pinTimer);
+    let changed=false;
+    try{
+      const next=await tripChatPinCall(w,{action:'set',key,revision:current.revision,memberId});
+      if(canPageTripChat(w)){
+        updateTripChatPin(w,next);
+        showToast(key?zchatCopy('ปักหมุดในทริปแล้ว','Pinned for the trip'):zchatCopy('เลิกปักหมุดแล้ว','Message unpinned'),'success');
+      }
+    }catch(error){
+      changed=error.status===409;
+      if(canPageTripChat(w))showToast(changed?zchatCopy('หมุดเปลี่ยนจากอีกเครื่อง ลองอีกครั้ง','Another device changed the pin. Try again.'):
+        zchatCopy('อัปเดตหมุดไม่สำเร็จ','Could not update the pin.'),'error');
+    }finally{
+      w.pinWriting=false;
+      if(canPageTripChat(w))refreshTripChatPin(w,changed);
+    }
+  }
+  async function openTripChatPin(w,key){
+    if(!canPageTripChat(w) || w.pin?.key!==key || w.pageBusy || !zchatPinKey(key))return;
+    if(tripChatLoadedRows(w).some(row=>row.key===key)){jumpToTripChatMessage(key);return;}
+    cancelTripChatTail();w.pageBusy=true;
+    try{
+      const snapshot=await FB.readTripChatPage(w.ref,key,zchatPageSize+1);
+      if(!canPageTripChat(w) || w.pin?.key!==key)return;
+      const entries=tripChatSnapshotEntries(snapshot), page=entries.slice(-zchatPageSize);
+      if(!page.some(entry=>entry.key===key && entry.row))return showToast(zchatCopy('ไม่พบข้อความที่ปักหมุดแล้ว','The pinned message is no longer available.'),'info');
+      w.older={rows:page.map(entry=>entry.row).filter(Boolean),before:page[0].key,more:entries.length>zchatPageSize,gap:true};
+      w.pageBusy=false;
+      renderPagedTripChat(w,null);
+      jumpToTripChatMessage(key);
+    }catch{
+      if(canPageTripChat(w))showToast(zchatCopy('เปิดข้อความที่ปักหมุดไม่สำเร็จ','Could not open the pinned message.'),'error');
+    }finally{
+      w.pageBusy=false;w.pageBridge=null;
+      if(canPageTripChat(w))for(const b of tc('zchatList').querySelectorAll('[data-zchat-earlier]'))b.disabled=false;
+    }
+  }
+
+  function renderTripChat(rows,{offline,photos=[],watch=null,anchor=null}={}){
     if(!isOnline() && !offline)return renderOfflineTripChat(String(appState.activeTripId));
     const list=tc('zchatList'),top=list.scrollTop,bottom=list.scrollHeight-top-list.clientHeight<88,frag=document.createDocumentFragment();
+    const hold=anchor || (!bottom && (watch?.older || watch?.pageBusy) ? captureTripChatScroll(list) : null);
     const photoTrip=String(appState.activeTripId), photoView=beginZPhotoViews(list);
     if(offline){
       photoView.offline=offline;photoView.offlineRows=true;
       if(photos.length)frag.append(...offlineChatPhotoPanel(photos,photoTrip,photoView,true));
       tripChatSetPhase('offline');
     }
+    if(watch && (watch.older?.more ?? watch.liveMore))frag.append(tripChatOlderButton(watch));
+    const gapBefore=watch?.older?.gap ? watch.rows?.[0]?.key : null;
     const valid=rows.filter(tripChatRowOk),mine=tripChatMine(tripChatMember()),keys=new Set(valid.map(m=>m.key)),authorFor=tripChatAuthorLookup();
     const locale=getLang();
     const dayFormat=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short'});
@@ -12259,6 +12532,10 @@ function settlementRowsSignature(rows) {
       frag.append(group);
     }
     for(const m of valid){
+      if(gapBefore===m.key){
+        finishGroup();group=null;groupKey=null;lastTime=null;lastLine=null;dayShown=null;
+        frag.append(tripChatLatestButton(watch));
+      }
       const own=mine(m),sender=tripChatVisualSender(m),when=tripChatVisualTime(m.at);
       const day=when?JSON.stringify([when.getFullYear(),when.getMonth(),when.getDate()]):null;
       const key=sender && day?JSON.stringify([own,sender,day]):null;
@@ -12291,6 +12568,19 @@ function settlementRowsSignature(rows) {
         reply.append(zchatReplyIcon());
         reply.addEventListener('click',()=>startTripChatReply(m));
         head.append(reply);
+        if(watch && zchatPinKey(m.key) && (watch.pin || !tripChatPinVersion(watch))){
+          const pin=tripChatEl('button','zchat-pin-action','📌');
+          pin.type='button';
+          pin.title=pin.ariaLabel=zchatCopy('ปักหมุดข้อความในทริป','Pin message for the trip');
+          pin.addEventListener('click',event=>{event.stopPropagation();setTripChatPin(watch,m.key);});
+          head.append(pin);
+          div.addEventListener('click',event=>{
+            if(event.target.closest?.('button,a') || (window.getSelection()?.toString()||'').trim())return;
+            const active=div.classList.contains('is-action-open');
+            for(const other of list.querySelectorAll('.is-action-open'))other.classList.remove('is-action-open');
+            if(!active)div.classList.add('is-action-open');
+          });
+        }
         div.append(head);
       }
       const card=normalizeTripChatCard(m.card);
@@ -12311,7 +12601,8 @@ function settlementRowsSignature(rows) {
     if(sent && !sent.until && keys.has(sent.key))sent.until=Date.now()+1100;
     const follow=!!sent && tripChatFollowingSent();
     list.replaceChildren(frag);
-    list.scrollTop=bottom || follow ? list.scrollHeight : top;
+    if(follow || (bottom && !anchor))list.scrollTop=list.scrollHeight;
+    else restoreTripChatScroll(list,hold,top);
     if(follow)tripChatMeasure();
   }
   async function syncTripChat(force=false){
@@ -12334,6 +12625,7 @@ function settlementRowsSignature(rows) {
     }
     if(!isOnline()){
       if(tripChatWatch?.id!==id && tripChatWatch)stopTripChat();
+      clearTimeout(tripChatWatch?.pinTimer);
       tripChatSetPhase('offline');
       renderOfflineTripChat(id);
       return;
@@ -12353,7 +12645,8 @@ function settlementRowsSignature(rows) {
     const unable=error=>{
       if(tripChatWatch!==w)return;
       if(/permission.denied|chat-access/i.test(String(error?.code||''))){
-        w.denied=true;w.rows=null;
+        w.denied=true;w.rows=null;w.older=null;w.pageBridge=null;w.pin=null;
+        clearTimeout(w.pinTimer);paintTripChatPinStrip(null);
         zchatForgetSnapshot(w);
         clearZPhotoViews();tc('zchatList')?.replaceChildren();
       }
@@ -12367,23 +12660,39 @@ function settlementRowsSignature(rows) {
       if(tripChatWatch!==w || !zchatScopeCurrent(currentScope) || zphotoAuthUid()!==uid)return;
       w.scope=currentScope;
       if(version!==scope?.version)return unable({code:'chat-access'});
-      w.ref=ref;w.uid=uid;w.query=ref.orderByKey().limitToLast(zchatMaxRows);
+      // Request one look-behind key to decide whether to show "earlier".
+      // It is never rendered, counted as unread, or cached with the live 80.
+      w.ref=ref;w.uid=uid;
       if(tripChatTabOpen())syncZPhotoAccess(id);
-      w.cb=snap=>{
-        if(tripChatWatch!==w || w.denied || !zchatScopeCurrent(w.scope) ||
-            zphotoAuthUid()!==w.uid || !isOnline())return;
-        const rows=[];snap.forEach(c=>{
-          const m=c.val();
-          if(tripChatRowOk(m)&&typeof c.key==='string')rows.push({...m,key:c.key});
+      const listen=(limit)=>{
+        const query=w.query=ref.orderByKey().limitToLast(limit);
+        const current=()=>tripChatWatch===w && w.query===query && !w.denied &&
+          zchatScopeCurrent(w.scope) && zphotoAuthUid()===w.uid && isOnline();
+        const update=w.cb=snap=>{
+          if(!current())return;
+          const data=tripChatSnapshotEntries(snap), live=data.slice(-zchatMaxRows);
+          const rows=live.map(entry=>entry.row).filter(Boolean);
+          w.liveMore=limit>zchatMaxRows?data.length>zchatMaxRows:data.length===zchatMaxRows;
+          w.liveBefore=live[0]?.key||null;
+          tripChatRetainLiveBoundary(w,w.liveBefore);
+          const old=w.rows && new Set(w.rows.map(m=>m.key));
+          const arrived=old && new Set(rows.map(m=>m.key).filter(key=>!old.has(key)));
+          w.rows=rows;
+          zchatCacheSnapshot(w);
+          tripChatSetPhase('');
+          paintTripChatActivity(w,arrived);
+        };
+        query.on('value',update,error=>{
+          if(!current())return;
+          if(limit>zchatMaxRows && !w.rows && /permission.denied/i.test(String(error?.code||''))){
+            // Keep the former live query if the database limits the listener
+            // to exactly 80 results. Any explicit page still uses at most 42.
+            query.off('value',update);
+            listen(zchatMaxRows);
+          }else unable(error);
         });
-        const old=w.rows && new Set(w.rows.map(m=>m.key));
-        const arrived=old && new Set(rows.map(m=>m.key).filter(key=>!old.has(key)));
-        w.rows=rows;
-        zchatCacheSnapshot(w);
-        tripChatSetPhase('');
-        paintTripChatActivity(w,arrived);
       };
-      w.query.on('value',w.cb,unable);
+      listen(zchatMaxRows+1);
     }catch(error){unable(error);}
   }
   async function sendZChat(event){
@@ -12559,9 +12868,9 @@ function settlementRowsSignature(rows) {
     installZplitzSwipe(tc('zchatList'),'.zchat-message[data-chat-message]',
       row=>isOnline() && tripChatTabOpen() && tripChatAccess() && zchatKey(row.dataset.chatMessage) && !!tripChatWatch?.rows,
       row=>{
-        const message=tripChatWatch?.rows?.find(m=>m.key===row.dataset.chatMessage);
+        const message=tripChatLoadedRows(tripChatWatch).find(m=>m.key===row.dataset.chatMessage);
         if(message)startTripChatReply(message);
-      },'.zchat-reply,.zphoto-bubble');
+      },'.zchat-reply,.zchat-pin-action,.zphoto-bubble');
     installHistorySwipeDrawers(tc('historyList'));
   }
 
@@ -13324,7 +13633,7 @@ function settlementRowsSignature(rows) {
     addEventListener('offline',()=>{closeZPhoto();syncTripChat();});
     document.addEventListener('visibilitychange',()=>{
       if(!document.hidden)syncTripChat();
-      else if(tripChatWatch)clearTripChatNotice(tripChatWatch);
+      else if(tripChatWatch){clearTripChatNotice(tripChatWatch);clearTimeout(tripChatWatch.pinTimer);}
     });
     addEventListener('storage',e=>{
       const w=tripChatWatch;
@@ -19049,6 +19358,7 @@ function settlementRowsSignature(rows) {
 
   const phoneNumericSelector = 'input#amount, input.custom-amount-input, input[data-zp-number-pad]';
   let _plainNumberPad = null;
+  let _liveMoneyFormula = null;
 
   function isLegacyCalcField(input) {
     return !!input?.matches?.('input#amount, input.custom-amount-input');
@@ -19068,6 +19378,86 @@ function settlementRowsSignature(rows) {
   function setAllPhoneNumericModes(root = document) {
     setPhoneNumericMode(root);
     root.querySelectorAll?.(phoneNumericSelector).forEach(setPhoneNumericMode);
+  }
+
+  function liveMoneyPad(input) {
+    return !_useDeviceAmountKeys && isPhoneNumericField(input) && isLegacyCalcField(input);
+  }
+
+  const moneyCalcDraft = value => String(value ?? '').trim().replace(/,/g,'')
+    .replace(/−/g,'-').replace(/×/g,'*').replace(/÷/g,'/');
+  const hasMoneyFormula = value => /[+*/()\-]/.test(value);
+
+  function moneyFormulaValue(draft) {
+    // Strip grouping separators, not arbitrary characters that would turn
+    // an invalid draft into a different valid expression.
+    if(draft.length>200 || !/^[0-9.+*/()\s-]+$/.test(draft) || /\*\*|\/\*|\*\/|\/\//.test(draft))return null;
+    return safeEvalExpr(draft);
+  }
+  function moneyFormulaResult(draft) {
+    const result=moneyFormulaValue(draft);
+    const cents=result===null?NaN:Math.round(result*100);
+    return Number.isSafeInteger(cents)?cents/100:null;
+  }
+
+  function setLiveMoneyDraft(input,value) {
+    const draft=moneyCalcDraft(value);
+    if(!hasMoneyFormula(draft)){
+      clearLiveMoneyFormula(input);
+      input.value=draft;
+      input.setSelectionRange?.(draft.length,draft.length);
+      applyThousandFormat(input);
+    }else{
+      const result=moneyFormulaResult(draft);
+      // Never keep a prior result in the field when this formula can't run.
+      input.value=result===null?'':formatThousands(String(result));
+      _liveMoneyFormula={field:input,draft,result,shown:input.value};
+      input.toggleAttribute('data-zp-formula-pending',result===null);
+      if(result===null)input.setAttribute('aria-invalid','true');
+      else input.removeAttribute('aria-invalid');
+    }
+    updateCalcPreview();
+    calculateSplit();
+  }
+
+  function clearLiveMoneyFormula(input) {
+    if(!input || _liveMoneyFormula?.field!==input)return null;
+    const state=_liveMoneyFormula;
+    _liveMoneyFormula=null;
+    input.removeAttribute('data-zp-formula-pending');
+    input.removeAttribute('aria-invalid');
+    return state;
+  }
+
+  function activeMoneyFormula(input) {
+    if(!input || _liveMoneyFormula?.field!==input)return null;
+    if(input.value!==_liveMoneyFormula.shown){clearLiveMoneyFormula(input);return null;}
+    return _liveMoneyFormula;
+  }
+
+  function finishLiveMoneyFormula(input,{raw=false}={}) {
+    const state=activeMoneyFormula(input);
+    if(!state)return false;
+    clearLiveMoneyFormula(input);
+    // Keep an incomplete calculation available to fix after reopening the pad.
+    input.value=raw || state.result===null?state.draft:state.shown;
+    return true;
+  }
+
+  function moneyForSubmit(input) {
+    const state=activeMoneyFormula(input);
+    const draft=state?.draft??moneyCalcDraft(input?.value);
+    if(!draft)return 0;
+    if(hasMoneyFormula(draft)){
+      const result=moneyFormulaResult(draft);
+      if(result===null)return null;
+      if(state){finishLiveMoneyFormula(input);updateCalcPreview();}
+      else input.value=String(result);
+      return result;
+    }
+    if(!/^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(draft))return null;
+    const result=Number(draft);
+    return Number.isFinite(result)?result:null;
   }
 
   function getPlainNumberPad(input) {
@@ -19107,6 +19497,7 @@ function settlementRowsSignature(rows) {
     const modal = active && input.closest('#inputModal');
     setPhoneNumericMode(input);
     strip.classList.toggle('zp-mobile-amount-pad', visible);
+    strip.classList.toggle('zp-live-money-pad', visible && liveMoneyPad(input));
     document.documentElement.classList.toggle('zp-web-pad-open',visible);
     strip.classList.toggle('zp-number-native', native && !isLegacyCalcField(input));
     strip.classList.toggle('zp-switch-inline', native && isLegacyCalcField(input));
@@ -19153,7 +19544,9 @@ function settlementRowsSignature(rows) {
   function switchAmountKeypad(useDevice) {
     const input = _calcActiveInput;
     if (!isPhoneNumericField(input)) return;
-    const start = input.selectionStart, end = input.selectionEnd;
+    const restoredFormula=useDevice && finishLiveMoneyFormula(input,{raw:true});
+    const start = restoredFormula?input.value.length:input.selectionStart;
+    const end = restoredFormula?input.value.length:input.selectionEnd;
     _suppressBlurUntil = Date.now() + 400;
     _useDeviceAmountKeys = useDevice;
     setAllPhoneNumericModes();
@@ -19507,6 +19900,12 @@ function settlementRowsSignature(rows) {
         if (edit) setPlainNumberDraft(state,edit.value);
         return;
       }
+      const live=activeMoneyFormula(input);
+      if(live){
+        const edit=padAmountEdit(live.draft,live.draft.length,live.draft.length,key);
+        if(edit)setLiveMoneyDraft(input,edit.value);
+        return;
+      }
       const edit = padAmountEdit(input.value,input.selectionStart,input.selectionEnd,key);
       if (!edit) return;
       input.value = edit.value;
@@ -19521,6 +19920,7 @@ function settlementRowsSignature(rows) {
     clearTimeout(_calcExitTimer);_calcExitTimer=0;
     strip.classList.remove('zp-web-pad-leaving');
     strip.inert=false;
+    if(_liveMoneyFormula && _liveMoneyFormula.field!==input)finishLiveMoneyFormula(_liveMoneyFormula.field);
     _calcActiveInput = input;
     getPlainNumberPad(input);
     strip.classList.add('show');
@@ -19528,7 +19928,9 @@ function settlementRowsSignature(rows) {
     syncAmountWebPad();
     prepareAmountPadAudio();
     positionCalcStrip();
-    updateCalcPreview();
+    const draft=moneyCalcDraft(input.value);
+    if(liveMoneyPad(input) && !_liveMoneyFormula && hasMoneyFormula(draft))setLiveMoneyDraft(input,draft);
+    else updateCalcPreview();
   }
 
   function finishCalcStripExit(strip) {
@@ -19543,6 +19945,7 @@ function settlementRowsSignature(rows) {
     const animate=strip.classList.contains('show')&&strip.classList.contains('zp-mobile-amount-pad')&&
       !document.hidden&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     strip.setAttribute('aria-hidden','true');strip.inert=true;
+    if(_liveMoneyFormula)finishLiveMoneyFormula(_liveMoneyFormula.field);
     _calcActiveInput=null;_plainNumberPad=null;
     if(animate)strip.classList.add('zp-web-pad-leaving');
     strip.classList.remove('show');
@@ -19650,6 +20053,16 @@ function settlementRowsSignature(rows) {
   function updateCalcPreview() {
     const preview = document.getElementById('calcPreview');
     if (!preview || !_calcActiveInput) return;
+    if(liveMoneyPad(_calcActiveInput)){
+      const state=activeMoneyFormula(_calcActiveInput);
+      const wasEmpty=!preview.textContent;
+      const formula=state?.draft.replace(/\*/g,'×').replace(/\//g,'÷').replace(/-/g,'−')||'';
+      if(preview.textContent!==formula)preview.textContent=formula;
+      preview.classList.toggle('has-expr',!!state);
+      preview.classList.toggle('err',!!state && state.result===null && !/[+*/(\-]$/.test(state.draft));
+      if(wasEmpty===!!formula && isAmountPadVisible())positionCalcStrip();
+      return;
+    }
     const state = _plainNumberPad?.field === _calcActiveInput ? _plainNumberPad : null;
     if (state) {
       const val = state.draft;
@@ -19716,12 +20129,13 @@ function settlementRowsSignature(rows) {
 
   function onAmountInput(input) {
     if (input) _calcActiveInput = input;
+    if(liveMoneyPad(input)){
+      if(hasMoneyFormula(moneyCalcDraft(input.value)))return setLiveMoneyDraft(input,input.value);
+      clearLiveMoneyFormula(input);
+    }
     applyThousandFormat(input);
     updateCalcPreview();
-    // ถ้าไม่ใช่ expression — trigger calculate ทันที
-    if (!isCalcExpr(input.value)) {
-      calculateSplit();
-    }
+    if (!isCalcExpr(input.value)) calculateSplit();
   }
 
   function onAmountFocus(input) {
@@ -19731,9 +20145,10 @@ function settlementRowsSignature(rows) {
   function onAmountBlur(input) {
     if (Date.now() < _suppressBlurUntil) return;
     // ถ้ามี expression ค้างอยู่ → calculate ก่อน blur
-    if (input && isCalcExpr(input.value)) {
-      const r = safeEvalExpr(input.value);
-      if (r !== null) input.value = formatThousands(r.toFixed(2).replace(/\.00$/, ''));
+    const finished=finishLiveMoneyFormula(input);
+    if (!finished && input && hasMoneyFormula(moneyCalcDraft(input.value))) {
+      const r=moneyFormulaValue(moneyCalcDraft(input.value));
+      if(r!==null)input.value=formatThousands(r.toFixed(2).replace(/\.00$/,''));
     }
     calculateSplit();
     // delay ปิด นานหน่อย (~400ms) เพื่อให้ touchend ปุ่ม calc ทำงานได้ก่อน
@@ -19760,7 +20175,8 @@ function settlementRowsSignature(rows) {
     _suppressBlurUntil = Date.now() + 600;
     const input = _calcActiveInput;
     const state = getPlainNumberPad(input);
-    let v = state ? state.draft : (input.value || '');
+    const live=activeMoneyFormula(input);
+    let v = state ? state.draft : live?.draft ?? (input.value || '');
     // ถ้าตัวสุดท้ายเป็น operator แล้ว → แทนที่
     if (/[+\-*/]$/.test(v)) {
       v = v.slice(0, -1) + op;
@@ -19772,10 +20188,12 @@ function settlementRowsSignature(rows) {
       v = v + op;
     }
     if (state) setPlainNumberDraft(state,v);
+    else if (liveMoneyPad(input)) setLiveMoneyDraft(input,v);
     else input.value = v;
     updateCalcPreview();
-    // คง focus ที่ input
-    input.focus();
+    // Avoid scrolling the form when repositioning the docked keypad has
+    // already kept this field visible.
+    input.focus({preventScroll:true});
   }
 
   function calcEvaluate() {
@@ -19800,10 +20218,19 @@ function settlementRowsSignature(rows) {
       input.focus();
       return;
     }
-    const r = safeEvalExpr(input.value);
+    const live=activeMoneyFormula(input);
+    if(live){
+      if(live.result!==null){
+        finishLiveMoneyFormula(input);
+        updateCalcPreview();
+        calculateSplit();
+      }
+      input.focus({preventScroll:true});
+      return;
+    }
+    const r = moneyFormulaResult(moneyCalcDraft(input.value));
     if (r !== null) {
-      // ตัด .00 ถ้าเป็นจำนวนเต็ม
-      input.value = (Math.round(r * 100) / 100).toString();
+      input.value = String(r);
       updateCalcPreview();
       calculateSplit();
     }
@@ -19834,6 +20261,16 @@ function settlementRowsSignature(rows) {
       } else if (isZplitzPhone() && _calcActiveInput && !strip.contains(e.target)) {
         hideCalcStrip();
       }
+    });
+    document.addEventListener('beforeinput',e=>{
+      const state=_liveMoneyFormula;
+      if(!state || e.target!==state.field || !liveMoneyPad(state.field) || !e.cancelable || e.isComposing)return;
+      let next;
+      if(e.inputType==='deleteContentBackward')next=state.draft.slice(0,-1);
+      else if(e.inputType==='insertText' && /^[0-9.+*/()−×÷-]$/.test(e.data||''))next=state.draft+e.data;
+      else return;
+      e.preventDefault();
+      setLiveMoneyDraft(state.field,next);
     });
     document.addEventListener('input', e => {
       if (e.isTrusted && _plainNumberPad?.field === e.target) {
@@ -19887,13 +20324,12 @@ function settlementRowsSignature(rows) {
       btn.addEventListener('mousedown', (e) => { e.preventDefault(); });
       btn.addEventListener('pointerdown', (e) => { e.preventDefault(); });
 
-      // touchend หรือ click — ทำ action จริง (อันแรกที่มาถึง)
-      let lastTriggerTs = 0;
-      const safeHandler = (e) => {
-        const now = Date.now();
-        // กัน trigger ซ้ำภายใน 300ms (touchend + click มักมาคู่)
-        if (now - lastTriggerTs < 300) return;
-        lastTriggerTs = now;
+      // Suppress the synthetic click paired with a touchend, not a
+      // subsequent legitimate tap of this operator or a keyboard click.
+      let lastTouchEnd=0;
+      const safeHandler=e=>{
+        if(e.type==='touchend')lastTouchEnd=Date.now();
+        else if(e.detail && Date.now()-lastTouchEnd<300)return;
         handler(e);
       };
       btn.addEventListener('touchend', safeHandler, { passive: false });
