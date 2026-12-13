@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.39">
+  <meta name="zplitz-build" content="v4.40">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -1145,7 +1145,11 @@
       box-shadow:0 0 0 1.5px var(--bg); font-variant-numeric:tabular-nums;
       pointer-events:none; box-sizing:border-box;
     }
-    .nav-count-badge[hidden] { display:none !important; }
+    .nav-count-badge[hidden], #homeSettleBadgeToggle[hidden] { display:none !important; }
+    .home-badge-copy { flex:1; min-width:0; }
+    .home-badge-copy small { display:block; color:var(--text-2); font-size:11px; font-weight:400; }
+    #homeSettleBadgeToggle { min-height:44px; }
+    #homeSettleBadgeToggle[aria-checked="true"] .home-badge-state { background:var(--primary-soft); color:var(--primary); }
     .nav-item.active .nav-icon-wrap {
       background: var(--primary-soft);
     }
@@ -3122,50 +3126,84 @@
     }
     @media (prefers-reduced-motion: reduce) { .trip-end-stamp-new { animation: none; } }
 
-    /* Make personal transfer names and amounts the focal point. */
+    /* A warm wallet and two quiet tones, with the transfer amount in focus. */
     .surface.my-balance-panel {
       --my-balance-ink: #864617;
-      --my-balance-chip: #ffebd8;
+      --my-balance-chip: #fff1e1;
       --my-balance-edge: #dfb38f;
-      background: linear-gradient(160deg, #ffe7d0 0%, #fff7ed 49%, #fffbf6 100%);
+      background: radial-gradient(ellipse at top left, #ffdfbd 0%, transparent 60%),
+        linear-gradient(148deg, #ffebd7 0%, #fffaf5 72%);
       border-color: var(--my-balance-edge);
     }
     html.dark .surface.my-balance-panel {
       --my-balance-ink: #ffc28f;
-      --my-balance-chip: #3c2a1e;
+      --my-balance-chip: #412c21;
       --my-balance-edge: #81563a;
-      background: linear-gradient(160deg, #432d20 0%, #2e231c 51%, #27211c 100%);
+      background: radial-gradient(ellipse at top left, #543724 0%, transparent 60%),
+        linear-gradient(148deg, #3c2a20 0%, #29221d 72%);
+    }
+    #myBalanceCard.my-balance-spotlight > :first-child {
+      outline: 2px solid var(--primary); outline-offset: 3px;
+      animation: myBalanceSpotlight .95s ease-out both;
+    }
+    @keyframes myBalanceSpotlight {
+      0%, 24% { outline-color: var(--primary); }
+      100% { outline-color: transparent; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #myBalanceCard.my-balance-spotlight > :first-child { animation: none; }
     }
     .my-balance-header {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 6px 10px; margin-bottom: 6px;
+      gap: 6px 10px; margin-bottom: 10px;
     }
     .my-balance-heading {
-      display: flex; align-items: center; gap: 7px; margin: 0;
-      color: var(--my-balance-ink); font-size: 14px; font-weight: 800;
+      display: flex; align-items: center; gap: 9px; margin: 0;
+      color: var(--my-balance-ink); font-size: 15px; font-weight: 800;
     }
-    .my-balance-heading svg {
-      width: 26px; height: 26px; flex: none; padding: 5px; border-radius: 8px;
-      background: var(--my-balance-chip); stroke: currentColor; fill: none;
+    .my-balance-icon {
+      position: relative; flex: none; display: grid; place-items: center;
+      width: 34px; height: 34px; border-radius: 11px; color: #fff9ef;
+      background: linear-gradient(147deg, #bd722e, #99511f);
+      box-shadow: inset 0 1px 1px #fff4, 0 3px 7px #58301020;
+    }
+    .my-balance-icon svg {
+      width: 20px; height: 20px; stroke: currentColor; fill: none;
       stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
     }
-    .my-balance-person {
-      display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
-      min-height: 44px; padding: 3px 10px; border: 1px solid var(--my-balance-edge);
-      border-radius: 999px; background: var(--my-balance-chip); color: var(--text);
-      font-size: 11px; font-weight: 700;
+    .my-balance-icon::after {
+      content: ''; position: absolute; width: 12px; height: 12px; inset-block-start: -3px; inset-inline-end: -3px;
+      background: #ffebba; clip-path: polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);
     }
-    .my-balance-person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .my-balance-person {
+      display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%;
+      min-height: 44px; padding: 3px 9px; border: 1px solid var(--my-balance-edge);
+      border-radius: 999px; background: var(--my-balance-chip); color: var(--text);
+      font-size: 12px; font-weight: 750;
+    }
+    .my-balance-person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .my-balance-person svg { flex: none; width: 12px; height: 12px; color: var(--my-balance-ink); }
     .my-balance-person:focus-visible { outline: 2px solid var(--my-balance-ink); outline-offset: 2px; }
-    .my-transfer-group + .my-transfer-group { margin-top: 12px; }
+    .my-balance-person-avatar, .my-transfer-avatar { display: inline-flex; flex: none; align-items: center; }
+    .my-transfer-group + .my-transfer-group { margin-top: 9px; }
     .my-transfer-heading {
-      display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
-      margin: 0 0 4px; color: var(--transfer-ink); font-size: 12px; font-weight: 750;
+      display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+      margin: 0 0 3px; color: var(--transfer-ink); font-size: 12px; font-weight: 750;
+    }
+    .my-transfer-direction {
+      display: inline-grid; place-items: center; width: 23px; height: 23px; flex: none; border-radius: 8px;
+      font-size: 16px; line-height: 1; background: color-mix(in srgb,var(--transfer-ink) 13%,var(--surface));
     }
     .my-transfer-heading-total { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
-    .my-transfer-group { --transfer-ink: var(--danger); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px 3px; }
-    .my-transfer-group--in { --transfer-ink: var(--success); }
+    .my-transfer-group {
+      --transfer-ink: #b53943;
+      background: var(--surface); border: 1px solid var(--border);
+      border-inline-start: 3px solid color-mix(in srgb, var(--transfer-ink) 44%, var(--surface));
+      border-radius: 12px; padding: 8px 10px 4px;
+    }
+    .my-transfer-group--in { --transfer-ink: #3e765c; }
+    html.dark .my-transfer-group--out { --transfer-ink: #f2878b; }
+    html.dark .my-transfer-group--in { --transfer-ink: #8ec7aa; }
     .my-transfer-list { list-style: none; margin: 0; padding: 0; }
     .my-transfer-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; padding-block: 2px; }
     .my-transfer-row + .my-transfer-row { border-top: 1px solid var(--border); }
@@ -3174,13 +3212,15 @@
       display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
       column-gap: 8px; row-gap: 1px;
     }
-    .my-transfer-name { font-size: 14px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
-    .my-transfer-amount { color: var(--transfer-ink); font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .my-transfer-identity { display: inline-flex; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
+    .my-transfer-name { font-size: 14px; font-weight: 750; min-width: 0; overflow-wrap: anywhere; }
+    .my-transfer-amount { color: var(--transfer-ink); font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .my-transfer-bucket { color: var(--text-2); font-size: 11px; }
     .my-transfer-action {
       margin-inline-start: auto; padding: 4px 9px; min-height: 44px; max-width: 100%;
       border-radius: 9px; font-size: 12px; font-weight: 700; overflow-wrap: anywhere;
     }
+    .my-transfer-action { color: var(--transfer-ink); background: color-mix(in srgb,var(--transfer-ink) 11%,var(--surface)); }
     .my-transfer-action[data-settlement-pending] { color: var(--text-2); background: var(--surface-2); }
     .my-transfer-empty { margin: 0; padding: 7px 2px; color: var(--success); font-weight: 700; font-size: 14px; }
     .settlement-breakdown > summary {
@@ -4078,7 +4118,7 @@
 <main id="view-settle" class="page-view w-full max-w-md mx-auto p-4 space-y-4">
   <h2 class="px-1 font-bold text-main text-lg" data-i18n="settle_page_title">ยอดต้องเคลียร์</h2>
 
-  <div id="myBalanceCard" class="hidden"></div>
+  <div id="myBalanceCard" class="hidden" tabindex="-1"></div>
 
   <section class="settlement-panel surface rounded-2xl shadow-soft border border-themed" aria-labelledby="settlementTransfersTitle">
     <div class="settlement-header">
@@ -4364,6 +4404,15 @@
         <span class="font-medium text-main flex-1 text-left" data-i18n="settings_theme">ธีม / โหมดมืด</span>
         <span class="text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="themeBadge">Light</span>
       </button>
+      <button type="button" id="homeSettleBadgeToggle" onclick="toggleSettleHomeBadge()" hidden role="switch" aria-checked="false"
+        aria-labelledby="homeSettleBadgeName" aria-describedby="homeSettleBadgeHint" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+        <i data-lucide="bell" class="h-4 w-4 text-soft shrink-0" aria-hidden="true"></i>
+        <span class="home-badge-copy text-left">
+          <span id="homeSettleBadgeName" class="font-medium text-main" data-i18n="settle_home_badge">เลขยอดค้างบนไอคอนแอป</span>
+          <small id="homeSettleBadgeHint" data-i18n="settle_home_badge_hint">อัปเดตตอนเปิดแอป</small>
+        </span>
+        <span class="home-badge-state text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="homeSettleBadgeState" aria-hidden="true"></span>
+      </button>
       <button type="button" id="exportImgBtn" onclick="exportTripImage(this)" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
         <i data-lucide="image-down" class="h-4 w-4 text-soft shrink-0"></i>
         <span class="font-medium text-main flex-1 text-left" data-i18n="settings_export_img">บันทึกสรุปทริปเป็นรูป</span>
@@ -4400,8 +4449,8 @@
       <div class="nav-icon-wrap"><i data-lucide="wallet"></i></div>
       <span data-i18n="nav_summary">สรุป</span>
     </button>
-    <button onclick="switchTab('view-settle')" class="nav-item flex flex-col items-center" data-target="view-settle">
-      <div class="nav-icon-wrap"><i data-lucide="arrow-right-left"></i></div>
+    <button type="button" onclick="openSettleFromNav(event)" class="nav-item flex flex-col items-center" data-target="view-settle">
+      <div class="nav-icon-wrap"><i data-lucide="arrow-right-left"></i><b class="nav-count-badge" id="navSettleBadge" aria-hidden="true" hidden></b></div>
       <span data-i18n="nav_settle">เคลียร์</span>
     </button>
 
@@ -4510,6 +4559,13 @@
       zchat_open: "เปิดแชท",
       nav_chat_unread: "แชท มีข้อความใหม่ {n} ข้อความ",
       nav_history_pending: "ประวัติ มี {n} รายการที่ต้องดู",
+      nav_settle_pending: "เคลียร์ ยอดของฉันค้าง {n} รายการ",
+      settle_home_badge: "เลขยอดค้างบนไอคอนแอป",
+      settle_home_badge_hint: "อัปเดตตอนเปิดแอป",
+      settle_home_badge_on: "เปิด",
+      settle_home_badge_off: "ปิด",
+      settle_home_badge_denied: "เปิดอนุญาตการแจ้งเตือนและป้ายกำกับในการตั้งค่า iPhone → การแจ้งเตือน → Zplitz",
+      settle_home_badge_error: "ยังเปิดเลขบนไอคอนแอปไม่ได้ ลองอีกครั้งได้ที่หน้านี้",
       zchat_send_error: "ยังยืนยันการส่งไม่ได้ ข้อความยังอยู่ ลองส่งใหม่ได้",
       sp_dots: "ใส่แล้ว {n} หลัก",
       sp_new6: "ตั้ง PIN ใหม่ 6 หลัก",
@@ -4766,6 +4822,13 @@
       zchat_open: "Open chat",
       nav_chat_unread: "Chat, unread messages: {n}",
       nav_history_pending: "History, items to review: {n}",
+      nav_settle_pending: "Settle, your outstanding transfers: {n}",
+      settle_home_badge: "Outstanding count on app icon",
+      settle_home_badge_hint: "Updates when the app is open",
+      settle_home_badge_on: "On",
+      settle_home_badge_off: "Off",
+      settle_home_badge_denied: "Allow notifications and badges in iPhone Settings → Notifications → Zplitz.",
+      settle_home_badge_error: "Could not turn on the app icon badge. Try again here.",
       zchat_send_error: "Delivery not confirmed. Your draft is still here.",
       sp_dots: "{n} digits entered",
       sp_new6: "Set a new 6-digit PIN",
@@ -5584,6 +5647,7 @@
       ob.setAttribute('aria-hidden', 'true');
       ob.style.opacity = '';
       ob.style.transition = '';
+      maybePromptFirstTripName();
     }, 300);
   }
 
@@ -5925,6 +5989,77 @@
       showToast(label, 'info');
     }
   }
+  // Mirror only the current personal transfer count, without subscriptions or push.
+  const settleHomeBadgeKey = 'zplitz_settle_home_badge';
+  let settleHomeBadgeCount = 0, settleHomeBadgeApplied = null;
+  let settleHomeBadgeWriting = false, settleHomeBadgeChanging = false;
+  function supportsSettleHomeBadge() {
+    return isStandalone() && typeof Notification !== 'undefined' &&
+      typeof Notification.requestPermission === 'function' &&
+      typeof navigator.setAppBadge === 'function' && typeof navigator.clearAppBadge === 'function';
+  }
+  function wantsSettleHomeBadge() {
+    try { return localStorage.getItem(settleHomeBadgeKey) === '1'; } catch { return false; }
+  }
+  function renderSettleHomeBadgePreference() {
+    const button = document.getElementById('homeSettleBadgeToggle');
+    if (!button) return;
+    button.hidden = !supportsSettleHomeBadge();
+    if (button.hidden) return;
+    const active = wantsSettleHomeBadge() && Notification.permission === 'granted';
+    button.setAttribute('aria-checked', String(active));
+    button.disabled = settleHomeBadgeChanging;
+    document.getElementById('homeSettleBadgeState').textContent = t(active ? 'settle_home_badge_on' : 'settle_home_badge_off');
+  }
+  async function syncSettleHomeBadge() {
+    if (!supportsSettleHomeBadge() || document.hidden || settleHomeBadgeWriting) return;
+    if (Notification.permission !== 'granted') { settleHomeBadgeApplied = null; return; }
+    const count = wantsSettleHomeBadge() ? settleHomeBadgeCount : 0;
+    if (settleHomeBadgeApplied === count) return;
+    settleHomeBadgeWriting = true;
+    let applied = false;
+    try {
+      if (count) await navigator.setAppBadge(count);
+      else await navigator.clearAppBadge();
+      settleHomeBadgeApplied = count;
+      applied = true;
+    } catch { settleHomeBadgeApplied = null; }
+    finally { settleHomeBadgeWriting = false; }
+    if (applied) void syncSettleHomeBadge();
+  }
+  function paintPersonalSettlementBadge(count) {
+    paintNavBadge('navSettleBadge',count,'nav_settle','nav_settle_pending');
+    settleHomeBadgeCount = count;
+    void syncSettleHomeBadge();
+  }
+  async function toggleSettleHomeBadge() {
+    if (!supportsSettleHomeBadge() || settleHomeBadgeChanging) return;
+    settleHomeBadgeChanging = true;
+    try {
+      if (wantsSettleHomeBadge() && Notification.permission === 'granted') {
+        localStorage.removeItem(settleHomeBadgeKey);
+      } else {
+        // Ask only in response to this explicit opt-in tap; never during page load.
+        const permission = Notification.permission === 'default'
+          ? await Notification.requestPermission() : Notification.permission;
+        if (permission !== 'granted') {
+          if (permission === 'denied') showToast(t('settle_home_badge_denied'),'info');
+          return;
+        }
+        localStorage.setItem(settleHomeBadgeKey,'1');
+      }
+      settleHomeBadgeApplied = null;
+      void syncSettleHomeBadge();
+    } catch { showToast(t('settle_home_badge_error'),'info'); }
+    finally { settleHomeBadgeChanging = false; renderSettleHomeBadgePreference(); }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      renderSettleHomeBadgePreference();
+      void syncSettleHomeBadge();
+    }
+  });
+
   // Apply theme immediately to avoid flash
   applyTheme(getThemePref());
   // เปิด smooth transition หลัง paint เฟรมแรก (กัน flash ตอนโหลด)
@@ -6050,6 +6185,7 @@
       setTimeout(() => {
         modal.classList.add('hidden');
         modal.classList.remove('flex');
+        maybePromptFirstTripName();
       }, 200);
     }
   }
@@ -7698,6 +7834,7 @@ function settlementRowsSignature(rows) {
         const ob = document.getElementById('onboarding');
         const obShown = ob && ob.classList.contains('show');
         if (!obShown) checkCountryChange();
+        maybePromptFirstTripName();
       }, 800);
     }, wait);
   }
@@ -7874,6 +8011,7 @@ function settlementRowsSignature(rows) {
 
   function updateAllUI() {
     if(showScreenPinGate(screenTrip(appState),updateAllUI,appState?.trips)){
+      paintPersonalSettlementBadge(0);
       stopTripChat();
       return;
     }
@@ -7949,6 +8087,7 @@ function settlementRowsSignature(rows) {
     updateHistoryUI();
     updateSettingsBadges();
     lucide.createIcons();
+    maybePromptFirstTripName();
   }
 
   function resetTripFormBeforeSwitch() {
@@ -8074,6 +8213,26 @@ function settlementRowsSignature(rows) {
       if (jumpToBottomHistoryNotice()) return;
     }
     switchTab('view-history');
+  }
+
+  let myBalanceSpotlightTimer;
+  function openSettleFromNav(event) {
+    const page = document.getElementById('view-settle');
+    const box = document.getElementById('myBalanceCard');
+    const scroller = document.getElementById('appContent');
+    if (!page?.classList.contains('active') || !box?.getClientRects().length || !scroller) {
+      switchTab('view-settle');
+      return;
+    }
+    closeRecordWheel();
+    if (event?.detail === 0) box.focus({preventScroll:true});
+    const top = Math.max(0,scroller.scrollTop + box.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 10);
+    scroller.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    clearTimeout(myBalanceSpotlightTimer);
+    box.classList.remove('my-balance-spotlight');
+    void box.offsetWidth;
+    box.classList.add('my-balance-spotlight');
+    myBalanceSpotlightTimer = setTimeout(() => box.classList.remove('my-balance-spotlight'), 1000);
   }
 
   function switchTab(tabId, { scrollToTop = true } = {}) {
@@ -9633,28 +9792,38 @@ function settlementRowsSignature(rows) {
     const el = document.getElementById('appLoading');
     if (!el) return;
     el.classList.add('fade-out');
-    setTimeout(() => el.remove(), 600);
+    setTimeout(() => { el.remove(); maybePromptFirstTripName(); }, 600);
   }
 
-  function openNewFriendModal() {
-    document.getElementById('inputModalTitle').innerText = 'เพิ่มเพื่อนในทริปนี้';
+  function openNewFriendModal({asSelf = false} = {}) {
+    const trip = String(appState.activeTripId || '');
+    if (asSelf && !trip) return;
+    document.getElementById('inputModalTitle').innerText = asSelf ? zchatCopy('เพิ่มชื่อของฉัน','Add my name') : 'เพิ่มเพื่อนในทริปนี้';
     document.getElementById('inputModalBody').innerHTML =
-      `<input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="ชื่อเพื่อน..." autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" name="trip-friend-name">`;
+      `<input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${asSelf ? zchatCopy('ชื่อของคุณ','Your name') : 'ชื่อเพื่อน...'}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" name="trip-friend-name">`;
     toggleModal('inputModal', true);
     setTimeout(() => document.getElementById('modalInput1').focus({ preventScroll: true }), 250);
     document.getElementById('inputModalSubmit').onclick = () => {
       const val = document.getElementById('modalInput1').value.trim();
       if (!val) return;
+      if (asSelf && String(appState.activeTripId || '') !== trip) return closeModal('inputModal');
+      if (asSelf && (val.length > 80 || ['__none__','__POOL__','_profiles'].includes(val) || /[\x00-\x1f\x7f]/.test(val))) {
+        return showToast(zchatCopy('กรุณากรอกชื่ออื่น ไม่เกิน 80 ตัวอักษร','Enter another name, up to 80 characters.'),'info');
+      }
       const nameKey = categoryNameKey(legacyMemberLabel(val).label);
       if (appState.participants.some(p => [p, rawMemberProfile(p).label, legacyMemberLabel(p).label]
         .some(n => categoryNameKey(n) === nameKey))) {
-        return showToast('มีชื่อนี้แล้ว');
+        return showToast(asSelf ? zchatCopy('มีชื่อนี้แล้ว กรุณาเลือกจากรายชื่อ','That name is already in this trip. Pick it from the list.') : 'มีชื่อนี้แล้ว');
       }
       closeModal('inputModal');
       callBackend('addParticipant', [val, appState.activeTripId], res => {
+        if (asSelf && (String(appState.activeTripId || '') !== trip || String(res?.activeTripId || '') !== trip)) return;
         appState = res;
+        if (asSelf && res.participants?.includes(val)) {
+          try { localStorage.setItem(meKey(),val); } catch {}
+        }
         updateAllUI();
-        showToast('เพิ่มเพื่อนสำเร็จ', 'success');
+        showToast(asSelf ? zchatCopy('เพิ่มและเลือกชื่อของคุณแล้ว','Your name was added and selected.') : 'เพิ่มเพื่อนสำเร็จ', 'success');
       });
     };
   }
@@ -12386,7 +12555,22 @@ function settlementRowsSignature(rows) {
   }
 
   // ============ ยอดของฉัน ("ฉันคือใคร" จำไว้ต่อเครื่อง ต่อทริป) ============
-  const meKey = () => 'zplitz_me_' + (appState && appState.activeTripId);
+  const tripMeKey = id => 'zplitz_me_' + id;
+  const meKey = () => tripMeKey(appState && appState.activeTripId);
+  const firstTripNameOffered = new Set();
+  function maybePromptFirstTripName() {
+    const id = String(appState.activeTripId || '');
+    if (!id || firstTripNameOffered.has(id) || screenPinGate || screenPinSetup || screenPickerTrips ||
+        !isStandalone() || !screenUnlocked(screenTrip(appState)) ||
+        document.querySelector('#splashScreen, #appLoading, #onboarding.show, #welcomeOverlay, #installGate, .modal-overlay.flex:not(.hidden), dialog[open]')) return;
+    try {
+      if (localStorage.getItem('trip_onboarded') !== '1') return;
+      const saved = localStorage.getItem(tripMeKey(id));
+      if (saved === '__none__' || (appState.participants || []).includes(saved)) return;
+    } catch { return; }
+    firstTripNameOffered.add(id);
+    openMePicker({firstVisit:true});
+  }
   function setMe(name) {
     try { localStorage.setItem(meKey(), name); } catch (e) {}
     renderMyBalance();
@@ -12401,15 +12585,24 @@ function settlementRowsSignature(rows) {
   }
   function openMePicker(opts={}) {
     const en = getLang() === 'en';
+    const tripId = appState.activeTripId;
+    const inTrip = () => appState.activeTripId === tripId;
     const people = appState.participants || [];
     if(opts.forChat && !people.length)return showToast(t('zc_add_member'),'info');
     let me = null; try { me = localStorage.getItem(meKey()); } catch (e) {}
     askChoice({
       icon: '👤',
-      title: en ? 'Who are you?' : 'คุณคือใคร?',
-      msg: opts.forChat ? t('zc_choose_hint') : (en ? 'Pick your name to see your balance' : 'เลือกชื่อของคุณเพื่อดูยอดของคุณ'),
-      buttons: people.map(p => ({ label: participantText(p), kind: p === me ? 'primary' : 'plain', onClick: () => setMe(p) }))
-        .concat(opts.forChat ? [{label:t('cancel'),kind:'plain'}] : [{ label: en ? 'Not in this trip' : 'ไม่ได้อยู่ในทริปนี้', kind: 'plain', onClick: () => setMe('__none__') }])
+      title: opts.firstVisit ? zchatCopy('เลือกชื่อของคุณในทริปนี้','Choose your name for this trip') : (en ? 'Who are you?' : 'คุณคือใคร?'),
+      msg: opts.forChat ? t('zc_choose_hint') : people.length
+        ? zchatCopy('เลือกชื่อของคุณ ถ้าไม่มีในรายชื่อก็เพิ่มได้เลย','Pick your name to see your balance, or add it if it is missing.')
+        : zchatCopy('ยังไม่มีสมาชิก เพิ่มชื่อของคุณได้เลย','There are no members yet. Add your name to join.'),
+      buttons: people.map(p => ({ label: participantText(p), kind: p === me ? 'primary' : 'plain', onClick: () => {
+        if (inTrip() && (appState.participants || []).includes(p)) setMe(p);
+      } }))
+        .concat(opts.forChat ? [{label:t('cancel'),kind:'plain'}] : [
+          {label:zchatCopy('เพิ่มชื่อของฉัน','Add my name'),kind:people.length?'plain':'primary',onClick:()=>{ if (inTrip()) openNewFriendModal({asSelf:true}); }},
+          {label:opts.firstVisit ? zchatCopy('ไว้ทีหลัง','Not now') : zchatCopy('ไม่ได้อยู่ในทริปนี้','Not in this trip'),kind:'plain',onClick:()=>{ if (inTrip()) setMe('__none__'); }}
+        ])
     });
   }
 
@@ -12418,22 +12611,28 @@ function settlementRowsSignature(rows) {
     if (!box) return;
     const en = getLang() === 'en';
     const people = appState.participants || [];
-    if (!appState.activeTripId || people.length === 0) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    const paintBadge = paintPersonalSettlementBadge;
+    if (!appState.activeTripId) {
+      paintBadge(0); box.classList.add('hidden'); box.innerHTML = ''; return;
+    }
     box.classList.remove('hidden');
     let me = null; try { me = localStorage.getItem(meKey()); } catch (e) {}
     if (me && me !== '__none__' && !people.includes(me)) me = null;   // ชื่อนี้ถูกลบแล้ว → ถามใหม่
 
     if (!me) {
+      paintBadge(0);
       box.innerHTML = `<div class="surface rounded-2xl p-4 shadow-soft border border-themed">
         <p class="text-sm font-semibold text-main mb-0.5">${en ? 'Who are you?' : 'คุณคือใคร?'}</p>
         <p class="text-xs text-soft mb-3">${en ? 'Pick your name to see who you pay or receive from' : 'เลือกชื่อของคุณ เพื่อดูว่าต้องโอนให้ใครหรือรอรับจากใคร'}</p>
         <div class="flex flex-wrap gap-2">
           ${people.map((p, i) => `<button onclick="pickMe(${i})" class="px-3 py-1.5 rounded-full surface-2 border border-themed text-sm font-medium text-main">${escapeHtml(participantText(p))}</button>`).join('')}
+          <button type="button" onclick="openNewFriendModal({asSelf:true})" class="px-3 py-2 rounded-full accent-bg-soft text-sm font-semibold text-main">${zchatCopy('เพิ่มชื่อของฉัน','Add my name')}</button>
           <button onclick="setMe('__none__')" class="px-3 py-1.5 rounded-full text-xs text-muted">${en ? 'Skip' : 'ข้าม'}</button>
         </div></div>`;
       return;
     }
     if (me === '__none__') {
+      paintBadge(0);
       box.innerHTML = `<button onclick="openMePicker()" class="w-full flex items-center justify-center gap-2 p-2.5 rounded-2xl text-xs font-medium text-soft">
         <span>👤</span> ${en ? 'See my balance — pick your name' : 'ดูยอดของฉัน — เลือกชื่อ'}</button>`;
       return;
@@ -12441,7 +12640,8 @@ function settlementRowsSignature(rows) {
 
     // Keep the exact indexed group transfer rows (including lock buckets and pending state).
     const shown = visibleSettlementRows();
-    const personalRows = shown.map((s, idx) => ({ s, idx }));
+    const personalRows = shown.map((s, idx) => ({ s, idx })).filter(({ s }) => s.from === me || s.to === me);
+    paintBadge(personalRows.length);
     const totals = actionableTransfersByMember(shown).get(me);
     const group = (pay) => {
       const items = personalRows.filter(({ s }) => (pay ? s.from : s.to) === me);
@@ -12449,20 +12649,23 @@ function settlementRowsSignature(rows) {
       const total = pay ? totals?.out : totals?.in;
       const label = pay ? (en ? 'Pay to' : 'ต้องโอนให้') : (en ? 'Receive from' : 'รอรับจาก');
       return `<section class="my-transfer-group my-transfer-group--${pay ? 'out' : 'in'}">
-        <h4 class="my-transfer-heading"><span aria-hidden="true">${pay ? '↗' : '↙'}</span> ${label}
+        <h4 class="my-transfer-heading"><span aria-hidden="true" class="my-transfer-direction">${pay ? '↗' : '↙'}</span> ${label}
           ${items.length > 1 && total ? `<span class="my-transfer-heading-total">${en ? 'Total' : 'รวม'} ${baht(total / 100)}</span>` : ''}</h4>
         <ul class="my-transfer-list" role="list">${items.map(({ s, idx }) => {
           const pending = settlementPaymentPending(s);
-          const peer = escapeHtml(participantText(pay ? s.to : s.from));
+          const peer = pay ? s.to : s.from;
           const action = pay ? (en ? 'Paid' : 'จ่ายแล้ว') : (en ? 'Received' : 'ได้รับแล้ว');
           const amount = baht(s.amount);
           return `<li class="my-transfer-row">
             <div class="my-transfer-main">
-              <div class="my-transfer-peer"><span class="my-transfer-name">${peer}</span><span class="my-transfer-amount">${amount}</span></div>
+              <div class="my-transfer-peer">
+                <span class="my-transfer-identity"><span class="my-transfer-avatar" aria-hidden="true">${avatarHTML(peer,22)}</span><span class="my-transfer-name">${escapeHtml(displayName(peer))}</span></span>
+                <span class="my-transfer-amount">${amount}</span>
+              </div>
               ${s.bucket ? `<div class="my-transfer-bucket">${settlementBucketName(s.bucket,en)}</div>` : ''}
             </div>
             <button type="button" onclick="markAsPaid(${idx}${pay ? ', false, true' : ', true'})"
-              ${pending ? 'disabled data-settlement-pending' : ''} class="my-transfer-action accent-bg-soft text-main">${pending ? settlementPendingLabel(pending,en) : action}</button>
+              ${pending ? 'disabled data-settlement-pending' : ''} class="my-transfer-action">${pending ? settlementPendingLabel(pending,en) : action}</button>
           </li>`;
         }).join('')}</ul>
       </section>`;
@@ -12471,11 +12674,12 @@ function settlementRowsSignature(rows) {
     box.innerHTML = `<section aria-labelledby="myBalanceTitle" class="surface my-balance-panel rounded-2xl p-4 shadow-soft border">
       <div class="my-balance-header">
         <h3 id="myBalanceTitle" class="my-balance-heading">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14a1 1 0 0 1 1 1v7a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V7"/><path d="M16 15h2"/></svg>
+          <span class="my-balance-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14a1 1 0 0 1 1 1v7a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V7"/><path d="M16 15h2"/></svg></span>
           ${en ? 'My balance' : 'ยอดของฉัน'}
         </h3>
-        <button type="button" onclick="openMePicker()" class="my-balance-person" aria-label="${escapeHtml((en ? 'Change selected name: ' : 'เปลี่ยนชื่อที่เลือก: ') + me)}">
-          <span>👤 ${escapeHtml(participantText(me))}</span>
+        <button type="button" onclick="openMePicker()" class="my-balance-person" aria-label="${escapeHtml((en ? 'Change selected name: ' : 'เปลี่ยนชื่อที่เลือก: ') + displayName(me))}">
+          <span class="my-balance-person-avatar" aria-hidden="true">${avatarHTML(me,23)}</span>
+          <span class="my-balance-person-name">${escapeHtml(displayName(me))}</span>
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>
         </button>
       </div>
@@ -12583,6 +12787,7 @@ function settlementRowsSignature(rows) {
   // อัปเดต badge ในหน้า settings (ภาษา / ธีม)
   function updateSettingsBadges() {
     paintLangSwitch();
+    renderSettleHomeBadgePreference();
     const themeBadge = document.getElementById('themeBadge');
     if (themeBadge) {
       const pref = (typeof getThemePref === 'function') ? getThemePref() : 'light';
@@ -12834,6 +13039,8 @@ function settlementRowsSignature(rows) {
   function deleteRecord(id) {
     const rec = findHistoryBill(id);
     if (rec?.brokenMixed) return;
+    // Display-level guard against deleting the wrong repayment, not a database permission.
+    if (!canShowRepaymentDelete(rec)) return;
     if (rec?.mixedBillId && (!isOnline() || getOfflineQueue().length)) {
       return showToast(mixedText('ต่ออินเทอร์เน็ตและรอซิงก์ก่อนลบบิลที่จ่ายร่วม','Connect and wait for syncing before deleting this bill.'));
     }
@@ -12843,6 +13050,10 @@ function settlementRowsSignature(rows) {
       rec ? `"${rec.item}" จะถูกลบและคำนวณยอดใหม่` : 'รายการนี้จะถูกลบ',
       () => {
         if (appState.activeTripId !== tripId) return;
+        if (rec?.type === 'Repayment') {
+          const current = findHistoryBill(id);
+          if (current?.type !== 'Repayment' || !canShowRepaymentDelete(current)) return;
+        }
         const args = rec?.mixedBillId ? [rec.id, tripId, rec.mixedRev] : [id, tripId];
         callBackend(rec?.mixedBillId ? 'deleteMixedPoolExpense' : 'deleteExpense', args, res => {
           if (appState.activeTripId !== tripId) return;
@@ -13456,7 +13667,7 @@ function settlementRowsSignature(rows) {
     requestAnimationFrame(() => el.classList.add('show'));
     const close = () => {
       el.classList.remove('show');
-      setTimeout(() => el.remove(), 400);
+      setTimeout(() => { el.remove(); maybePromptFirstTripName(); }, 400);
     };
     el.addEventListener('click', close);
     setTimeout(close, 3500);
@@ -15667,6 +15878,11 @@ function settlementRowsSignature(rows) {
     });
   }
 
+  function canShowRepaymentDelete(row, viewer = historyReviewViewer()) {
+    if (row?.type !== 'Repayment') return true;
+    return !!viewer && (row.payer === viewer || (row.details && Object.hasOwn(row.details,viewer)));
+  }
+
   function historyBillEditActions(canRepeat,canEdit,canDelete){
     const action=(name,icon,label,fullLabel=label)=>`<button type="button" aria-label="${escapeHtml(fullLabel)}" data-history-drawer-action="${name}" onclick="activateHistoryDrawerAction(this)">
       <span class="history-chat-action-icon" aria-hidden="true"><i data-lucide="${icon}" class="h-4 w-4"></i></span>
@@ -15930,7 +16146,7 @@ function settlementRowsSignature(rows) {
 
     // Refund and Topup ห้ามแก้ไข (เป็น batch operation)
     const canEdit = !isTopup && !isRefund && !h.brokenMixed;
-    const canDelete = !h.brokenMixed;
+    const canDelete = !h.brokenMixed && canShowRepaymentDelete(h,viewer);
     const canRepeat = h.type === 'Expense' && !h.brokenMixed;
     const legValue = amount => h.currency === 'THB' ? baht(amount, 2) : fmt(amount) + ' ' + h.currency;
     const sources = h.mixedPoolAmount ? `<div class="flex gap-1.5 flex-wrap mt-2 text-xs">
@@ -16723,6 +16939,11 @@ function settlementRowsSignature(rows) {
           if (item.fnName === 'addTrip' && tempId && realId) {
             const ttr = (appState.trips || []).find(x => String(x.id) === String(tempId));
             if (ttr) { ttr.id = String(realId); delete ttr._pending; }
+            try {
+              const chosen = localStorage.getItem(tripMeKey(tempId));
+              if (chosen && !localStorage.getItem(tripMeKey(realId))) localStorage.setItem(tripMeKey(realId),chosen);
+              if (chosen) localStorage.removeItem(tripMeKey(tempId));
+            } catch {}
             if (String(appState.activeTripId) === String(tempId)) {
               appState.activeTripId = String(realId);
               try { localStorage.setItem('trip_last_id', String(realId)); } catch (e) {}
