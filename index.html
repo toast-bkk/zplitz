@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.63">
+  <meta name="zplitz-build" content="v4.63.1">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -6969,7 +6969,10 @@ function settlementRowsSignature(rows) {
         connected = next;
         liveConnectionEpoch++;
         if (!next) invalidateTripEndState();
-        else scheduleCheck(100);
+        else {
+          scheduleCheck(100);
+          queueMicrotask(resumeVisibleReceiptsOnFirebase);
+        }
       });
       db.ref('.info/serverTimeOffset').on('value', s => { lockServerOffset = s.val(); });
       // ล็อกอินแบบ Anonymous เงียบๆ (ไม่ต้องกรอกอะไร) — ใช้คู่กับ rules ที่ต้อง auth != null
@@ -12530,17 +12533,37 @@ function settlementRowsSignature(rows) {
     else restoreTripChatScroll(list,anchor,top);
   }
   function clearTripChatReceiptTimers(w){
-    clearTimeout(w?.readSenseTimer);clearTimeout(w?.readSendTimer);
-    if(w){w.readSenseTimer=null;w.readSendTimer=null;w.readViewActive=false;}
+    clearTimeout(w?.readSenseTimer);clearTimeout(w?.readSendTimer);clearTimeout(w?.readEntryTimer);
+    if(w){w.readSenseTimer=null;w.readSendTimer=null;w.readEntryTimer=null;w.readViewActive=false;}
   }
   function syncTripChatPinOnEntry(w){
+    if(!canPageTripChat(w)){if(w)w.readViewActive=false;return;}
     const member=tripChatMemberId(tripChatMember());
     const entering=!w.readViewActive || w.readEntryMember!==member;
     w.readViewActive=true;w.readEntryMember=member;
-    // Fetch the already-recorded receipts on entry, piggybacking on the pin
-    // request. Leave viewport dwell for marking new reads, not for fetching.
-    const due=Date.now()-(w.pinCheckedAt||0)>=Math.max(zchatReadLiveInterval,w.readBackoff||0);
-    return refreshTripChatPin(w,!!(entering && member && zchatReadsEnabled && due));
+    // Receipt display can fetch already-confirmed reads without waiting for
+    // the viewport dwell needed to mark new reads, or for an incoming chat.
+    if(entering && member && zchatReadsEnabled){
+      const backoff=w.readBackoff||0;
+      const delay=Math.max(zchatReadLiveInterval,backoff)-(Date.now()-(w.pinCheckedAt||0));
+      if(delay<=0)return refreshTripChatPin(w,true);
+      if(backoff<=zchatReadLiveInterval && !w.pinFetch && !w.pinWriting && !w.readEntryTimer && !w.reads?.readers.size){
+        w.readEntryTimer=setTimeout(()=>{
+          w.readEntryTimer=null;
+          if(w.readEntryMember===member && member===tripChatMemberId(tripChatMember()) && canPageTripChat(w))refreshTripChatPin(w,true);
+        },delay);
+      }
+    }
+    return refreshTripChatPin(w);
+  }
+  function resumeVisibleReceiptsOnFirebase(){
+    const w=tripChatWatch;
+    // Locally available messages may render before the database is ready, and
+    // reconnecting does not always send another message snapshot.
+    if(!w?.rows?.length || !canPageTripChat(w))return;
+    w.readViewActive=false;
+    syncTripChatPinOnEntry(w);
+    detectTripChatReceipts(w);
   }
   const zchatReadProtocol='zchat-receipts-v1',zchatReadLiveInterval=2750;
   function tripChatReadSocketOpen(w){return w?.readSocket?.readyState===1;}
@@ -12807,7 +12830,8 @@ function settlementRowsSignature(rows) {
     clearTimeout(w.pinTimer);
     const wait=Math.max(force?0:zchatPinEvery,w.readBackoff||0)-(Date.now()-(w.pinCheckedAt||0));
     if(wait>0){w.pinTimer=setTimeout(()=>refreshTripChatPin(w,force),wait);return;}
-    clearTimeout(w.readSendTimer);w.readSendTimer=null;
+    clearTimeout(w.readSendTimer);clearTimeout(w.readEntryTimer);
+    w.readSendTimer=null;w.readEntryTimer=null;
     w.pinCheckedAt=Date.now();
     w.pinFetch=(async()=>{
       if(!await zchatPinSupported() || !canPageTripChat(w))return;
