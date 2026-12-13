@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.31">
+  <meta name="zplitz-build" content="v4.32">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
   <meta charset="UTF-8">
@@ -1614,6 +1614,10 @@
     .plan-postcard-actions button { flex: 1 0 auto; min-height: 44px; padding-inline: 10px; }
     .plan-postcard-actions button:disabled { opacity: .55; }
     .history-receipt-card { cursor:pointer; }
+    .history-card-amount-with-photo { display:flex; align-items:flex-start; justify-content:flex-end; gap:5px; }
+    .history-photo-indicator { flex:none; display:inline-grid; place-items:center; width:14px; height:14px;
+      margin-top:3px; color:var(--text-2); }
+    .history-photo-indicator svg { display:block; width:100%; height:100%; }
     .history-receipt-trigger {
       display:block; max-width:100%; text-align:start; color:inherit; font:inherit;
       overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -15450,6 +15454,7 @@ function settlementRowsSignature(rows) {
     const canDiscuss = tripChatBillEligible(h) && tripChatAccess();
     const hasReceipt = expenseReceiptEligible(h);
     const itemTitle = escapeHtml(h.item), hasPhoto=hasReceipt && !!zphotoMedia(h.receiptPhoto);
+    const photoLabel=hasPhoto?escapeHtml(mixedText('มีรูปแนบ','Photo attached')):'';
     const receiptTitle = escapeHtml(mixedText('ดูสลิป ','View receipt for ') + h.item);
     const card = `
       <div data-hid="${escapeHtml(String(h.id))}" data-review-outline="${review}" class="surface p-3.5 rounded-2xl shadow-soft border border-themed flex gap-3 history-review-card${kindClass}${canDiscuss ? ' history-chat-swipeable' : ' card-hover'}${hasReceipt ? ' history-receipt-card' : ''}${flashCls}"${flashStyle}${hasReceipt ? ' onclick="showHistoryReceipt(event,this)"' : ''}>
@@ -15460,7 +15465,8 @@ function settlementRowsSignature(rows) {
         <div class="flex-1 min-w-0">
           <div class="flex justify-between items-start mb-0.5 gap-2">
             <h4 class="font-bold text-main text-sm truncate flex-1">${hasReceipt ? `<button type="button" class="history-receipt-trigger" aria-haspopup="dialog" aria-label="${receiptTitle}">${itemTitle}</button>` : itemTitle}</h4>
-            <div class="text-right shrink-0">
+            <div class="text-right shrink-0${hasPhoto?' history-card-amount-with-photo':''}">
+              ${hasPhoto?`<span class="history-photo-indicator" role="img" aria-label="${photoLabel}" title="${photoLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>`:''}
               <span class="font-bold ${amountClass} text-sm whitespace-nowrap">${amountStr}</span>
             </div>
           </div>
@@ -15472,7 +15478,6 @@ function settlementRowsSignature(rows) {
           </div>
           ${sources}
           ${noteHtml}
-          ${hasPhoto?`<span class="text-[10px] accent-text font-semibold">📎 ${mixedText('มีรูปแนบ','Photo attached')}</span>`:''}
           <div class="flex flex-wrap justify-between items-center gap-y-1 pt-2 mt-2 border-t border-themed zp-static-control">
             <span class="text-[10px] text-muted mr-2">${time}</span>
             <div class="flex flex-wrap justify-end items-center gap-1 ml-auto">
