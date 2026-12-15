@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.65.3">
+  <meta name="zplitz-build" content="v4.65.4">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -904,8 +904,14 @@
       body > .app-header .trip-pill-name { flex:none; width:100%; font-size:10px; line-height:1.2; }
       body > .app-header .trip-pill-chev { display:none; }
       body > .app-header .header-icon-btn { width:46px; height:44px; box-shadow:var(--shadow); }
+      /* Reserve one rail for the corner controls. Every page shares the
+         remaining width; do not add a second safe-area margin per page. */
       html:not(.zp-native-keyboard):not(.zp-web-pad-open) #appContent {
-        padding-left:calc(var(--zp-landscape-content-left) + 51px);
+        padding-left:calc(max(var(--zp-landscape-content-left), var(--zp-float-left) + 46px) + 12px);
+        padding-right:max(12px,calc(env(safe-area-inset-right,0px) + 10px));
+      }
+      html:not(.zp-native-keyboard):not(.zp-web-pad-open) #appContent > .page-view.active {
+        width:100%; max-width:960px; padding-inline:0;
       }
       #appContent { padding-bottom:env(safe-area-inset-bottom,0px); }
       html:not(.zp-native-keyboard):not(.zp-web-pad-open) body > nav.glass-nav {
