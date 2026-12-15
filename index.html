@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.65.6">
+  <meta name="zplitz-build" content="v4.65.7">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -953,7 +953,46 @@
         #view-add.active > .record-details-card:has(> #itemRow[hidden]) > #amountSection {
           grid-column:1 / -1;
         }
-        #view-summary.active .summary-trip-total { padding:14px 16px; }
+        /* Landscape dashboard: preserve every value while bringing the chart
+           and insights into view sooner on a short screen. */
+        #view-summary.active { gap:9px 12px; }
+        #view-summary.active > :is(.summary-trip-total,#budgetCard) { align-self:stretch; }
+        #view-summary.active > .summary-trip-total,
+        #view-summary.active #budgetCard > .surface {
+          display:flex; flex-direction:column; justify-content:center;
+          padding:10px 13px; gap:4px;
+        }
+        #view-summary.active > .summary-trip-total > p { margin:0; }
+        #view-summary.active #totalSpent {
+          font-size:clamp(1.38rem,3.4vw,2rem); line-height:1.12; overflow-wrap:anywhere;
+        }
+        #view-summary.active #budgetCard > :is(.surface,button) { min-height:100%; }
+        #view-summary.active #budgetCard > .surface > :is(:first-child,:last-child) {
+          margin:0; flex-wrap:wrap; gap:4px 9px;
+        }
+        #view-summary.active #budgetCard > .surface > :last-child {
+          font-size:.78rem; line-height:1.3;
+        }
+        #view-summary.active #budgetCard > .surface button { min-height:28px; }
+        #view-summary.active #budgetCard > .surface > :nth-child(2) { height:7px; }
+        #view-summary.active #statsGrid { gap:12px; }
+        #view-summary.active #statsGrid > .surface { padding:8px 12px; }
+        #view-summary.active #statsGrid > .surface > :first-child { margin:0; }
+        #view-summary.active #statsGrid > .surface > :first-child > .rounded-lg { width:23px; height:23px; }
+        #view-summary.active :is(#statCount,#statAvg) {
+          font-size:clamp(1rem,2.25vw,1.27rem); line-height:1.24; overflow-wrap:anywhere;
+        }
+        #view-summary.active > :is(#insightsCard, .surface:has(> #categoryLegend)) { padding:12px 13px; }
+        #view-summary.active > :is(#insightsCard, .surface:has(> #categoryLegend)) > h3 { margin-bottom:8px; }
+        #view-summary.active > .surface:has(> #categoryLegend) > .relative { height:132px !important; }
+        @media (min-width:730px) {
+          #view-summary.active #statsGrid > .surface {
+            display:grid; grid-template-columns:max-content minmax(0,1fr);
+            align-items:center; gap:3px 8px;
+          }
+          #view-summary.active :is(#statCount,#statAvg) { text-align:end; }
+          #view-summary.active :is(#statCountSub,#statClock) { grid-column:1 / -1; }
+        }
         #view-add.active > .record-details-card { padding:10px 12px; }
       }
       #view-history { padding-block:8px; }
