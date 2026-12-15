@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.67.0">
+  <meta name="zplitz-build" content="v4.67.1">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1184,8 +1184,10 @@
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active > .zchat-page-status-wrap {
         position:absolute; inset:0 auto auto 0; width:55.55%;
       }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) .zchat-message-pane { grid-area:1/1; }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) .zchat-wallpaper > span:nth-child(n+4) { display:none; }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatList {
-        grid-area:1/1; min-width:0; min-height:0;
+        min-width:0; min-height:0;
         padding-inline:max(12px,env(safe-area-inset-left,0px)) 9px;
       }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatForm:not([hidden]) {
@@ -1278,7 +1280,20 @@
     .zchat-push-intro-actions .zchat-quiet-btn { border-color:transparent; }
     .zchat-state-row:has(.zchat-status:empty):not(:has(button:not([hidden]))) { display:none; }
     .zchat-quiet-btn { flex-shrink:0; min-height:38px; padding:5px 9px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--primary); font-size:11px; font-weight:700; }
-    .zchat-list { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; display:flex; flex-direction:column; gap:12px; padding:11px 13px 13px; }
+    /* The wallpaper is a sibling of the scroll box, not part of its contents. */
+    .zchat-message-pane { position:relative; isolation:isolate; display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; }
+    .zchat-wallpaper {
+      position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none;
+      background-image:var(--app-grain); background-size:40px 40px; background-repeat:repeat;
+    }
+    .zchat-wallpaper > span {
+      position:absolute; display:block; line-height:1; opacity:.14; user-select:none;
+      transform:translate(-50%,-50%) rotate(var(--wall-angle,0deg));
+      font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+    }
+    html.dark .zchat-wallpaper > span { opacity:.12; }
+    @media (forced-colors:active) { .zchat-wallpaper { display:none; } }
+    .zchat-list { position:relative; z-index:1; flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; display:flex; flex-direction:column; gap:12px; padding:11px 13px 13px; }
     .zchat-day {
       width:fit-content; max-width:100%; align-self:center; flex:none; background:var(--surface-2); border-radius:999px;
       color:var(--text-2); padding:3px 9px; font-size:10px; line-height:1.3; font-weight:600; text-align:center;
@@ -4885,7 +4900,10 @@
   </section>
   <div id="zchatPinStrip" class="zchat-pin-strip" aria-live="polite" hidden></div>
   <div class="zchat-page-status-wrap"><span id="zchatPageStatus" class="zchat-page-status" role="status" hidden></span></div>
-  <div id="zchatList" class="zchat-list" tabindex="0" role="log" aria-live="polite" aria-label="ข้อความในห้อง"></div>
+  <div class="zchat-message-pane">
+    <div id="zchatWallpaper" class="zchat-wallpaper" aria-hidden="true"></div>
+    <div id="zchatList" class="zchat-list" tabindex="0" role="log" aria-live="polite" aria-label="ข้อความในห้อง"></div>
+  </div>
   <form autocomplete="off" id="zchatForm" class="zchat-form" onsubmit="sendZChat(event)">
     <button type="button" id="zchatChooseName" class="zchat-quiet-btn" onclick="openMePicker({forChat:true})" data-i18n="zc_choose_name" hidden>เลือกชื่อของคุณ</button>
     <div id="zchatCardDraft" class="zchat-card-draft" tabindex="-1" hidden></div>
@@ -13875,9 +13893,42 @@ function settlementRowsSignature(rows) {
     // tear it down and discard the verified receipts while it catches up.
     return syncTripChat(!w?.ref || w.denied || tripChatPhase==='connection');
   }
+  function paintTripChatWallpaper(trip) {
+    const layer = document.getElementById('zchatWallpaper');
+    if (!layer) return;
+    const id = String(trip?.id ?? ''), title = String(trip?.name ?? '');
+    if (layer.dataset.trip === id && layer.dataset.title === title) return;
+    layer.dataset.trip = id;
+    layer.dataset.title = title;
+    layer.replaceChildren();
+    const emoji = firstSummaryTripEmoji(title);
+    if (!id || !emoji) return;
+
+    // Sparse lanes with trip-specific jitter; do not reshuffle when a new message arrives.
+    let seed = 2166136261;
+    for (const char of id + ':' + title) seed = Math.imul(seed ^ char.codePointAt(0),16777619);
+    const next = () => {
+      seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const lanes = next() > .5
+      ? [[16,14],[68,24],[37,46],[84,63],[21,84]]
+      : [[79,13],[25,29],[67,46],[18,65],[72,83]];
+    for (const [x,y] of lanes) {
+      const motif = document.createElement('span');
+      motif.textContent = emoji;
+      motif.style.left = (x + next()*10 - 5).toFixed(2) + '%';
+      motif.style.top = (y + next()*12 - 6).toFixed(2) + '%';
+      motif.style.fontSize = Math.round(26 + next()*19) + 'px';
+      motif.style.setProperty('--wall-angle',Math.round(next()*44-22) + 'deg');
+      layer.appendChild(motif);
+    }
+  }
+
   async function syncTripChat(force=false){
     const trip=tcTrip(), id=String(trip?.id||'');
     if(!tripChatAccess(trip)){
+      paintTripChatWallpaper(null);
       if(tripChatWatch?.id===id && !tripChatEnabled(trip))zchatForgetSnapshot(tripChatWatch);
       if(tripChatWatch || zphotoRender)stopTripChat();
       return;
@@ -13891,6 +13942,7 @@ function settlementRowsSignature(rows) {
         paintTripChatCardDraft();
       }
       tc('zchatTripName').textContent=trip.name;
+      paintTripChatWallpaper(trip);
       tc('zchatDraft').ariaLabel=t('zchat_placeholder');
       tripChatMeasure();
     }else{
