@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.69.1">
+  <meta name="zplitz-build" content="v4.69.2">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -5300,7 +5300,7 @@
         <span class="settings-group-icon" aria-hidden="true"><i data-lucide="sliders-horizontal"></i></span>
         <span>
           <span class="settings-group-title" data-i18n="settings_group_app">ตัวแอป</span>
-          <small class="settings-group-hint" data-i18n="settings_group_app_hint">ภาษา · ธีม · วิธีใช้ · อัปเดต</small>
+          <small class="settings-group-hint" data-i18n="settings_group_app_hint">ภาษา · ธีม · แชร์ · อัปเดต</small>
         </span>
         <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
       </summary>
@@ -5327,6 +5327,14 @@
                 <span class="font-medium text-main flex-1 text-left" data-i18n="settings_howto">วิธีใช้งาน</span>
                 <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
               </button>
+              <button type="button" id="settingsShareApp" onclick="shareZplitzLink()" class="w-full min-h-[44px] flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+                <i data-lucide="share-2" class="h-4 w-4 text-soft shrink-0" aria-hidden="true"></i>
+                <span class="font-medium text-main flex-1 text-left" data-i18n="settings_share_app">แชร์ Zplitz</span>
+              </button>
+              <div id="settingsShareFallback" class="surface-2 p-2.5 rounded-lg text-sm" hidden>
+                <label for="settingsShareLink" class="block text-soft mb-1" data-i18n="settings_share_copy">คัดลอกลิงก์นี้เพื่อแชร์</label>
+                <input id="settingsShareLink" class="input-themed w-full min-w-0 rounded-lg px-2 py-1.5 text-base" type="url" inputmode="none" readonly>
+              </div>
               <button id="checkUpdateBtn" onclick="checkForUpdate()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
                 <i data-lucide="refresh-cw" class="h-4 w-4 text-soft shrink-0" id="checkUpdateIcon"></i>
                 <span class="font-medium text-main flex-1 text-left" data-i18n="settings_update">ตรวจหาอัปเดต</span>
@@ -5497,12 +5505,15 @@
       settings_group_privacy: 'ความเป็นส่วนตัว',
       settings_group_privacy_hint: 'PIN · การเข้าถึงรูปแนบ',
       settings_group_app: 'ตัวแอป',
-      settings_group_app_hint: 'ภาษา · ธีม · วิธีใช้ · อัปเดต',
+      settings_group_app_hint: 'ภาษา · ธีม · แชร์ · อัปเดต',
       settings_trip: 'ทริป',
       settings_app: 'แอป',
       settings_theme: 'ธีม / โหมดมืด',
       settings_export_img: 'บันทึกสรุปทริปเป็นรูป',
       settings_howto: 'วิธีใช้งาน',
+      settings_share_app: 'แชร์ Zplitz',
+      settings_share_copy: 'คัดลอกลิงก์นี้เพื่อแชร์',
+      settings_share_copied: 'คัดลอกลิงก์ Zplitz แล้ว',
       settings_update: 'ตรวจหาอัปเดต',
       settings_failed_sync: 'รายการที่ sync ไม่สำเร็จ',
       failed_sync_title: 'รายการที่ sync ไม่สำเร็จ',
@@ -5776,12 +5787,15 @@
       settings_group_privacy: 'Privacy',
       settings_group_privacy_hint: 'PIN · access to attachments',
       settings_group_app: 'App',
-      settings_group_app_hint: 'Language · theme · help · updates',
+      settings_group_app_hint: 'Language · theme · share · updates',
       settings_trip: 'Trip',
       settings_app: 'App',
       settings_theme: 'Theme / Dark mode',
       settings_export_img: 'Save trip summary as image',
       settings_howto: 'How to use',
+      settings_share_app: 'Share Zplitz',
+      settings_share_copy: 'Copy this link to share',
+      settings_share_copied: 'Zplitz link copied',
       settings_update: 'Check for updates',
       settings_failed_sync: 'Failed to sync',
       failed_sync_title: 'Items that failed to sync',
@@ -21085,6 +21099,37 @@ function settlementRowsSignature(rows) {
     } else {
       location.reload();
     }
+  }
+
+  const ZPLITZ_PUBLIC_SHARE_URL = 'https://toast-bkk.github.io/zplitz/?openExternalBrowser=1';
+  let sharingZplitzLink = false;
+  async function shareZplitzLink() {
+    if (sharingZplitzLink) return;
+    const fallback = document.getElementById('settingsShareFallback');
+    const field = document.getElementById('settingsShareLink');
+    sharingZplitzLink = true;
+    try {
+      if (fallback) fallback.hidden = true;
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ title: 'Zplitz', url: ZPLITZ_PUBLIC_SHARE_URL });
+          return;
+        } catch (error) { if (error?.name === 'AbortError') return; }
+      }
+      if (typeof navigator.clipboard?.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(ZPLITZ_PUBLIC_SHARE_URL);
+          showToast(t('settings_share_copied'), 'success');
+          return;
+        } catch {}
+      }
+      if (fallback && field) {
+        field.value = ZPLITZ_PUBLIC_SHARE_URL;
+        fallback.hidden = false;
+        field.focus({preventScroll:true});
+        field.select();
+      }
+    } finally { sharingZplitzLink = false; }
   }
 
   // ผู้ใช้กดปุ่ม "ตรวจหาอัปเดต" ในตั้งค่า
