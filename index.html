@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.65.7">
+  <meta name="zplitz-build" content="v4.65.8">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -82,9 +82,10 @@
     (function trackViewport() {
       const vv = window.visualViewport;
       const root = document.documentElement;
-      const mobile = navigator.userAgentData?.mobile === true ||
-        /iPhone|iPad|iPod|Android.*Mobile/i.test(navigator.userAgent) ||
+      const appleTouch = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
         (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      const mobile = appleTouch || navigator.userAgentData?.mobile === true ||
+        /Android.*Mobile/i.test(navigator.userAgent);
       const textFields = 'textarea, input:not([type]), input:is([type="text"],[type="search"],[type="tel"],[type="url"],[type="email"],[type="password"],[type="number"]), [contenteditable]';
       let restingHeight = 0, previousWidth = window.innerWidth, keyboardOpen = false;
       let inlineDocked = false, revealFrame = 0, categoryRevealFrame = 0;
@@ -102,6 +103,12 @@
         const top = bounds.top + 10;
         const visibleBottom=(vv?.offsetTop||0)+(vv?.height||window.innerHeight);
         let bottom = Math.min(bounds.bottom,visibleBottom) - 12;
+        if (root.classList.contains('zp-record-accessory')) {
+          // iOS can report a viewport that includes the floating toolbar above
+          // the keys. Keep the actual field above it, not just above the keys.
+          const allowance = Math.max(0, bottom - top - Math.min(rect.height,64));
+          bottom -= Math.min(58,allowance);
+        }
         const calc = document.getElementById('calcStrip');
         if (calc?.classList.contains('show')) {
           const bar = calc.getBoundingClientRect();
@@ -171,6 +178,8 @@
           if (header?.offsetHeight) root.style.setProperty('--zp-inline-header-height',header.offsetHeight+'px');
         }
         root.classList.toggle('zp-inline-keyboard',inlineDocked);
+        root.classList.toggle('zp-record-accessory', appleTouch && inlineDocked && !!editing &&
+          !!field.closest('#view-add.active'));
         if (inlineDocked && editing && !revealFrame) revealFrame = requestAnimationFrame(revealInlineField);
         if (keyboardOpen && editing && field.closest(categoryEditor) && !categoryRevealFrame) {
           categoryRevealFrame = requestAnimationFrame(revealCategoryField);
@@ -181,6 +190,12 @@
       window.addEventListener('resize', update);
       window.addEventListener('pageshow', update);
       document.addEventListener('focusin', update);
+      document.addEventListener('input', event => {
+        if (root.classList.contains('zp-record-accessory') &&
+            event.target === document.activeElement && event.target.closest('#view-add.active') && !revealFrame) {
+          revealFrame = requestAnimationFrame(revealInlineField);
+        }
+      });
       document.addEventListener('focusout', () => requestAnimationFrame(update));
       update();
     })();
@@ -858,6 +873,13 @@
     }
     html.zp-native-keyboard.zp-inline-keyboard #appContent::after {
       height:calc(var(--zp-number-pad-room,0px) + var(--zp-keyboard-covered-depth,0px));
+    }
+    html.zp-record-accessory.zp-inline-keyboard #appContent::after {
+      height:calc(var(--zp-number-pad-room,0px) + var(--zp-keyboard-covered-depth,0px) + 58px);
+    }
+    @media (orientation:landscape) and (max-height:520px) and (pointer:coarse) {
+      html.zp-record-accessory { --zp-inline-header-height:0px !important; }
+      html.zp-record-accessory body > .app-header { visibility:hidden; }
     }
     /* Safari can expose the root canvas and scroll-pane background behind
        its accessory bar, outside the fixed chat and visual viewport. Match
@@ -4301,9 +4323,9 @@
         </button>
       </div>
       <div class="flex gap-2 items-stretch">
-        <div class="flex-1">
+        <form id="recordItemNameForm" class="flex-1 min-w-0" autocomplete="off" onsubmit="event.preventDefault()">
           <input autocomplete="off" type="text" id="item" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="เช่น เครื่องดื่ม">
-        </div>
+        </form>
         <div id="categoryContainer" class="relative shrink-0">
           <!-- ปุ่ม emoji-only — visual ด้านหลัง แสดงอิโมจิหมวดที่เลือก -->
           <div class="h-full min-h-[40px] px-3 input-themed rounded-lg flex items-center justify-center text-3xl pointer-events-none">
