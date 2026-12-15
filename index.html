@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.68.2">
+  <meta name="zplitz-build" content="v4.68.3">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -3731,6 +3731,7 @@
         color-mix(in srgb, var(--warning) 4%, var(--bg)) 0%,
         var(--bg) 200px);
     }
+    body.edit-mode #view-add > #typeTabBar { display:none !important; }
     /* ซ่อน FAB กลางตอน edit เพื่อไม่ให้ user สับสน */
     body.edit-mode .nav-fab {
       pointer-events: none;
