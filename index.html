@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.64.8">
+  <meta name="zplitz-build" content="v4.64.9">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2605,6 +2605,7 @@
       font-size: 18px;
       touch-action: manipulation;
     }
+    .zp-amount-pad button[data-key="backspace"] { touch-action:none; -webkit-touch-callout:none; }
     .zp-amount-pad button.zp-pad-utility {
       background: var(--surface-3);
       color: var(--text);
@@ -20833,6 +20834,7 @@ function settlementRowsSignature(rows) {
     }, true);
   }
 
+  let cancelAmountPadHold=null;
   function initAmountWebPad() {
     const pad = document.getElementById('amountWebPad');
     if (!pad) return;
@@ -20855,19 +20857,16 @@ function settlementRowsSignature(rows) {
       }).observe(document.body, { childList: true, subtree: true });
     }
     syncAmountWebPad();
-    pad.addEventListener('pointerdown', e => {
-      if (e.target.closest('button[data-key]')) e.preventDefault();
-    });
-    pad.addEventListener('mousedown', e => {
-      if (e.target.closest('button[data-key]')) e.preventDefault();
-    });
     const pressTimers = new WeakMap();
-    pad.addEventListener('click', e => {
-      const button = e.target.closest('button[data-key]');
-      if (!button || !isAmountPadVisible()) return;
-      const input = _calcActiveInput;
-      const key = button.dataset.key;
-      if (e.isTrusted) playAmountPadClick();
+    let heldDelete=null, holdTimer=0, suppressDeleteClick=false;
+    const stopHeldDelete = () => {
+      clearTimeout(holdTimer);
+      holdTimer=0;heldDelete=null;
+    };
+    cancelAmountPadHold=stopHeldDelete;
+    function applyPadKey(button,input,sound){
+      const key=button.dataset.key;
+      if(sound)playAmountPadClick();
       // Leave a short visual confirmation even on a quick touch.
       button.classList.add('zp-key-pressed');
       clearTimeout(pressTimers.get(button));
@@ -20879,20 +20878,70 @@ function settlementRowsSignature(rows) {
         const start = state.replace ? 0 : selectionApplies ? input.selectionStart : text.length;
         const end = selectionApplies && !state.replace ? input.selectionEnd : text.length;
         const edit = padAmountEdit(text,start,end,key);
-        if (edit) setPlainNumberDraft(state,edit.value);
-        return;
+        if(!edit || edit.value===text)return false;
+        setPlainNumberDraft(state,edit.value);
+        return true;
       }
       const live=activeMoneyFormula(input);
       if(live){
         const edit=padAmountEdit(live.draft,live.draft.length,live.draft.length,key);
-        if(edit)setLiveMoneyDraft(input,edit.value);
-        return;
+        if(!edit || edit.value===live.draft)return false;
+        setLiveMoneyDraft(input,edit.value);
+        return true;
       }
       const edit = padAmountEdit(input.value,input.selectionStart,input.selectionEnd,key);
-      if (!edit) return;
+      if(!edit || edit.value===input.value)return false;
       input.value = edit.value;
       input.setSelectionRange(edit.cursor,edit.cursor);
       input.dispatchEvent(new Event('input',{bubbles:true}));
+      return true;
+    }
+    pad.addEventListener('pointerdown',e=>{
+      const button=e.target.closest('button[data-key]');
+      if(!button)return;
+      e.preventDefault();
+      if(!e.isPrimary || e.button!==0)return;
+      stopHeldDelete();
+      suppressDeleteClick=false;
+      if(button.dataset.key!=='backspace' || !isAmountPadVisible())return;
+      const press=heldDelete={button,input:_calcActiveInput,id:e.pointerId,x:e.clientX,y:e.clientY,first:true,sound:e.isTrusted};
+      const repeat=()=>{
+        if(heldDelete!==press || !press.input.isConnected || _calcActiveInput!==press.input ||
+           !isAmountPadVisible() || !document.getElementById('calcStrip')?.classList.contains('show') || document.hidden){
+          stopHeldDelete();return;
+        }
+        suppressDeleteClick=true;
+        const changed=applyPadKey(button,press.input,press.first && press.sound);
+        press.first=false;
+        if(changed)holdTimer=setTimeout(repeat,90);
+        else stopHeldDelete();
+      };
+      holdTimer=setTimeout(repeat,360);
+    });
+    pad.addEventListener('mousedown',e=>{
+      if(e.target.closest('button[data-key]'))e.preventDefault();
+    });
+    pad.addEventListener('contextmenu',e=>{
+      if(e.target.closest('[data-key="backspace"]'))e.preventDefault();
+    });
+    const release=e=>{if(heldDelete?.id===e.pointerId)stopHeldDelete();};
+    window.addEventListener('pointerup',release,true);
+    window.addEventListener('pointercancel',release,true);
+    pad.addEventListener('lostpointercapture',release);
+    window.addEventListener('pointermove',e=>{
+      if(heldDelete?.id===e.pointerId && Math.max(Math.abs(e.clientX-heldDelete.x),Math.abs(e.clientY-heldDelete.y))>14){
+        suppressDeleteClick=true;stopHeldDelete();
+      }
+    },{passive:true});
+    window.addEventListener('blur',stopHeldDelete);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHeldDelete();});
+    pad.addEventListener('click',e=>{
+      const button=e.target.closest('button[data-key]');
+      if(!button || !isAmountPadVisible())return;
+      if(button.dataset.key==='backspace' && suppressDeleteClick && (e.detail || e.pointerType)){
+        suppressDeleteClick=false;return;
+      }
+      applyPadKey(button,_calcActiveInput,e.isTrusted);
     });
   }
 
@@ -20922,6 +20971,7 @@ function settlementRowsSignature(rows) {
     resetCalcFieldVisibility(strip);
   }
   function hideCalcStrip() {
+    cancelAmountPadHold?.();
     const strip = document.getElementById('calcStrip');
     if (!strip || strip.classList.contains('zp-web-pad-leaving')) return;
     const animate=strip.classList.contains('show')&&strip.classList.contains('zp-mobile-amount-pad')&&
