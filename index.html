@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.67.9">
+  <meta name="zplitz-build" content="v4.68.0">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2244,7 +2244,8 @@
       display:block; max-width:100%; text-align:start; color:inherit; font:inherit;
       overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
     }
-    .history-receipt-trigger:focus-visible, .expense-slip-close:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    .history-receipt-trigger:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    .expense-slip-close:focus-visible, .expense-slip-edit:focus-visible { outline:2px solid var(--text-2); outline-offset:-3px; }
     dialog#historyReceipt {
       --receipt-close-time:510ms;
       --receipt-stock:#fffdf6; --receipt-stock-bottom:#f8f2e7; --receipt-edge:rgba(118,88,54,.22);
@@ -2366,7 +2367,20 @@
     }
     .expense-slip-kicker { font-size:11px; font-weight:700; color:var(--text-2); }
     .expense-slip-title { font-size:clamp(19px,5.2vw,23px); font-weight:800; margin-top:2px; overflow-wrap:anywhere; }
+    .expense-slip-title:focus { outline:none; }
     .expense-slip-date { color:var(--text-2); font-size:12px; margin-top:4px; }
+    .expense-slip-date-row {
+      display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; margin-inline:-24px;
+    }
+    .expense-slip-date-row > .expense-slip-date { grid-column:2; margin:0; overflow-wrap:anywhere; }
+    .expense-slip-edit {
+      grid-column:3; display:grid; place-items:center; width:44px; height:44px;
+      border-radius:50%; color:var(--primary);
+    }
+    .expense-slip-edit span {
+      display:grid; place-items:center; width:31px; height:31px; border-radius:50%; background:var(--primary-soft);
+    }
+    .expense-slip-edit svg { width:16px; height:16px; }
     .expense-slip-total {
       text-align:center; margin:14px 0 12px; padding:10px 8px;
       border-block:1px dashed var(--border); background:var(--surface-2);
@@ -19839,7 +19853,7 @@ function settlementRowsSignature(rows) {
     }
     return Array.from(amounts.entries());
   }
-  function expenseSlipHtml(h, pool) {
+  function expenseSlipHtml(h, pool, canEdit) {
     const E = escapeHtml, text = mixedText;
     const cur = String(h.currency || 'THB');
     const cat = (appState.categories || []).find(c => c.name === h.category);
@@ -19859,17 +19873,21 @@ function settlementRowsSignature(rows) {
     const note = String(h.note || '').trim();
     const date = expenseSlipDate(h) + (h._pending ? text(' · รอซิงก์',' · Pending sync') : '');
     const close = text('ปิดสลิป','Close receipt');
+    const dateHtml = `<p class="expense-slip-date" data-receipt-date>${E(date)}</p>`;
+    const edit = canEdit ? `<button type="button" class="expense-slip-edit" aria-label="${E(text('แก้ไขรายการ','Edit record'))}">
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5M3 21l5-1L21 7a2.1 2.1 0 0 0-4-4L4 16z"/></svg></span>
+    </button>` : '';
     return `<div class="expense-slip-paper">
       <div class="expense-slip-face">
-      <button type="button" class="expense-slip-close" autofocus aria-label="${close}">
+      <button type="button" class="expense-slip-close" aria-label="${close}">
         <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></span>
       </button>
       <div class="expense-slip-scroll">
         <header class="expense-slip-heading">
           <div class="expense-slip-icon" aria-hidden="true">${E(icon)}</div>
           <p class="expense-slip-kicker">${repay?text('สลิปคืนเงิน','Repayment receipt'):text('สลิปรายจ่าย','Expense receipt')}</p>
-          <h2 id="historyReceiptTitle" class="expense-slip-title">${E(expenseDisplayTitle(h, text('รายจ่าย','Expense')))}</h2>
-          <p class="expense-slip-date" data-receipt-date>${E(date)}</p>
+          <h2 id="historyReceiptTitle" class="expense-slip-title" tabindex="-1" autofocus>${E(expenseDisplayTitle(h, text('รายจ่าย','Expense')))}</h2>
+          ${edit ? `<div class="expense-slip-date-row">${dateHtml}${edit}</div>` : dateHtml}
         </header>
         <div class="expense-slip-total">
           <p>${text('ยอดรวม','Total')}</p>
@@ -19909,7 +19927,7 @@ function settlementRowsSignature(rows) {
     }
     // Only the paper and already displayed content move; a clone shouldn't
     // load an attachment or create another actionable button.
-    for(const image of copy.querySelectorAll('img,picture,video,canvas,iframe,source,[data-receipt-photo],.expense-slip-close'))image.remove();
+    for(const image of copy.querySelectorAll('img,picture,video,canvas,iframe,source,[data-receipt-photo],.expense-slip-close,.expense-slip-edit'))image.remove();
     front.append(copy);flap.append(front,back);
     paper.style.setProperty('--slip-height',face.offsetHeight+'px');
     paper.style.setProperty('--slip-hinge',Math.round(face.offsetHeight/2)+'px');
@@ -19933,7 +19951,7 @@ function settlementRowsSignature(rows) {
     dialog.id = 'historyReceipt';
     dialog.dataset.trip = String(appState.activeTripId);
     dialog.setAttribute('aria-labelledby','historyReceiptTitle');
-    dialog.innerHTML = expenseSlipHtml(h,pool);
+    dialog.innerHTML = expenseSlipHtml(h,pool,canShowRepaymentActions(h));
     let pressedBackdrop = false, closeTimer;
     const close = () => {
       if (dialog.classList.contains('is-leaving')) return;
@@ -19952,6 +19970,16 @@ function settlementRowsSignature(rows) {
     dialog.addEventListener('click',event=>{ if(pressedBackdrop && event.target===dialog) close(); });
     dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
     dialog.querySelector('.expense-slip-close').addEventListener('click',close);
+    dialog.querySelector('.expense-slip-edit')?.addEventListener('click',()=>{
+      if (!dialog.open || dialog.classList.contains('is-leaving') ||
+          String(appState.activeTripId) !== dialog.dataset.trip ||
+          !document.getElementById('view-history')?.classList.contains('active')) return;
+      const current = findHistoryBill(card.dataset.hid);
+      if (!expenseReceiptEligible(current) || String(current.id) !== card.dataset.hid) return;
+      if (!canShowRepaymentActions(current)) { dialog.close(); showRepaymentEditUnavailable(); return; }
+      dialog.close();
+      editRecord(card.dataset.hid);
+    });
     dialog.addEventListener('close',()=>{
       clearTimeout(closeTimer);
       dialog.remove();
