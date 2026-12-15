@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.67.2">
+  <meta name="zplitz-build" content="v4.67.3">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1158,8 +1158,6 @@
           left:calc(-1px - var(--zp-float-popup-offset));
         }
       }
-      #view-chat.active > .zchat-head { min-height:35px; padding-block:3px; }
-      #view-chat .zchat-head-avatar { width:27px; height:27px; font-size:16px; }
       #view-chat .zchat-pin-strip > button { min-height:34px; }
       #view-chat .zchat-list { gap:8px; padding-block:7px; }
       #zchatForm { padding-block:4px; }
@@ -1176,7 +1174,7 @@
       html.zp-native-keyboard {
         --zchat-measured-typing-room:max(0px,calc(var(--vv-height,100dvh) - clamp(0px,calc(var(--vv-height,100dvh) - 88px),58px)));
       }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active > :is(.zchat-head,.zchat-pin-strip,.zchat-push-intro) { display:none; }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active > :is(.zchat-state-row,.zchat-pin-strip,.zchat-push-intro) { display:none; }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active:has(#zchatForm:not([hidden])) {
         display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
         grid-template-rows:minmax(0,1fr);
@@ -1185,7 +1183,7 @@
         position:absolute; inset:0 auto auto 0; width:55.55%;
       }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) .zchat-message-pane { grid-area:1/1; }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) .zchat-wallpaper > span:nth-child(n+4) { display:none; }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) .zchat-wallpaper > span:nth-child(n+5) { display:none; }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatList {
         min-width:0; min-height:0;
         padding-inline:max(12px,env(safe-area-inset-left,0px)) 9px;
@@ -1215,16 +1213,12 @@
       --zchat-own: #473023;
       --zchat-line: #443a30;
     }
-    .zchat-head, .zchat-state-row, .zchat-composer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .zchat-head { flex:none; min-height:43px; padding:5px 12px; gap:9px; background:var(--surface); border-bottom:1px solid var(--zchat-line); }
-    .zchat-head-avatar {
-      flex:none; width:31px; height:31px; display:grid; place-items:center;
-      border:1px solid var(--border); border-radius:50%; background:var(--primary-soft); color:var(--primary);
-      font-size:18px; font-weight:780; line-height:1; overflow:hidden;
+    .zchat-state-row, .zchat-composer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .zchat-accessible-title { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+    .zchat-state-row {
+      flex:none; min-height:26px; min-width:0; gap:6px; padding:2px 12px;
+      background:var(--surface); border-bottom:1px solid var(--zchat-line);
     }
-    .zchat-heading { flex:1; min-width:0; margin:0; font-size:15px; font-weight:780; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    #zchatTripName:not(:empty) + .zchat-head-fallback { display:none; }
-    .zchat-state-row { flex:0 1 auto; min-width:0; max-width:46%; gap:5px; padding:0; }
     .zchat-status { min-width:0; margin:0; color:var(--text-2); font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .zchat-state-row > #zchatRetry { flex:none; min-height:29px; padding:0 6px; font-size:10px; }
     .zchat-push-intro { flex:none; margin:8px 12px 4px; padding:10px 12px; border:1px solid var(--border);
@@ -1297,6 +1291,8 @@
       font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
     }
     html.dark .zchat-wallpaper > span { opacity:.12; }
+    .zchat-wallpaper > span.is-clearer { opacity:.22; }
+    html.dark .zchat-wallpaper > span.is-clearer { opacity:.20; }
     @media (forced-colors:active) { .zchat-wallpaper { display:none; } }
     .zchat-list { position:relative; z-index:1; flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; display:flex; flex-direction:column; gap:12px; padding:11px 13px 13px; }
     .zchat-day {
@@ -1492,6 +1488,7 @@
       transform:translateY(-50%); pointer-events:none; border-radius:50%; border:1px solid var(--border);
       background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%23857367' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 9H7l3-3M7 9l3 3m-3-3h7a4 4 0 0 1 0 8h-3'/%3E%3C/svg%3E") center/13px no-repeat;
     }
+    .zchat-swiping.zchat-reply-from-right::before { inset-inline-start:auto; inset-inline-end:-26px; }
     .zchat-swipe-ready::before { background-color:var(--primary-soft); border-color:var(--primary); }
     @media (prefers-reduced-motion:reduce) { .zchat-swipe-return { transition:none; } }
 
@@ -4892,14 +4889,11 @@
 
 <!-- ===== Page: History ===== -->
 <main id="view-chat" class="page-view w-full max-w-md mx-auto" aria-labelledby="zchatTitle">
-  <header class="zchat-head">
-    <span id="zchatHeadAvatar" class="zchat-head-avatar" aria-hidden="true">›</span>
-    <h2 id="zchatTitle" class="zchat-heading"><span id="zchatTripName" data-zchat-literal></span><span class="zchat-head-fallback" data-i18n="zchat_title">แชททริป</span></h2>
-    <div class="zchat-state-row">
-      <p id="zchatStatus" class="zchat-status" aria-live="polite"></p>
-      <button id="zchatRetry" type="button" class="zchat-quiet-btn" onclick="syncTripChat(true)" hidden data-i18n="zchat_retry">ลองอีกครั้ง</button>
-    </div>
-  </header>
+  <h2 id="zchatTitle" class="zchat-accessible-title" data-i18n="zchat_title">แชททริป</h2>
+  <div class="zchat-state-row">
+    <p id="zchatStatus" class="zchat-status" aria-live="polite"></p>
+    <button id="zchatRetry" type="button" class="zchat-quiet-btn" onclick="syncTripChat(true)" hidden data-i18n="zchat_retry">ลองอีกครั้ง</button>
+  </div>
   <section id="zchatPushIntro" class="zchat-push-intro" aria-labelledby="zchatPushIntroTitle" hidden>
     <h3 id="zchatPushIntroTitle" class="zchat-push-intro-title text-main">ให้เตือนเมื่อมีข้อความใหม่ไหม?</h3>
     <p id="zchatPushIntroHint" class="text-soft">เปิดเฉพาะทริปนี้ เห็นชื่อคนส่งและข้อความตามการตั้งค่า iPhone</p>
@@ -9591,6 +9585,7 @@ function settlementRowsSignature(rows) {
 
   function switchTab(tabId, { scrollToTop = true, settingsGroup = null } = {}) {
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
+    if (tabId !== 'view-chat') closeTripChatPinAction();
     const previousTab = document.querySelector('.page-view.active')?.id;
     if(previousTab==='view-settings')finishCategoryDrag(false);
     if(tabId!=='view-summary')clearSummaryTripEmojiRain();
@@ -12724,6 +12719,7 @@ function settlementRowsSignature(rows) {
     finally{tripChatBusy=false;updateTripChatNav(tripChatEnabled(tcTrip()),!!appState.hasPlan);}
   }
   function stopTripChat(){
+    closeTripChatPinAction();
     cancelTripChatTail();
     const w=tripChatWatch;tripChatWatch=null;
     clearTimeout(w?.pinTimer);
@@ -13767,7 +13763,6 @@ function settlementRowsSignature(rows) {
       const next=await tripChatPinCall(w,{action:'set',key,revision:current.revision,memberId});
       if(canPageTripChat(w)){
         updateTripChatPin(w,next);
-        showToast(key?zchatCopy('ปักหมุดในทริปแล้ว','Pinned for the trip'):zchatCopy('เลิกปักหมุดแล้ว','Message unpinned'),'success');
       }
     }catch(error){
       changed=error.status===409;
@@ -13858,14 +13853,12 @@ function settlementRowsSignature(rows) {
           pin.append(tripChatPinGlyph());
           pin.type='button';
           pin.title=pin.ariaLabel=zchatCopy('ปักหมุดข้อความในทริป','Pin message for the trip');
-          pin.addEventListener('click',event=>{event.stopPropagation();setTripChatPin(watch,m.key);});
-          head.append(pin);
-          div.addEventListener('click',event=>{
-            if(event.target.closest?.('button,a') || (window.getSelection()?.toString()||'').trim())return;
-            const active=div.classList.contains('is-action-open');
-            for(const other of list.querySelectorAll('.is-action-open'))other.classList.remove('is-action-open');
-            if(!active)div.classList.add('is-action-open');
+          pin.addEventListener('click',event=>{
+            event.stopPropagation();
+            closeTripChatPinAction();
+            setTripChatPin(watch,m.key);
           });
+          head.append(pin);
         }
         div.append(head);
       }
@@ -13916,19 +13909,6 @@ function settlementRowsSignature(rows) {
     // tear it down and discard the verified receipts while it catches up.
     return syncTripChat(!w?.ref || w.denied || tripChatPhase==='connection');
   }
-  function paintTripChatHeading(trip) {
-    const name = tc('zchatTripName'), avatar = tc('zchatHeadAvatar');
-    const title = String(trip?.name || '').trim();
-    if (!name || !avatar || (name.textContent===title && avatar.dataset.ready)) return;
-    name.textContent = title;
-    name.dir = 'auto';
-    avatar.dataset.ready = 'true';
-    const first = typeof Intl.Segmenter === 'function' && title
-      ? new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(title)[Symbol.iterator]().next().value?.segment
-      : Array.from(title)[0];
-    avatar.textContent = firstSummaryTripEmoji(title) || first?.toUpperCase() || '›';
-  }
-
   function paintTripChatWallpaper(trip) {
     const layer = document.getElementById('zchatWallpaper');
     if (!layer) return;
@@ -13947,12 +13927,14 @@ function settlementRowsSignature(rows) {
       seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    const lanes = next() > .5
-      ? [[16,14],[68,24],[37,46],[84,63],[21,84]]
-      : [[79,13],[25,29],[67,46],[18,65],[72,83]];
-    for (const [x,y] of lanes) {
+    const lanes = [[15,13],[76,17],[48,30],[22,43],[83,50],[42,62],[70,76],[24,87]];
+    const mirror = next()>.5;
+    const clearer = new Set([1,4,6]);
+    for (const [i,[baseX,y]] of lanes.entries()) {
+      const x = mirror ? 100-baseX : baseX;
       const motif = document.createElement('span');
       motif.textContent = emoji;
+      motif.classList.toggle('is-clearer',clearer.has(i));
       motif.style.left = (x + next()*10 - 5).toFixed(2) + '%';
       motif.style.top = (y + next()*12 - 6).toFixed(2) + '%';
       motif.style.fontSize = Math.round(26 + next()*19) + 'px';
@@ -13977,7 +13959,6 @@ function settlementRowsSignature(rows) {
         tripChatDraftId=id;tc('zchatDraft').value=tripChatDrafts.get(id)||'';
         paintTripChatCardDraft();
       }
-      paintTripChatHeading(trip);
       paintTripChatWallpaper(trip);
       tc('zchatDraft').ariaLabel=t('zchat_placeholder');
       tripChatMeasure();
@@ -14232,13 +14213,51 @@ function settlementRowsSignature(rows) {
       }
     },true);
   }
+  function closeTripChatPinAction(list=tc('zchatList')){
+    list?.querySelectorAll('.zchat-message.is-action-open').forEach(row=>row.classList.remove('is-action-open'));
+  }
+  function installTripChatPinActions(list){
+    if(!list || list.dataset.pinTapReady==='true')return;
+    list.dataset.pinTapReady='true';
+    const rowSelector='.zchat-message[data-chat-message]';
+    const controlSelector='a,button,input,textarea,select,[role="button"]';
+    const dismissOutside=event=>{
+      const open=list.querySelector('.zchat-message.is-action-open');
+      if(!open || !(event.target instanceof Element))return;
+      const control=event.target.closest(controlSelector);
+      if(!open.contains(event.target) || (control && !control.matches('.zchat-pin-action')))closeTripChatPinAction(list);
+    };
+    document.addEventListener('pointerdown',dismissOutside,{capture:true,passive:true});
+    document.addEventListener('click',dismissOutside,true);
+    list.addEventListener('click',event=>{
+      if(!(event.target instanceof Element) || event.target.closest(controlSelector) ||
+         (window.getSelection()?.toString()||'').trim())return;
+      const row=event.target.closest(rowSelector);
+      if(!row || !list.contains(row) || !row.querySelector('.zchat-pin-action'))return;
+      const reopen=!row.classList.contains('is-action-open');
+      closeTripChatPinAction(list);
+      if(reopen)row.classList.add('is-action-open');
+    });
+    list.addEventListener('scroll',()=>closeTripChatPinAction(list),{passive:true});
+    list.addEventListener('wheel',()=>closeTripChatPinAction(list),{passive:true});
+    list.addEventListener('keydown',event=>{
+      if(event.key==='Escape' || ['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key)){
+        closeTripChatPinAction(list);
+      }
+    });
+  }
+
   function installTripChatSwipe(){
     installZplitzSwipe(tc('zchatList'),'.zchat-message[data-chat-message]',
       row=>isOnline() && tripChatTabOpen() && tripChatAccess() && zchatKey(row.dataset.chatMessage) && !!tripChatWatch?.rows,
       row=>{
         const message=tripChatLoadedRows(tripChatWatch).find(m=>m.key===row.dataset.chatMessage);
         if(message)startTripChatReply(message);
-      },'.zchat-reply,.zchat-pin-action,.zphoto-bubble');
+      },'.zchat-reply,.zchat-pin-action,.zphoto-bubble',{
+        // Keep the original reply swipe and accept the same gesture from the other side.
+        range:()=>[-62,62],
+        preview:(row,x)=>row.classList.toggle('zchat-reply-from-right',x<0)
+      });
     installHistorySwipeDrawers(tc('historyList'));
   }
 
@@ -15007,6 +15026,7 @@ function settlementRowsSignature(rows) {
     const list=tc('zchatList');
     if(list){
       installTripChatPaging(list);
+      installTripChatPinActions(list);
       let listTouch=null;
       list.addEventListener('pointerdown',event=>{
         if(event.pointerType==='mouse'){cancelTripChatTail();return;}
@@ -15015,7 +15035,7 @@ function settlementRowsSignature(rows) {
       list.addEventListener('pointermove',event=>{
         if(listTouch?.id!==event.pointerId)return;
         if(Math.max(Math.abs(event.clientX-listTouch.x),Math.abs(event.clientY-listTouch.y))>8){
-          listTouch=null;cancelTripChatTail();
+          listTouch=null;closeTripChatPinAction(list);cancelTripChatTail();
         }
       },{passive:true});
       const finishListTouch=event=>{if(listTouch?.id===event.pointerId)listTouch=null;};
