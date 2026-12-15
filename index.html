@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.64.6">
+  <meta name="zplitz-build" content="v4.64.7">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -850,7 +850,13 @@
     /* Landscape phones have width to spare, but very little height. Do not
        apply this treatment to portrait phones or full-size desktop/tablets. */
     @media (orientation:landscape) and (min-width:580px) and (max-height:520px) and (pointer:coarse) {
-      html { --zp-float-left:max(8px,env(safe-area-inset-left,0px)); --zp-float-bottom:max(8px,env(safe-area-inset-bottom,0px)); }
+      html {
+        --zp-landscape-content-left:max(8px,env(safe-area-inset-left,0px));
+        /* Both stacks are at the corners, clear of a centered side cutout.
+           Keep the original inset on particularly short screens. */
+        --zp-float-left:max(8px,calc(var(--zp-landscape-content-left) - clamp(0px,calc((100dvh - 320px) / 3),16px)));
+        --zp-float-bottom:max(8px,env(safe-area-inset-bottom,0px));
+      }
       html:not(.zp-native-keyboard):not(.zp-web-pad-open) body > .app-header {
         position:fixed; top:max(7px,env(safe-area-inset-top,0px)); left:var(--zp-float-left); right:auto;
         width:46px; display:flex; flex-direction:column; align-items:stretch; gap:6px;
@@ -868,7 +874,7 @@
       body > .app-header .trip-pill-chev { display:none; }
       body > .app-header .header-icon-btn { width:46px; height:44px; box-shadow:var(--shadow); }
       html:not(.zp-native-keyboard):not(.zp-web-pad-open) #appContent {
-        padding-left:calc(var(--zp-float-left) + 51px);
+        padding-left:calc(var(--zp-landscape-content-left) + 51px);
       }
       #appContent { padding-bottom:env(safe-area-inset-bottom,0px); }
       html:not(.zp-native-keyboard):not(.zp-web-pad-open) body > nav.glass-nav {
