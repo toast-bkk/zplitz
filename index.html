@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.65.1">
+  <meta name="zplitz-build" content="v4.65.2">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -859,6 +859,14 @@
     html.zp-native-keyboard.zp-inline-keyboard #appContent::after {
       height:calc(var(--zp-number-pad-room,0px) + var(--zp-keyboard-covered-depth,0px));
     }
+    /* Continue the focused composer color across the full width behind the
+       system keyboard, even where landscape chat has side gutters. */
+    html.zp-native-keyboard:has(#view-chat.active #zchatDraft:focus) body::after {
+      content:""; position:fixed; inset-inline:0;
+      top:calc(var(--vv-top,0px) + var(--vv-height,100dvh));
+      height:var(--zp-keyboard-covered-depth,0px);
+      background:var(--surface); pointer-events:none; z-index:43;
+    }
     html.zp-native-keyboard #view-chat.active {
       position:fixed; inset-inline:0;
       top:calc(var(--vv-top,0px) + var(--zchat-header-height,56px));
@@ -1014,7 +1022,6 @@
         position:fixed; inset-inline:0; top:var(--vv-top,0px); z-index:44; overflow:hidden;
         height:calc(var(--vv-height,100dvh) + var(--zp-keyboard-covered-depth,0px));
       }
-      html.zp-native-keyboard #view-chat.active { background:var(--zchat-room); }
       html:not(.zp-native-keyboard):has(#view-chat.active #zchatDraft:focus) #view-chat.active {
         height:min(110px,var(--vv-height,100dvh));
       }
@@ -4232,7 +4239,7 @@
       </div>
       <div class="flex gap-2 items-stretch">
         <div class="flex-1">
-          <input type="text" id="item" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="เช่น เครื่องดื่ม">
+          <input autocomplete="off" type="text" id="item" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="เช่น เครื่องดื่ม">
         </div>
         <div id="categoryContainer" class="relative shrink-0">
           <!-- ปุ่ม emoji-only — visual ด้านหลัง แสดงอิโมจิหมวดที่เลือก -->
@@ -4264,7 +4271,7 @@
           <select id="currency" onchange="handleCurrencyChange()" class="record-currency-native" aria-label="สกุลเงิน"></select>
         </div>
         <div id="recordAmountField" class="flex-1 min-w-0">
-          <input type="text" id="amount" inputmode="decimal"
+          <input autocomplete="off" type="text" id="amount" inputmode="decimal"
                  onkeyup="calculateSplit()" oninput="onAmountInput(this)"
                  onfocus="onAmountFocus(this)" onblur="onAmountBlur(this)"
                  class="w-full py-2 px-3 input-themed rounded-lg text-base font-bold accent-text text-right" placeholder="0.00">
@@ -4296,7 +4303,7 @@
       </div>
       <div id="recordManualRate" class="flex items-center gap-2">
         <span id="ratePrefix" class="text-xs font-medium whitespace-nowrap text-soft">1 THB =</span>
-        <input type="number" id="exchangeRate" inputmode="decimal" data-zp-number-pad step="any" min="0"
+        <input autocomplete="off" type="number" id="exchangeRate" inputmode="decimal" data-zp-number-pad step="any" min="0"
                onkeyup="calculateSplit()" oninput="calculateSplit()"
                aria-describedby="recordRateHint" class="flex-1 min-w-0 py-1.5 px-2 input-themed rounded-md text-center font-medium text-sm" value="1">
         <span id="rateSuffix" class="text-xs font-medium whitespace-nowrap text-soft">VND</span>
@@ -4354,7 +4361,7 @@
     <div class="grid grid-cols-2 gap-2">
       <div class="min-w-0">
         <label for="mixedPoolAmount" class="block mb-1 text-xs font-semibold text-soft" data-i18n="mix_amount">จ่ายจากกองกลาง</label>
-        <input id="mixedPoolAmount" type="number" min="0" step="0.01" inputmode="decimal" data-zp-number-pad
+        <input autocomplete="off" id="mixedPoolAmount" type="number" min="0" step="0.01" inputmode="decimal" data-zp-number-pad
           oninput="delete this.dataset.suggest; calculateSplit()" class="w-full min-w-0 rounded-lg input-themed py-2 px-2 text-base" placeholder="0">
       </div>
       <div class="min-w-0">
@@ -4405,7 +4412,7 @@
 
     <div>
       <label class="block text-[11px] font-semibold text-soft uppercase tracking-wider mb-1.5" data-i18n="topup_per_person">ทุกคน เติมคนละ (บาท)</label>
-      <input type="number" id="topupPerPerson" inputmode="decimal" data-zp-number-pad min="0" step="any" oninput="updateTopupAllPreview()" placeholder="เช่น 2000" class="w-full py-2 px-3 input-themed rounded-lg font-medium text-base">
+      <input autocomplete="off" type="number" id="topupPerPerson" inputmode="decimal" data-zp-number-pad min="0" step="any" oninput="updateTopupAllPreview()" placeholder="เช่น 2000" class="w-full py-2 px-3 input-themed rounded-lg font-medium text-base">
       <div id="topupAllPreview" class="text-xs text-soft mt-2"></div>
     </div>
 
@@ -4601,7 +4608,7 @@
   <div id="zchatPinStrip" class="zchat-pin-strip" aria-live="polite" hidden></div>
   <div class="zchat-page-status-wrap"><span id="zchatPageStatus" class="zchat-page-status" role="status" hidden></span></div>
   <div id="zchatList" class="zchat-list" tabindex="0" role="log" aria-live="polite" aria-label="ข้อความในห้อง"></div>
-  <form id="zchatForm" class="zchat-form" onsubmit="sendZChat(event)">
+  <form autocomplete="off" id="zchatForm" class="zchat-form" onsubmit="sendZChat(event)">
     <button type="button" id="zchatChooseName" class="zchat-quiet-btn" onclick="openMePicker({forChat:true})" data-i18n="zc_choose_name" hidden>เลือกชื่อของคุณ</button>
     <div id="zchatCardDraft" class="zchat-card-draft" tabindex="-1" hidden></div>
     <button type="button" id="zphotoAccessButton" class="zchat-quiet-btn" onclick="openZPhotoAccess()" hidden></button>
@@ -4611,7 +4618,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.4"/><path d="m4 17 4-4 3 3 4-5 5 6"/></svg>
       </button>
       <input id="zphotoFile" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden>
-      <textarea id="zchatDraft" class="input-themed zchat-draft" rows="1" maxlength="1000" data-i18n-placeholder="zchat_placeholder" placeholder="พิมพ์ข้อความ..." aria-label="ข้อความ"></textarea>
+      <textarea autocomplete="off" id="zchatDraft" class="input-themed zchat-draft" rows="1" maxlength="1000" data-i18n-placeholder="zchat_placeholder" placeholder="พิมพ์ข้อความ..." aria-label="ข้อความ"></textarea>
       <button id="zchatSend" type="submit" class="btn-primary zchat-send" data-i18n="zchat_send">ส่ง</button>
     </div>
   </form>
@@ -4621,7 +4628,7 @@
   </dialog>
 </main>
   <dialog id="zphotoAccess" aria-labelledby="zphotoAccessTitle">
-    <form onsubmit="submitZPhotoAccess(event)">
+    <form autocomplete="off" onsubmit="submitZPhotoAccess(event)">
       <h3 id="zphotoAccessTitle">สิทธิ์ดูรูป</h3>
       <label id="zphotoAccessLabel" for="zphotoAccessCode"></label>
       <input id="zphotoAccessCode" type="text" class="input-themed" maxlength="43" autocapitalize="off" autocomplete="off" spellcheck="false">
@@ -4658,7 +4665,7 @@
 
   <div class="relative">
     <i data-lucide="search" class="zp-static-control h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"></i>
-    <input type="search" id="historySearch" oninput="updateHistoryUI()"
+    <input autocomplete="off" type="search" id="historySearch" oninput="updateHistoryUI()"
            class="w-full pl-9 pr-9 py-2 input-themed rounded-lg"
            data-i18n-placeholder="search" placeholder="ค้นหารายการ...">
     <button onclick="clearHistorySearch()" id="clearSearchBtn" class="zp-static-control hidden absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full surface-2 text-soft">
@@ -9739,7 +9746,7 @@ function settlementRowsSignature(rows) {
           <span class="text-sm font-medium text-main" data-member-label="${escapeHtml(f)}">${escapeHtml(participantText(f))}</span>
           <div class="relative w-28">
             <span class="absolute left-2 top-1/2 -translate-y-1/2 text-muted text-sm pointer-events-none">฿</span>
-            <input type="text" inputmode="decimal" class="w-full pl-6 pr-2 py-1.5 input-themed rounded-lg text-sm font-bold text-right custom-amount-input" data-name="${escapeHtml(f)}" placeholder="0" onkeyup="calculateSplit()" oninput="onAmountInput(this)" onfocus="onAmountFocus(this)" onblur="onAmountBlur(this)">
+            <input autocomplete="off" type="text" inputmode="decimal" class="w-full pl-6 pr-2 py-1.5 input-themed rounded-lg text-sm font-bold text-right custom-amount-input" data-name="${escapeHtml(f)}" placeholder="0" onkeyup="calculateSplit()" oninput="onAmountInput(this)" onfocus="onAmountFocus(this)" onblur="onAmountBlur(this)">
           </div>
         </div>
       `).join('');
@@ -15376,7 +15383,7 @@ function settlementRowsSignature(rows) {
         <a id="planSearchLink" href="#" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold" style="color:var(--primary)">${en ? 'Find in Google Maps ↗' : 'ค้นหาใน Google Maps ↗'}</a>
       </div>
       <label class="block mt-3"><span class="text-[11px] text-soft block mb-1">${en ? 'Note (optional)' : 'โน้ต (ไม่บังคับ)'}</span>
-        <textarea id="planNote" rows="2" maxlength="500" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${en ? 'e.g. booking no., opening hours' : 'เช่น เลขที่จอง เวลาเปิด-ปิด'}">${v(cur ? cur.note : '')}</textarea></label>`;
+        <textarea autocomplete="off" id="planNote" rows="2" maxlength="500" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${en ? 'e.g. booking no., opening hours' : 'เช่น เลขที่จอง เวลาเปิด-ปิด'}">${v(cur ? cur.note : '')}</textarea></label>`;
     const placeEl = document.getElementById('planPlace'), urlEl = document.getElementById('planUrl'), srch = document.getElementById('planSearchLink');
     const syncSearch = () => { srch.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(placeEl.value.trim() || ''); };
     placeEl.addEventListener('input', syncSearch); syncSearch();
@@ -15710,7 +15717,7 @@ function settlementRowsSignature(rows) {
     document.getElementById('inputModalTitle').innerText = 'เพิ่มหมวดหมู่ใหม่';
     document.getElementById('inputModalBody').innerHTML = `
       <input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="ชื่อหมวดหมู่ เช่น ของฝาก" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" name="category-name">
-      <input type="text" id="modalInput2" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="ใส่อิโมจิ 1 ตัว เช่น 🎁" maxlength="4">
+      <input autocomplete="off" type="text" id="modalInput2" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="ใส่อิโมจิ 1 ตัว เช่น 🎁" maxlength="4">
       ${categoryPrepaidDefaultField()}
     `;
     toggleModal('inputModal', true);
@@ -19532,7 +19539,7 @@ function settlementRowsSignature(rows) {
         <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">${escapeHtml(t('cur_rate_label'))}</label>
         <div class="flex gap-2 items-center surface-2 p-2.5 rounded-lg border border-themed">
           <span class="text-xs font-semibold whitespace-nowrap text-soft min-w-[44px] text-right" id="curPrefix">1 ??? =</span>
-          <input type="number" id="modalInput2" inputmode="decimal" data-zp-number-pad step="0.0001" min="0"
+          <input autocomplete="off" type="number" id="modalInput2" inputmode="decimal" data-zp-number-pad step="0.0001" min="0"
                  class="flex-1 min-w-0 py-1.5 px-2 input-themed rounded-md text-center font-bold"
                  placeholder="0.00">
           <span class="text-xs font-semibold whitespace-nowrap text-soft min-w-[44px]" id="curSuffix">THB</span>
@@ -19673,7 +19680,7 @@ function settlementRowsSignature(rows) {
         <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">${escapeHtml(t('cur_rate_label'))}</label>
         <div class="flex gap-2 items-center surface-2 p-2.5 rounded-lg border border-themed">
           <span class="text-xs font-semibold whitespace-nowrap text-soft min-w-[44px] text-right" id="curPrefix">1 ${code} =</span>
-          <input type="number" id="modalInput2" inputmode="decimal" data-zp-number-pad step="0.0001" min="0"
+          <input autocomplete="off" type="number" id="modalInput2" inputmode="decimal" data-zp-number-pad step="0.0001" min="0"
                  class="flex-1 min-w-0 py-1.5 px-2 input-themed rounded-md text-center font-bold"
                  value="${s.rate}" data-currency-code="${escapeHtml(code)}">
           <span class="text-xs font-semibold whitespace-nowrap text-soft min-w-[44px]" id="curSuffix">THB</span>
