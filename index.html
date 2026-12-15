@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.67.3">
+  <meta name="zplitz-build" content="v4.67.4">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -530,7 +530,7 @@
       background-repeat: repeat, no-repeat, no-repeat;
       background-attachment: local, local, local;
     }
-    @media (forced-colors: active) { #appContent { background-image: none; } }
+    @media (forced-colors: active) { #appContent { background-image: none !important; } }
     /* Extra scroll room only while the in-page phone keypad covers the bottom. */
     #appContent::after {
       content: '';
@@ -1159,56 +1159,57 @@
         }
       }
       #view-chat .zchat-pin-strip > button { min-height:34px; }
+      /* One backdrop under the landscape chat and its safe gutters.
+         The message pane keeps its own stationary motifs, not a second grain layer. */
+      html:not(.zp-native-keyboard):not(:has(#view-chat.active #zchatDraft:focus)) #appContent:has(#view-chat.active) {
+        background:var(--zchat-room) var(--app-grain) 0 0 / 40px 40px repeat;
+      }
+      html:not(.zp-native-keyboard):not(:has(#view-chat.active #zchatDraft:focus)) #view-chat.active,
+      html:not(.zp-native-keyboard):not(:has(#view-chat.active #zchatDraft:focus)) #view-chat.active :is(.zchat-wallpaper,#zchatForm) {
+        background:transparent;
+      }
       #view-chat .zchat-list { gap:8px; padding-block:7px; }
       #zchatForm { padding-block:4px; }
-      /* Keep the full usable height for the message list while typing:
-         the composer can use the landscape width instead. The shallow
-         fallback keeps both visible while iOS reports a stale viewport. */
+      /* Compact dock above the native accessory bar. Do not split the
+         thread into a second column while the landscape keyboard is open. */
+      html { --zchat-dock-room:clamp(78px,26dvh,105px); }
       html:has(#view-chat.active #zchatDraft:focus) body > :is(.app-header,nav.glass-nav),
       html.zp-native-keyboard:has(#view-chat.active) body > .app-header { visibility:hidden; }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active {
-        --zchat-typing-room:var(--zchat-measured-typing-room,min(104px,var(--vv-height,100dvh)));
+        --zchat-typing-room:var(--zchat-measured-typing-room,min(var(--zchat-dock-room),var(--vv-height,100dvh)));
         position:fixed; inset-inline:0; top:var(--vv-top,0px); z-index:44; overflow:hidden;
         height:var(--zchat-typing-room); padding-bottom:0; background:var(--zchat-room);
       }
       html.zp-native-keyboard {
-        --zchat-measured-typing-room:max(0px,calc(var(--vv-height,100dvh) - clamp(0px,calc(var(--vv-height,100dvh) - 88px),58px)));
+        --zchat-measured-typing-room:max(0px,calc(var(--vv-height,100dvh) - clamp(0px,calc(var(--vv-height,100dvh) - var(--zchat-dock-room)),58px)));
       }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active > :is(.zchat-state-row,.zchat-pin-strip,.zchat-push-intro) { display:none; }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active:has(#zchatForm:not([hidden])) {
-        display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
-        grid-template-rows:minmax(0,1fr);
-      }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active > .zchat-page-status-wrap {
-        position:absolute; inset:0 auto auto 0; width:55.55%;
-      }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) .zchat-message-pane { grid-area:1/1; }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) .zchat-wallpaper > span:nth-child(n+5) { display:none; }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatList {
-        min-width:0; min-height:0;
-        padding-inline:max(12px,env(safe-area-inset-left,0px)) 9px;
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active :is(#zchatList,#zchatForm) {
+        padding-inline:max(9px,env(safe-area-inset-left,0px)) max(9px,env(safe-area-inset-right,0px));
       }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatForm:not([hidden]) {
-        grid-area:1/2; min-width:0; min-height:0; align-self:stretch;
-        display:flex; flex-direction:column; margin-top:0; max-height:var(--zchat-typing-room);
-        overflow:auto; overscroll-behavior:contain; border-top:0; border-inline-start:1px solid var(--zchat-line);
-        padding-inline:9px max(12px,env(safe-area-inset-right,0px));
+        flex:none; display:flex; flex-direction:column; gap:2px; margin:0;
+        padding-block:2px; max-height:min(68px,max(45px,calc(var(--zchat-typing-room) - 34px)));
+        overflow:auto; overscroll-behavior:contain; border-top:1px solid var(--zchat-line);
       }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatForm > .zchat-composer {
-        position:sticky; bottom:0; flex:none; gap:6px; margin-block:auto; background:var(--surface);
+        position:sticky; bottom:0; flex:none; gap:6px; background:var(--surface);
       }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatDraft { max-height:50px; padding-block:7px; }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatDraft { min-height:38px; max-height:44px; padding-block:6px; font-size:16px; }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) :is(#zphotoChoose,#zchatSend) { min-height:40px; height:40px; }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zphotoChoose { width:40px; }
     }
     #zchatChooseName { justify-self:start; }
     #zchatToggle:disabled + .pool-switch-slider { opacity:.5; cursor:not-allowed; }
+    :root { --zchat-room:#f4eee6; }
+    :root.dark { --zchat-room:#1b1916; }
     #view-chat {
-      --zchat-room: #f4eee6;
       --zchat-peer: #fffdf9;
       --zchat-own: #fbe4d1;
       --zchat-line: #e8dfd0;
     }
     html.dark #view-chat {
-      --zchat-room: #1b1916;
       --zchat-peer: #2d2822;
       --zchat-own: #473023;
       --zchat-line: #443a30;
@@ -1944,12 +1945,24 @@
       top: calc(60px + env(safe-area-inset-top, 0px) + 34px);
     }
     .toast {
-      animation: slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-      box-shadow: var(--shadow-lg);
-      pointer-events: auto;
-      max-width: calc(100% - 32px);
-      transition: opacity 0.3s ease, transform 0.3s ease;
+      display:flex; align-items:center; gap:7px; box-sizing:border-box;
+      max-width:min(100%,460px); padding:5px 6px 5px 10px;
+      border-radius:12px; border:1px solid var(--border); background:var(--surface); color:var(--text);
+      box-shadow: var(--shadow-lg); pointer-events:auto;
+      animation:slideDown .23s cubic-bezier(.16,1,.3,1) forwards;
     }
+    .toast-symbol {
+      flex:none; width:19px; height:19px; display:grid; place-items:center;
+      border-radius:50%; background:var(--surface-2); color:var(--text-2); font-size:12px; font-weight:800;
+    }
+    .toast[data-type="error"] .toast-symbol { background:var(--danger-soft); color:var(--danger); }
+    .toast[data-type="success"] .toast-symbol { background:var(--success-soft); color:var(--success); }
+    .toast-message { min-width:0; overflow-wrap:anywhere; font-size:13px; font-weight:630; line-height:1.4; }
+    .toast-action,.toast-close { flex:none; min-height:36px; touch-action:manipulation; border-radius:8px; }
+    .toast-action { padding:3px 7px; background:var(--primary-soft); color:var(--primary); font-size:12px; font-weight:750; }
+    .toast-close { min-width:34px; padding:0; color:var(--text-2); font-size:20px; line-height:1; }
+    .toast button:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+    @media (prefers-reduced-motion:reduce) { .toast { animation:none; } }
 
     /* ===== Checkbox ===== */
     .checkbox-wrapper input[type="checkbox"] {
@@ -7066,85 +7079,147 @@
   const fmt = (n, frac = 2) => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: frac, maximumFractionDigits: frac });
   const baht = (n, frac = 2) => '฿' + fmt(n, frac);
 
-  function showToast(message, type = 'error') {
-    const container = document.getElementById('toastContainer');
-    if (!container) return;
+  // One visible notice. Keep actionable items distinct unless the caller
+  // supplies a key that identifies the same action (e.g. the same draft).
+  const zToastPending = [];
+  const zToastMeta = new WeakMap();
+  let zToastActive = null;
 
-    // กันข้อความซ้ำ: ถ้ามี toast ข้อความ+ชนิดเดียวกันค้างอยู่ ให้รีเซ็ตเวลานับใหม่แทนสร้างซ้อน
-    const existing = container.querySelector(`.toast[data-msg="${CSS.escape(message)}"][data-type="${type}"]`);
-    if (existing && existing._timer) {
-      clearTimeout(existing._timer);
-      existing._timer = setTimeout(() => dismissToast(existing), 2500);
-      // เด้งเล็กน้อยเพื่อบอกผู้ใช้ว่าเกิดซ้ำ
-      existing.style.animation = 'none';
-      void existing.offsetWidth; // reflow
-      existing.style.animation = 'toastBump 0.3s ease';
-      return;
-    }
-
-    // จำกัดไม่ให้เกิน 3 อันพร้อมกัน — ลบอันเก่าสุดออกก่อน
-    const toasts = container.querySelectorAll('.toast');
-    if (toasts.length >= 3) dismissToast(toasts[0]);
-
-    const styleMap = {
-      success: { bg: 'var(--success)', color: 'white' },
-      error: { bg: 'var(--danger)', color: 'white' },
-      info: { bg: 'var(--text)', color: 'var(--bg)' }
-    };
-    const s = styleMap[type] || styleMap.error;
-    const icon = type === 'success' ? 'check' : type === 'info' ? 'info' : 'alert-circle';
-    const toast = document.createElement('div');
-    toast.className = `toast px-4 py-3 rounded-xl flex items-center gap-2 font-medium text-sm`;
-    toast.setAttribute('data-msg', message);
-    toast.setAttribute('data-type', type);
-    toast.style.background = s.bg;
-    toast.style.color = s.color;
-    toast.innerHTML = `<i data-lucide="${icon}" class="h-4 w-4 shrink-0"></i> <span>${escapeHtml(message)}</span>`;
-    container.appendChild(toast);
-    lucide.createIcons();
-    toast._timer = setTimeout(() => dismissToast(toast), 2500);
+  function toastRemaining(item) {
+    if (item.startedAt == null || item.lifetime === Infinity) return item.remaining;
+    return Math.max(0,item.remaining - (performance.now()-item.startedAt));
   }
-
+  function stopToastTimer(item) {
+    clearTimeout(item.timer);
+    item.remaining = toastRemaining(item);
+    item.startedAt = null;
+  }
+  function startToastTimer(item) {
+    if (item.lifetime === Infinity) return;
+    item.startedAt = performance.now();
+    item.timer = setTimeout(()=>dismissToast(item.node),item.remaining);
+  }
+  function currentToastIsUseful(item) {
+    return !item.done && (!item.trip || item.trip===String(appState?.activeTripId ?? '')) &&
+      (!item.valid || item.valid()) && item.remaining>0 &&
+      (item.lifetime===Infinity || !item.queueExpiry || performance.now()<=item.queueExpiry);
+  }
+  function pruneToastQueue() {
+    for(let i=zToastPending.length-1;i>=0;i--){
+      const item=zToastPending[i];
+      if(!currentToastIsUseful(item)){item.done=true;zToastPending.splice(i,1);}
+    }
+  }
+  function pumpToastQueue() {
+    if(zToastActive)return;
+    pruneToastQueue();
+    const container=document.getElementById('toastContainer');
+    if(!container || !zToastPending.length)return;
+    let best=0;
+    for(let i=1;i<zToastPending.length;i++){
+      if(zToastPending[i].priority>zToastPending[best].priority)best=i;
+    }
+    const item=zToastPending.splice(best,1)[0];
+    zToastActive=item;
+    item.queueExpiry=0;
+    container.appendChild(item.node);
+    startToastTimer(item);
+  }
   function dismissToast(toast) {
-    if (!toast || toast._dismissing) return;
-    toast._dismissing = true;
-    if (toast._timer) clearTimeout(toast._timer);
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(-10px)';
-    setTimeout(() => toast.remove(), 300);
+    const item = toast && zToastMeta.get(toast);
+    if(!item || item.done)return;
+    item.done=true;
+    stopToastTimer(item);
+    const at=zToastPending.indexOf(item);
+    if(at>=0)zToastPending.splice(at,1);
+    if(zToastActive===item)zToastActive=null;
+    toast.remove();
+    pumpToastQueue();
   }
-
-  // Toast ที่มีปุ่ม action (เช่น เลิกทำ) — อยู่นานกว่าปกติ (5 วินาที)
-  function showToastWithAction(message, actionLabel, onAction, type = 'info') {
-    const container = document.getElementById('toastContainer');
-    if (!container) return;
-    const toasts = container.querySelectorAll('.toast');
-    if (toasts.length >= 3) dismissToast(toasts[0]);
-
-    const styleMap = {
-      success: { bg: 'var(--success)', color: 'white' },
-      error: { bg: 'var(--danger)', color: 'white' },
-      info: { bg: 'var(--text)', color: 'var(--bg)' }
-    };
-    const s = styleMap[type] || styleMap.info;
-    const toast = document.createElement('div');
-    toast.className = `toast px-4 py-3 rounded-xl flex items-center gap-3 font-medium text-sm`;
-    toast.style.background = s.bg;
-    toast.style.color = s.color;
-    const btnId = 'undoBtn_' + Date.now();
-    toast.innerHTML = `<span>${escapeHtml(message)}</span>
-      <button id="${btnId}" class="font-bold underline shrink-0" style="color: inherit;">${escapeHtml(actionLabel)}</button>`;
-    container.appendChild(toast);
-    lucide.createIcons();
-    const btn = toast.querySelector('#' + btnId);
-    if (btn) {
-      btn.onclick = () => {
-        dismissToast(toast);
-        if (typeof onAction === 'function') onAction();
-      };
+  function refreshToastContext() {
+    pruneToastQueue();
+    if(zToastActive && !currentToastIsUseful(zToastActive))dismissToast(zToastActive.node);
+  }
+  function queueZToast(message,type,actionLabel,onAction,options={}) {
+    if(!document.getElementById('toastContainer'))return;
+    refreshToastContext();
+    const kind=['error','success','info'].includes(type)?type:'info';
+    const action=typeof onAction==='function';
+    const persistent=action && options.persist===true;
+    const accessKey=options.key;
+    const trip=String(appState?.activeTripId ?? '');
+    const lifetime=persistent?Infinity:action?5000:kind==='error'?3600:2500;
+    const key=action?(accessKey==null?null:JSON.stringify([trip,'action',accessKey])):
+      JSON.stringify([trip,kind,String(message)]);
+    const existing=key && [zToastActive,...zToastPending].find(item=>item?.key===key);
+    if(existing){
+      stopToastTimer(existing);
+      existing.remaining=existing.lifetime;
+      if(existing===zToastActive)startToastTimer(existing);
+      return existing.node;
     }
-    toast._timer = setTimeout(() => dismissToast(toast), 5000);
-    return toast;
+
+    const node=document.createElement('div');
+    node.className='toast';
+    node.dataset.msg=String(message);
+    node.dataset.type=kind;
+    const item={node,trip,key,lifetime,remaining:lifetime,startedAt:null,done:false,action,valid:options.valid,
+      priority:persistent?4:kind==='error'?3:action?2:kind==='info'?1:0,
+      queueExpiry:action?0:performance.now()+(kind==='error'?18000:9000)};
+    zToastMeta.set(node,item);
+    const symbol=document.createElement('span');
+    symbol.className='toast-symbol';
+    symbol.setAttribute('aria-hidden','true');
+    symbol.textContent=kind==='error'?'!':kind==='success'?'✓':'i';
+    const text=document.createElement('span');
+    text.className='toast-message';
+    text.setAttribute('role',kind==='error'?'alert':'status');
+    text.textContent=String(message);
+    node.append(symbol,text);
+    if(action){
+      const button=document.createElement('button');
+      button.type='button';button.className='toast-action';
+      button.textContent=String(actionLabel);
+      button.addEventListener('click',()=>{
+        if(zToastActive!==item)return;
+        const valid=currentToastIsUseful(item);
+        dismissToast(node);
+        if(valid)onAction();
+      });
+      node.append(button);
+    }
+    const close=document.createElement('button');
+    close.type='button';close.className='toast-close';close.textContent='×';
+    close.setAttribute('aria-label',getLang()==='en'?'Dismiss notification':'ปิดข้อความแจ้งเตือน');
+    close.addEventListener('click',()=>dismissToast(node));
+    node.append(close);
+
+    // A new error takes the visible slot immediately. An interrupted Undo
+    // or other action stays available in the queue with its remaining time.
+    if(zToastActive && item.priority>=3 && item.priority>zToastActive.priority){
+      const current=zToastActive;
+      stopToastTimer(current);
+      current.node.remove();
+      zToastActive=null;
+      if(current.action && currentToastIsUseful(current))zToastPending.unshift(current);
+      else current.done=true;
+    }
+    zToastPending.push(item);
+    const passive=zToastPending.filter(row=>!row.action);
+    if(passive.length>6){
+      passive.sort((a,b)=>a.priority-b.priority);
+      const old=passive[0];
+      old.done=true;
+      zToastPending.splice(zToastPending.indexOf(old),1);
+    }
+    pumpToastQueue();
+    return node;
+  }
+  function showToast(message,type='error') {
+    return queueZToast(message,type);
+  }
+  function showToastWithAction(message,label,onAction,type='info',options={}) {
+    return queueZToast(message,type,label,onAction,options);
   }
 
   function escapeHtml(s) {
@@ -9299,6 +9374,7 @@ function settlementRowsSignature(rows) {
   }
 
   function updateAllUI() {
+    refreshToastContext();
     FB.noteTripApplied(appState);
     if(showScreenPinGate(screenTrip(appState),updateAllUI,appState?.trips)){
       paintPersonalSettlementBadge(0);
@@ -9586,6 +9662,7 @@ function settlementRowsSignature(rows) {
   function switchTab(tabId, { scrollToTop = true, settingsGroup = null } = {}) {
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
     if (tabId !== 'view-chat') closeTripChatPinAction();
+    if (tabId !== 'view-add') clearReceiptPhotoRetry();
     const previousTab = document.querySelector('.page-view.active')?.id;
     if(previousTab==='view-settings')finishCategoryDrag(false);
     if(tabId!=='view-summary')clearSummaryTripEmojiRain();
@@ -10587,6 +10664,7 @@ function settlementRowsSignature(rows) {
     lucide.createIcons();
 
     if(photo){
+      clearReceiptPhotoRetry();
       try{
         paintReceiptPhoto();
         const provider=zphotoProvider(photoScope.trip);
@@ -10605,8 +10683,7 @@ function settlementRowsSignature(rows) {
         if(!editingId)data._tempId=photo.tempId;
       }catch{
         resetSubmitButton();paintReceiptPhoto();
-        if(receiptPhotoDraft===photo && receiptPhotoScope().key===photoScope.key)
-          showToast(zchatCopy('แนบรูปยังไม่สำเร็จ รายการยังไม่ถูกบันทึก ลองใหม่ได้','Photo upload failed. The record was not saved. Try again.'),'error');
+        showReceiptPhotoRetry(photo,photoScope);
         return;
       }
     }
@@ -12525,7 +12602,25 @@ function settlementRowsSignature(rows) {
 
   // One optional private receipt image. Use the same encoder and authenticated
   // provider as Trip Chat, never store the original or a Drive URL in the record.
-  let receiptPhotoDraft=null, receiptPhotoPicking=null;
+  let receiptPhotoDraft=null, receiptPhotoPicking=null, receiptPhotoRetry=null;
+  function clearReceiptPhotoRetry(){
+    if(!receiptPhotoRetry)return;
+    const notice=receiptPhotoRetry.node;
+    receiptPhotoRetry=null;
+    dismissToast(notice);
+  }
+  function showReceiptPhotoRetry(photo,scope){
+    const valid=()=>receiptPhotoDraft===photo && receiptPhotoScope().key===scope.key &&
+      sp('view-add')?.classList.contains('active') && receiptPhotoEnabled(scope);
+    if(!valid())return;
+    const node=showToastWithAction(zchatCopy(
+      'แนบรูปไม่สำเร็จ ยังไม่ได้บันทึกรายการ','Photo upload failed. The record wasn’t saved.'),
+      zchatCopy('ลองอีกครั้ง','Retry'),()=>{
+        clearReceiptPhotoRetry();
+        if(valid())void submitData();
+      },'error',{key:'receipt-retry:'+photo.request,persist:true,valid});
+    if(node)receiptPhotoRetry={node,valid};
+  }
   const receiptPhotoTypes=['Expense','Repayment'];
   function receiptPhotoScope(){
     const trip=String(appState?.activeTripId||''), type=sp('expenseType')?.value, edit=sp('editingId')?.value||'';
@@ -12537,6 +12632,7 @@ function settlementRowsSignature(rows) {
       screenUnlocked(trip) && !screenPinGate && !screenPinSetup;
   }
   function resetReceiptPhoto(){
+    clearReceiptPhotoRetry();
     receiptPhotoPicking=null;
     if(receiptPhotoDraft)URL.revokeObjectURL(receiptPhotoDraft.url);
     receiptPhotoDraft=null;
@@ -12545,6 +12641,7 @@ function settlementRowsSignature(rows) {
   function paintReceiptPhoto(){
     const row=sp('receiptPhotoRow');if(!row)return;
     const scope=receiptPhotoScope(), active=sp('view-add')?.classList.contains('active');
+    if(receiptPhotoRetry && !receiptPhotoRetry.valid())clearReceiptPhotoRetry();
     if(receiptPhotoDraft && receiptPhotoDraft.key!==scope.key)resetReceiptPhoto();
     if(!active || !receiptPhotoEnabled(scope)){row.hidden=true;return;}
     row.hidden=false;
@@ -16445,7 +16542,7 @@ function settlementRowsSignature(rows) {
               en ? 'Deleted' : 'ลบแล้ว',
               en ? 'Undo' : 'เลิกทำ',
               () => { if (appState.activeTripId === tripId) restoreDeletedRecord(rec); },
-              'info'
+              'info',{key:'undo-record:'+id,valid:()=>appState.activeTripId===tripId}
             );
           } else {
             showToast('ลบสำเร็จ', 'success');
