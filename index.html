@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.65.9">
+  <meta name="zplitz-build" content="v4.66.0">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1016,6 +1016,40 @@
           #view-summary.active :is(#statCountSub,#statClock) { grid-column:1 / -1; }
         }
         #view-add.active > .record-details-card { padding:10px 12px; }
+      }
+      @media (min-width:730px) {
+        /* Keep the Record DOM/tab order while placing group splits beside
+           the details. Hidden pool rows take no room and other types keep
+           their previous layout. */
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) {
+          display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);
+          grid-template-rows:auto auto min-content min-content minmax(min-content,1fr) auto auto auto;
+          column-gap:12px; align-items:start;
+        }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > * {
+          min-width:0; margin-block:0;
+        }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > #editModeBanner { grid-area:1/1/2/-1; margin-bottom:9px; }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > #typeTabBar { grid-area:2/1/3/-1; margin-bottom:10px; }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > .record-details-card {
+          grid-area:3/1/4/2; grid-template-columns:minmax(0,1fr);
+        }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > :is(#poolPayerNote,#mixedPoolPayment) {
+          grid-column:1; margin-top:10px;
+        }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > #poolPayerNote { grid-row:4; }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > #mixedPoolPayment { grid-row:5; }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > #splitSection {
+          grid-area:3/2/6/3; padding:10px 12px;
+        }
+        #view-add.active > #splitSection > .zp-static-control { flex-wrap:wrap; }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > #btnSubmit {
+          grid-area:6/1/7/-1; margin-top:10px;
+        }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > #btnCancelEdit {
+          grid-area:7/1/8/-1; margin-top:8px;
+        }
+        #view-add.active:has(> #splitSection:not(.hidden,[hidden])) > .bottom-spacer { grid-area:8/1/9/-1; }
       }
       #view-history { padding-block:8px; }
       #view-history > :not([hidden]) ~ :not([hidden]) { margin-block-start:7px; }
