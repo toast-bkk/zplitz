@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.66.6">
+  <meta name="zplitz-build" content="v4.66.7">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1038,9 +1038,15 @@
         #view-summary.active :is(#statCount,#statAvg) {
           font-size:clamp(1rem,2.25vw,1.27rem); line-height:1.24; overflow-wrap:anywhere;
         }
-        #view-summary.active > :is(#insightsCard, .surface:has(> #categoryLegend)) { padding:12px 13px; }
-        #view-summary.active > :is(#insightsCard, .surface:has(> #categoryLegend)) > h3 { margin-bottom:8px; }
-        #view-summary.active > .surface:has(> #categoryLegend) > .relative { height:132px !important; }
+        #view-summary.active > .summary-deck { grid-column:1 / -1; }
+        .summary-deck-card { padding:12px 13px; }
+        .summary-deck-card > h3 { margin-bottom:8px; }
+        #summaryCategoryCard { display:grid; grid-template-columns:minmax(125px,.72fr) minmax(0,1fr); column-gap:16px; align-items:center; }
+        #summaryCategoryCard > h3 { grid-column:1 / -1; }
+        #summaryCategoryCard > .relative { height:132px !important; }
+        #summaryCategoryCard > #categoryLegend { margin-top:0; }
+        #insightsContent { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px; }
+        #insightsContent > .summary-insight-row { margin:0; }
         @media (min-width:730px) {
           #view-summary.active #statsGrid > .surface {
             display:grid; grid-template-columns:max-content minmax(0,1fr);
@@ -2743,6 +2749,33 @@
     }
     .trip-emoji-rain span { top:calc(-1em - 5px); margin-inline-start:-.5em; }
     @media (prefers-reduced-motion:reduce) { .trip-emoji-rain { display:none; } }
+    .summary-deck { min-width:0; }
+    .summary-deck-stack { position:relative; isolation:isolate; }
+    .summary-deck[data-has-insights="true"] .summary-deck-stack { padding-bottom:12px; }
+    .summary-deck[data-has-insights="true"] .summary-deck-stack::before,
+    .summary-deck[data-has-insights="true"] .summary-deck-stack::after {
+      content:""; position:absolute; z-index:-1; top:10px; left:8px; right:8px; bottom:6px;
+      border:1px solid var(--border); border-radius:1rem; background:var(--surface-2); pointer-events:none;
+    }
+    .summary-deck[data-has-insights="true"] .summary-deck-stack::after { left:16px; right:16px; bottom:0; z-index:-2; opacity:.68; }
+    .summary-deck-stage { position:relative; overflow:clip; border-radius:1rem; }
+    .summary-deck[data-has-insights="true"] .summary-deck-stage { touch-action:pan-y pinch-zoom; }
+    .summary-deck-card { position:relative; min-width:0; background:var(--surface); }
+    .summary-deck-card[aria-hidden="true"] {
+      position:absolute; inset:0 0 auto; visibility:hidden; pointer-events:none;
+    }
+    .summary-deck-card.is-leaving { visibility:visible; z-index:2; }
+    .summary-deck-card[hidden], .summary-deck-controls[hidden] { display:none !important; }
+    .summary-deck-controls { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:8px; }
+    .summary-deck-control {
+      border:1px solid var(--border); border-radius:999px; padding:5px 12px; min-height:36px;
+      color:var(--text-2); font-size:.78rem; touch-action:manipulation;
+    }
+    .summary-deck-control[aria-pressed="true"] { background:var(--primary-soft); color:var(--primary); font-weight:750; }
+    .summary-deck-control:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    .summary-insight-row { min-width:0; padding:5px 0; }
+    .summary-insight-label { overflow-wrap:anywhere; }
+    .summary-insight-detail { display:block; overflow-wrap:anywhere; margin-top:1px; font-size:.76rem; }
     @keyframes saveEmojiFall {
       0% { opacity: 0; transform: translateY(0) rotate(var(--fall-tilt)); }
       16% { opacity: .92; }
@@ -4682,8 +4715,11 @@
     </div>
   </div>
 
-  <!-- Dashboard: Category breakdown -->
-  <div class="surface rounded-2xl p-5 shadow-soft border border-themed">
+  <!-- Category / insights swipe deck -->
+  <div id="summaryDeck" class="summary-deck">
+  <div class="summary-deck-stack">
+  <div id="summaryDeckStage" class="summary-deck-stage">
+  <div id="summaryCategoryCard" class="summary-deck-card surface rounded-2xl p-5 shadow-soft border border-themed">
     <h3 class="font-bold text-main mb-3 flex items-center gap-2">
       <i data-lucide="pie-chart" class="h-4 w-4 accent-text"></i> <span data-i18n="by_category">สรุปตามหมวด</span>
     </h3>
@@ -4694,11 +4730,18 @@
   </div>
 
   <!-- Insights — ข้อมูลเชิงลึก (สร้างด้วย JS) -->
-  <div id="insightsCard" class="hidden surface rounded-2xl p-5 shadow-soft border border-themed">
+  <div id="insightsCard" class="summary-deck-card surface rounded-2xl p-5 shadow-soft border border-themed" aria-hidden="true" inert hidden>
     <h3 class="font-bold text-main mb-3 flex items-center gap-2">
       <i data-lucide="sparkles" class="h-4 w-4 accent-text"></i> <span data-i18n="insights_title">ข้อมูลน่าสนใจ</span>
     </h3>
     <div id="insightsContent" class="space-y-2.5"></div>
+  </div>
+  </div>
+  </div>
+  <div id="summaryDeckControls" class="summary-deck-controls" hidden>
+    <button type="button" class="summary-deck-control" aria-pressed="true" aria-controls="summaryCategoryCard" data-summary-card="0" data-i18n="by_category">สรุปตามหมวด</button>
+    <button type="button" class="summary-deck-control" aria-pressed="false" aria-controls="insightsCard" data-summary-card="1" data-i18n="insights_title">ข้อมูลน่าสนใจ</button>
+  </div>
   </div>
 
   <!-- Pool Summary (กองกลาง) — แสดงเฉพาะเมื่อเปิดใช้ -->
@@ -16963,6 +17006,115 @@ function settlementRowsSignature(rows) {
     _clockTimer = setInterval(tick, 1000 * 10); // อัปเดตทุก 10 วินาที
   }
 
+  function selectSummaryDeckCard(index, direction=0, dragged=0) {
+    const root = document.getElementById('summaryDeck');
+    if (!root) return;
+    const cards = [document.getElementById('summaryCategoryCard'), document.getElementById('insightsCard')];
+    const current = Number(root.dataset.activeCard || 0);
+    index = index && root.dataset.hasInsights === 'true' ? 1 : 0;
+    if (current === index) return;
+    const outgoing = cards[current], incoming = cards[index];
+    const buttons = [...root.querySelectorAll('[data-summary-card]')];
+    if (outgoing.contains(document.activeElement)) buttons[index]?.focus({preventScroll:true});
+    cards.forEach((card,i) => {
+      card.getAnimations?.().forEach(a => a.cancel());
+      card.classList.remove('is-leaving');
+      card.style.removeProperty('transform');
+      card.inert = i !== index;
+      card.setAttribute('aria-hidden',String(i !== index));
+    });
+    root.dataset.activeCard = String(index);
+    buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
+    if (!direction || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || !outgoing.animate) return;
+    outgoing.classList.add('is-leaving');
+    const end = direction * Math.min(140, outgoing.offsetWidth * .3);
+    const ease = {duration:290,easing:'cubic-bezier(.23,.75,.22,1)'};
+    const fly = outgoing.animate([
+      {transform:`translateX(${dragged}px) scale(.99)`,opacity:1},
+      {transform:`translateX(${end}px) rotate(${direction*6}deg) scale(.94)`,opacity:0}
+    ],ease);
+    incoming.animate([
+      {transform:`translateX(${-direction*14}px) translateY(9px) scale(.965)`,opacity:.78},
+      {transform:'none',opacity:1}
+    ],ease);
+    fly.onfinish = () => outgoing.classList.remove('is-leaving');
+  }
+
+  function paintSummaryDeck(hasInsights) {
+    const root = document.getElementById('summaryDeck');
+    const insights = document.getElementById('insightsCard');
+    const controls = document.getElementById('summaryDeckControls');
+    if (!root || !insights || !controls) return;
+    const trip = String(appState.activeTripId ?? '');
+    const changed = root.dataset.trip !== trip;
+    root.dataset.trip = trip;
+    root.dataset.hasInsights = String(hasInsights);
+    if (changed || !hasInsights) selectSummaryDeckCard(0);
+    insights.hidden = controls.hidden = !hasInsights;
+  }
+
+  function initSummaryDeck() {
+    const deck = document.getElementById('summaryDeck'), stage = document.getElementById('summaryDeckStage');
+    if (!deck || !stage) return;
+    let drag = null;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const reset = () => { drag?.card.style.removeProperty('transform'); drag = null; };
+    stage.addEventListener('pointerdown', event => {
+      if (event.isPrimary === false || event.button !== 0 || deck.dataset.hasInsights !== 'true' ||
+          event.target.closest('a,button,input,textarea,select')) return;
+      const card = stage.querySelector('.summary-deck-card[aria-hidden="false"],.summary-deck-card:not([aria-hidden])');
+      if (card) drag = {x:event.clientX,y:event.clientY,id:event.pointerId,card,claimed:false};
+    });
+    stage.addEventListener('pointermove', event => {
+      if (drag?.id !== event.pointerId) return;
+      const dx = event.clientX-drag.x, dy = event.clientY-drag.y;
+      if (!drag.claimed) {
+        if (Math.abs(dy)>10 && Math.abs(dy)>=Math.abs(dx)) { reset(); return; }
+        if (Math.abs(dx)<10 || Math.abs(dx)<=Math.abs(dy)*1.2) return;
+        if (event.pointerType==='mouse' && window.getSelection()?.toString()) { reset(); return; }
+        drag.claimed = true;
+        stage.setPointerCapture?.(event.pointerId);
+      }
+      if (!reduced.matches) drag.card.style.transform = `translateX(${Math.max(-70,Math.min(70,dx*.55))}px)`;
+    });
+    stage.addEventListener('pointerup', event => {
+      if (drag?.id !== event.pointerId) return;
+      const dx = event.clientX-drag.x;
+      const turn = drag.claimed && Math.abs(dx)>=38;
+      reset();
+      if (turn) selectSummaryDeckCard(Number(deck.dataset.activeCard || 0) ? 0 : 1, Math.sign(dx), Math.max(-70,Math.min(70,dx*.55)));
+    });
+    stage.addEventListener('pointercancel',reset);
+    // The touched child loses implicit capture when the stage takes over.
+    stage.addEventListener('lostpointercapture',event=>{ if(event.target === stage) reset(); });
+    stage.addEventListener('pointerleave', () => { if (drag && !drag.claimed) reset(); });
+    deck.querySelectorAll('[data-summary-card]').forEach(button => button.addEventListener('click', () => {
+      const target = Number(button.dataset.summaryCard);
+      selectSummaryDeckCard(target, target ? -1 : 1);
+    }));
+  }
+
+  function summarySpendingHighs(expenses) {
+    // Join pool/person legs before ranking individual bills, like History.
+    let largest = null, busiest = null;
+    const days = new Map();
+    for (const bill of historyBills(expenses)) {
+      const value = Number(bill.baseAmount);
+      if (!Number.isFinite(value) || value <= 0) continue;
+      if (!bill.brokenMixed && (!largest || satang(value)>largest.cents)) largest = {bill,cents:satang(value)};
+      if (bill.prepaid || !bill.date) continue;
+      const day = new Date(bill.date);
+      if (!Number.isFinite(+day)) continue;
+      day.setHours(0,0,0,0);
+      const cents = (days.get(+day) || 0)+satang(value);
+      days.set(+day,cents);
+    }
+    for (const [day,cents] of days) {
+      if (!busiest || cents>busiest.cents || (cents===busiest.cents && day>busiest.day)) busiest = {day,cents};
+    }
+    return {largest,busiest};
+  }
+
   // ============ RENDER: Insights (ข้อมูลเชิงลึก) ============
   function renderInsights() {
     const card = document.getElementById('insightsCard');
@@ -16973,7 +17125,7 @@ function settlementRowsSignature(rows) {
     // รายจ่ายจริง (ไม่รวม repayment/topup/refund)
     const expenses = (appState.history || []).filter(h =>
       h.type !== 'Repayment' && h.type !== 'Topup' && h.type !== 'Refund');
-    if (expenses.length === 0) { card.classList.add('hidden'); return; }
+    if (expenses.length === 0) { box.replaceChildren(); paintSummaryDeck(false); return; }
 
     const rows = [];
 
@@ -17024,16 +17176,33 @@ function settlementRowsSignature(rows) {
       });
     }
 
-    if (rows.length === 0) { card.classList.add('hidden'); return; }
+    const {largest,busiest} = summarySpendingHighs(expenses);
+    if (busiest) {
+      rows.push({
+        icon:'📅', label:en?'Highest spending day':'วันที่ใช้จ่ายสูงสุดระหว่างทริป',
+        detail:new Date(busiest.day).toLocaleDateString(en?'en-GB':'th-TH',{day:'numeric',month:'short',year:'numeric'}),
+        value:baht(busiest.cents/100,2)
+      });
+    }
+    if (largest) {
+      rows.push({
+        icon:'🧾', label:en?'Largest expense':'รายการที่จ่ายสูงสุด',
+        detail:expenseDisplayTitle(largest.bill,en?'Untitled expense':'ไม่ระบุชื่อรายการ'),
+        value:baht(largest.cents/100,2)
+      });
+    }
+    if (rows.length === 0) { box.replaceChildren(); paintSummaryDeck(false); return; }
 
     box.innerHTML = rows.map(r => `
-      <div class="flex items-center gap-3">
-        <span class="text-xl shrink-0">${r.icon}</span>
-        <span class="text-sm text-soft flex-1 min-w-0">${escapeHtml(r.label)}</span>
-        <span class="text-sm font-bold text-main shrink-0">${r.value}</span>
+      <div class="summary-insight-row flex items-center gap-3">
+        <span class="text-xl shrink-0" aria-hidden="true">${escapeHtml(r.icon)}</span>
+        <span class="summary-insight-label text-sm text-soft flex-1 min-w-0">${escapeHtml(r.label)}
+          ${r.detail ? `<small class="summary-insight-detail text-main">${escapeHtml(r.detail)}</small>` : ''}
+        </span>
+        <span class="text-sm font-bold text-main shrink-0">${escapeHtml(r.value)}</span>
       </div>
     `).join('');
-    card.classList.remove('hidden');
+    paintSummaryDeck(true);
   }
 
   // ============ RENDER: Summary + Dashboard ============
@@ -17395,6 +17564,8 @@ function settlementRowsSignature(rows) {
     return '';
   }
 
+  let summaryOpeningRainHandled = false;
+
   function paintSummaryTripEmoji() {
     const icon = document.getElementById('summaryTripEmoji');
     const btn = document.getElementById('summaryTripRainButton');
@@ -17414,38 +17585,51 @@ function settlementRowsSignature(rows) {
     btn.setAttribute('aria-label',getLang()==='en'
       ? 'Play trip emoji rain ' + icon.textContent
       : 'เล่นเอฟเฟกต์ฝนอีโมจิ ' + icon.textContent);
+    if (!summaryOpeningRainHandled && id && !document.body.classList.contains('screen-pin-locked') &&
+        icon.closest('#view-summary.active')) {
+      summaryOpeningRainHandled = true;
+      if (!icon.hidden) requestAnimationFrame(() => {
+        if (btn.dataset.trip === id) playSummaryTripEmojiRain(true);
+      });
+    }
   }
 
   function clearSummaryTripEmojiRain() {
     document.querySelectorAll('.trip-emoji-rain').forEach(layer => layer.remove());
   }
 
-  function playSummaryTripEmojiRain() {
+  function playSummaryTripEmojiRain(drizzle = false) {
     const icon = document.getElementById('summaryTripEmoji');
     if (!icon?.closest('#view-summary.active') || icon.hidden || !icon.textContent ||
         document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const active = document.querySelectorAll('.trip-emoji-rain').length;
     if (active >= 5) return;
-    const laneShift = [0,5,-5,9,-8][active];
     const layer = document.createElement('div');
     layer.className = 'trip-emoji-rain';
     layer.setAttribute('aria-hidden','true');
     const fall = (window.visualViewport?.height || window.innerHeight) + 88;
-    const lanes = [47,19,74,33,61,10,86,53,24,69,92,39];
-    // The largest flakes stay inside the side lanes; the accents remain small.
-    const sizes = [28,58,48,16,66,23,32,38,16,30,22,56];
-    const accents = new Map([[3,'✨'],[8,'🤍']]);
+    if (drizzle) layer.dataset.drizzle = 'true';
+    const positions = drizzle ? [12,33,54,74,90] : [10,18,25,33,40,47,54,61,68,75,84,91];
+    const order = positions.map((lane,i) => ({lane,rank:i}));
+    for (let i=order.length-1;i>0;i--) {
+      const j = Math.floor(Math.random()*(i+1));
+      [order[i],order[j]] = [order[j],order[i]];
+    }
+    // Pick large flakes from inner lanes. Each replay changes lanes and timing.
+    const accents = drizzle ? new Map([[2,'✨']]) : new Map([[3,'✨'],[8,'🤍']]);
+    const bigRanks = new Set(order.filter((x,i)=>x.rank>=2&&x.rank<=9&&!accents.has(i)).slice(0,drizzle?0:4).map(x=>x.rank));
     let lastFall = 0;
-    lanes.forEach((lane,i) => {
+    order.forEach(({lane,rank},i) => {
       const mark = document.createElement('span');
       mark.textContent = accents.get(i) || icon.textContent;
-      const delay = i * 65;
-      const duration = 1450 + (i % 5) * 110;
-      mark.style.left = Math.min(95,Math.max(5,lane + laneShift)) + '%';
-      mark.style.fontSize = 'min(' + sizes[i] + 'px, 18vw)';
+      const delay = i * (drizzle ? 140 : 62) + Math.round(Math.random()*90);
+      const duration = (drizzle ? 2150 : 1450) + Math.round(Math.random()*530);
+      mark.style.left = (lane + Math.random()*8 - 4).toFixed(2) + '%';
+      const size = accents.has(i) ? 16 : drizzle ? 17+Math.random()*7 : bigRanks.has(rank) ? 50+Math.random()*16 : 21+Math.random()*15;
+      mark.style.fontSize = 'min(' + Math.round(size) + 'px, 18vw)';
       mark.style.setProperty('--fall-distance',fall + 'px');
-      mark.style.setProperty('--fall-drift',((i % 2 ? -1 : 1) * (6 + (i % 4) * 4)) + 'px');
-      mark.style.setProperty('--fall-tilt',(i % 2 ? '-13deg' : '10deg'));
+      mark.style.setProperty('--fall-drift',(Math.random()*40-20).toFixed(1) + 'px');
+      mark.style.setProperty('--fall-tilt',(Math.random()*30-15).toFixed(1) + 'deg');
       mark.style.setProperty('--fall-duration',duration + 'ms');
       mark.style.setProperty('--fall-delay',delay + 'ms');
       layer.appendChild(mark);
@@ -21816,6 +22000,7 @@ function settlementRowsSignature(rows) {
     initCalcStrip();
     initAppButtonSound();
     initTripChat();
+    initSummaryDeck();
     document.addEventListener('keydown',e=>{
       if(sp('screenPinGate').hidden || e.altKey || e.ctrlKey || e.metaKey)return;
       if(/^\d$/.test(e.key) || e.key==='Backspace'){e.preventDefault();screenPadKey(e.key==='Backspace'?'delete':e.key);}
