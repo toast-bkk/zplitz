@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.68.5">
+  <meta name="zplitz-build" content="v4.68.6">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -530,6 +530,9 @@
       background-repeat: repeat, no-repeat, no-repeat;
       background-attachment: local, local, local;
     }
+    /* The History refresh indicator supplies its own motion; do not bounce
+       the scroll layer (including its local paper grain) under it. */
+    #appContent:has(> #view-history.active) { overscroll-behavior-y:none; }
     @media (forced-colors: active) { #appContent { background-image: none !important; } }
     /* Extra scroll room only while the in-page phone keypad covers the bottom. */
     #appContent::after {
@@ -21315,6 +21318,17 @@ function settlementRowsSignature(rows) {
     if (!scroller) return;
 
     let historyPull = null, historyClaimed = false, startX = 0, startAt = 0;
+    // Scope the non-passive fallback to History. Only intercept a clear
+    // downward pull at the top; native scrolling and horizontal swipes stay live.
+    document.getElementById('view-history')?.addEventListener('touchmove', event => {
+      if (!ptrPulling || !historyPull || !event.cancelable || event.touches.length !== 1 ||
+          scroller.scrollTop > 0 || event.target.closest?.('.history-chat-swipeable.zchat-swiping')) return;
+      const touch = event.touches[0];
+      const dy = touch.clientY-ptrStartY, dx = Math.abs(touch.clientX-startX);
+      if (!historyClaimed && Date.now()-startAt > 320 && window.getSelection()?.isCollapsed === false) return;
+      if (dy > 4 && dy > dx*1.2) event.preventDefault();
+    },{passive:false});
+
     const releaseHistoryPull = () => {
       historyPull?.classList.remove('zp-history-pulling');
       historyPull = null;
