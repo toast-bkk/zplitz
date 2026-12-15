@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.65.4">
+  <meta name="zplitz-build" content="v4.65.5">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4329,10 +4329,10 @@
     </div>
 
     <!-- Note field -->
-    <div id="noteSection">
-      <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">📝 Note</label>
+    <form id="noteSection" autocomplete="off" onsubmit="event.preventDefault()">
+      <label for="noteInput" class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">📝 Note</label>
       <textarea id="noteInput" autocomplete="off" rows="2" class="w-full py-2 px-3 input-themed rounded-lg text-sm resize-none" data-i18n-placeholder="note_placeholder" placeholder="โน้ตเพิ่มเติม (ไม่บังคับ)"></textarea>
-    </div>
+    </form>
     <div id="receiptPhotoRow" hidden>
       <button id="receiptPhotoChoose" class="zchat-quiet-btn" type="button">แนบรูป</button>
       <input id="receiptPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden>
