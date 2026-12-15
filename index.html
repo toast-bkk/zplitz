@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.67.8">
+  <meta name="zplitz-build" content="v4.67.9">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2824,10 +2824,8 @@
     .summary-deck-stage { position:relative; overflow:clip; border-radius:1rem; }
     .summary-deck[data-can-switch="true"] .summary-deck-stage { touch-action:pan-y pinch-zoom; }
     .summary-deck-card { position:relative; min-width:0; background:var(--surface); }
-    /* Keep the chart and insights in the same sizing cell. A shorter card
-       must not pull up the controls or the pool summary when selected. */
-    #summaryDeckStage { display:grid; grid-template-columns:minmax(0,1fr); overflow-anchor:none; }
-    #summaryDeckStage > .summary-deck-card { grid-area:1/1; position:relative; inset:auto; }
+    #summaryDeckStage { overflow-anchor:none; }
+    #appContent:has(#view-summary.active #summaryDeckStage[data-resizing]) { overflow-anchor:none; }
     .summary-deck-card[aria-hidden="true"] {
       position:absolute; inset:0 0 auto; visibility:hidden; pointer-events:none;
     }
@@ -17302,6 +17300,11 @@ function settlementRowsSignature(rows) {
     index = index && root.dataset.canSwitch === 'true' ? 1 : 0;
     if (current === index) return;
     const outgoing = cards[current], incoming = cards[index];
+    const motion = direction && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches && outgoing.animate;
+    const resizeStage = root.id === 'summaryDeck' ? document.getElementById('summaryDeckStage') : null;
+    const heightBefore = motion && resizeStage ? resizeStage.getBoundingClientRect().height : 0;
+    resizeStage?.getAnimations?.().forEach(animation => animation.cancel());
+    resizeStage?.removeAttribute('data-resizing');
     const buttons = [...root.querySelectorAll('[data-summary-card]')];
     if (outgoing.contains(document.activeElement)) (buttons[index] || root.querySelector('.summary-deck-stage'))?.focus({preventScroll:true});
     cards.forEach((card,i) => {
@@ -17314,9 +17317,18 @@ function settlementRowsSignature(rows) {
     root.dataset.activeCard = String(index);
     if (root.id === 'summaryAverageDeck') paintSummaryAverageHint(root);
     buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
-    if (!direction || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || !outgoing.animate) return;
+    if (!motion) return;
     outgoing.classList.add('is-leaving');
     const ease = {duration:390,easing:'cubic-bezier(.24,.7,.25,1)'};
+    if (resizeStage && heightBefore > 0) {
+      const heightAfter = resizeStage.getBoundingClientRect().height;
+      if (heightAfter > 0 && Math.abs(heightAfter - heightBefore) > 0.5) {
+        resizeStage.setAttribute('data-resizing','');
+        // Keep the top edge still. With no fill, the active card owns the height again after the animation.
+        const resizing = resizeStage.animate([{height:heightBefore+'px'},{height:heightAfter+'px'}],ease);
+        resizing.onfinish = () => resizeStage.removeAttribute('data-resizing');
+      }
+    }
     const fly = outgoing.animate(summaryDeckArc(outgoing.offsetWidth,direction,dragged),ease);
     incoming.animate([
       {transform:summaryDeckTransform(-direction*14,17,-direction*2,.96),opacity:.78},
@@ -17492,7 +17504,7 @@ function settlementRowsSignature(rows) {
     if (payerArr.length >= 1) {
       const [topName, topVal] = payerArr[0];
       rows.push({
-        icon: '💪',
+        icon: '💪🏻',
         label: en ? `Paid the most: ${participantText(topName)}` : `ออกเงินมากสุด: ${participantText(topName)}`,
         value: baht(topVal, 0)
       });
