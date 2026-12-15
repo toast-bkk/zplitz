@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.68.7">
+  <meta name="zplitz-build" content="v4.68.8">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -522,7 +522,7 @@
       overflow-y: auto;
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
-      overscroll-behavior-y: contain; /* กัน scroll ทะลุไปที่ body */
+      overscroll-behavior-y: none; /* ป้ายรีเฟรชขยับเอง พื้นเกรนกับหน้าไม่เด้ง */
       scroll-behavior: smooth;
       position: relative;
       background-image: var(--app-grain), var(--app-edge-tint);
@@ -530,9 +530,6 @@
       background-repeat: repeat, no-repeat, no-repeat;
       background-attachment: local, local, local;
     }
-    /* The History refresh indicator supplies its own motion; do not bounce
-       the scroll layer (including its local paper grain) under it. */
-    #appContent:has(> #view-history.active) { overscroll-behavior-y:none; }
     @media (forced-colors: active) { #appContent { background-image: none !important; } }
     /* Extra scroll room only while the in-page phone keypad covers the bottom. */
     #appContent::after {
@@ -2267,7 +2264,7 @@
       padding:0; margin:auto; border:0; overflow:visible; background:transparent; color:var(--text);
     }
     html.dark dialog#historyReceipt {
-      --receipt-stock:#2e261e; --receipt-edge:rgba(206,173,132,.29);
+      --receipt-stock:#232425; --receipt-edge:rgba(194,198,205,.23);
       --receipt-fiber-opacity:.57;
     }
     /* WebKit may briefly focus a dialog container when leaving its nested photo viewer. */
@@ -21310,16 +21307,6 @@ function settlementRowsSignature(rows) {
     if (!scroller) return;
 
     let historyPull = null, historyClaimed = false, startX = 0, startAt = 0;
-    // Scope the non-passive fallback to History. Only intercept a clear
-    // downward pull at the top; native scrolling and horizontal swipes stay live.
-    document.getElementById('view-history')?.addEventListener('touchmove', event => {
-      if (!ptrPulling || !historyPull || !event.cancelable || event.touches.length !== 1 ||
-          scroller.scrollTop > 0 || event.target.closest?.('.history-chat-swipeable.zchat-swiping')) return;
-      const touch = event.touches[0];
-      const dy = touch.clientY-ptrStartY, dx = Math.abs(touch.clientX-startX);
-      if (!historyClaimed && Date.now()-startAt > 320 && window.getSelection()?.isCollapsed === false) return;
-      if (dy > 4 && dy > dx*1.2) event.preventDefault();
-    },{passive:false});
 
     const releaseHistoryPull = () => {
       historyPull?.classList.remove('zp-history-pulling');
@@ -21363,12 +21350,17 @@ function settlementRowsSignature(rows) {
       }
       ptrCurrentY = e.touches[0].clientY;
       const distance = ptrCurrentY - ptrStartY;
-      if ((historyPull && !historyClaimed) || e.target.closest?.('.history-chat-swipeable')) {
-        const horizontal = Math.abs(e.touches[0].clientX - startX);
-        if (horizontal > 12 && horizontal > Math.abs(distance)) { cancelPull(); return; }
+      const horizontal = Math.abs(e.touches[0].clientX - startX);
+      if (horizontal > 12 && horizontal > Math.abs(distance)) { cancelPull(); return; }
+      if (scroller.scrollTop > 5) { cancelPull(); return; }
+      // Suppress WebKit's native rubber band only for a downward pull at the top.
+      // Upward drags still scroll normally; the History swipe actions still win.
+      if (distance > 4 && distance > horizontal*1.2 && scroller.scrollTop <= 0 && e.cancelable) {
+        const deliberateSelection = historyPull && !historyClaimed && Date.now()-startAt > 320 &&
+          window.getSelection()?.isCollapsed === false;
+        if (!deliberateSelection) e.preventDefault();
       }
-      if (historyPull && scroller.scrollTop > 5) { cancelPull(); return; }
-      if (historyClaimed && distance <= 10) {
+      if (distance <= 10) {
         ptrTriggered = false;
         document.getElementById('ptrIndicator').style.opacity = '0';
       }
@@ -21398,7 +21390,7 @@ function settlementRowsSignature(rows) {
           ptrTriggered = false;
         }
       }
-    }, { passive: true });
+    }, { passive: false });
 
     scroller.addEventListener('touchend', () => {
       if (!ptrPulling) return;
