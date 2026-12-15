@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.65.5">
+  <meta name="zplitz-build" content="v4.65.6">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -858,6 +858,16 @@
     }
     html.zp-native-keyboard.zp-inline-keyboard #appContent::after {
       height:calc(var(--zp-number-pad-room,0px) + var(--zp-keyboard-covered-depth,0px));
+    }
+    /* Safari can expose the root canvas and scroll-pane background behind
+       its accessory bar, outside the fixed chat and visual viewport. Match
+       those layers to the composer as soon as the draft receives focus. */
+    @media (pointer:coarse) {
+      html:has(#view-chat.active #zchatDraft:focus),
+      html:has(#view-chat.active #zchatDraft:focus) body,
+      html:has(#view-chat.active #zchatDraft:focus) #appContent {
+        background:var(--surface);
+      }
     }
     /* Continue the focused composer color across the full width behind the
        system keyboard, even where landscape chat has side gutters. */
@@ -1846,8 +1856,16 @@
       scroll-padding-block: 6px;
       margin-bottom: clamp(6px, calc(var(--vv-height, 100dvh) * .04), 20px);
     }
-    /* While typing, keep the real page behind the dialog/keyboard instead of
-       applying the modal's dark full-screen scrim and blur. */
+    /* The dialog box follows the visual viewport, but its dim layer must
+       cover the whole page, including behind the keyboard accessory bar. */
+    #inputModalBackdrop {
+      display:none; position:fixed; inset:0; bottom:auto; z-index:89;
+      height:var(--zp-keyboard-full-height,100lvh);
+      pointer-events:none;
+      background:rgba(0,0,0,.50); -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px);
+    }
+    html.dark #inputModalBackdrop { background:rgba(0,0,0,.65); }
+    html.zp-native-keyboard:has(#inputModal:not(.hidden):not(.opacity-0)) #inputModalBackdrop { display:block; }
     html.zp-native-keyboard #inputModal.modal-overlay {
       background:transparent; -webkit-backdrop-filter:none; backdrop-filter:none;
     }
@@ -4113,6 +4131,7 @@
 </div>
 
 <!-- ===== Input Modal ===== -->
+<div id="inputModalBackdrop" aria-hidden="true"></div>
 <div id="inputModal" class="fixed inset-0 modal-overlay z-50 hidden items-center justify-center p-4 opacity-0 transition-opacity">
   <div class="rounded-2xl w-full max-w-sm p-5 shadow-strong modal-box">
     <h3 class="text-lg font-bold mb-4 text-main" id="inputModalTitle" tabindex="-1">...</h3>
