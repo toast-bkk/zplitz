@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.65.8">
+  <meta name="zplitz-build" content="v4.65.9">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4748,15 +4748,15 @@
 
   <div id="historyFilters" class="zp-static-control flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar"></div>
 
-  <div class="relative">
+  <form class="relative" autocomplete="off" onsubmit="event.preventDefault()">
     <i data-lucide="search" class="zp-static-control h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"></i>
     <input autocomplete="off" type="search" id="historySearch" oninput="updateHistoryUI()"
            class="w-full pl-9 pr-9 py-2 input-themed rounded-lg"
            data-i18n-placeholder="search" placeholder="ค้นหารายการ...">
-    <button onclick="clearHistorySearch()" id="clearSearchBtn" class="zp-static-control hidden absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full surface-2 text-soft">
+    <button type="button" onclick="clearHistorySearch()" id="clearSearchBtn" class="zp-static-control hidden absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full surface-2 text-soft">
       <i data-lucide="x" class="h-3 w-3"></i>
     </button>
-  </div>
+  </form>
 
   <div id="historyList" class="space-y-2"></div>
   <div class="bottom-spacer" style="height: 24px;"></div>
@@ -6932,6 +6932,23 @@
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   }
 
+  function isolateAppTextFields(container) {
+    // Each app-specific text field gets its own form, like the trip chat and
+    // Record note. Retain the actual inputs, labels and listeners; skip the
+    // in-app amount keypad and OS date/time controls.
+    if (!container) return;
+    for (const field of container.querySelectorAll('textarea, input:is([type="text"],[type="search"],[type="url"],:not([type]))')) {
+      if (field.form || field.closest('form') || field.matches('[data-zp-number-pad], [inputmode="none"], [inputmode="decimal"], [inputmode="numeric"]')) continue;
+      const group = field.parentElement?.matches('label') ? field.parentElement : field;
+      const form = document.createElement('form');
+      form.autocomplete = 'off';
+      form.style.minWidth = '0';
+      form.addEventListener('submit', event => event.preventDefault());
+      field.autocomplete = 'off';
+      group.before(form);
+      form.append(group);
+    }
+  }
   function toggleModal(id, show) {
     if(!show && id==='confirmModal'){
       if(paidPhotoConfirm?.committing)return;
@@ -6940,6 +6957,7 @@
     const modal = document.getElementById(id);
     if (!show && id === 'inputModal' && _calcActiveInput && modal.contains(_calcActiveInput)) hideCalcStrip();
     if (show) {
+      if (id === 'inputModal') isolateAppTextFields(document.getElementById('inputModalBody'));
       modal.classList.remove('hidden');
       modal.classList.add('flex');
       void modal.offsetWidth;
