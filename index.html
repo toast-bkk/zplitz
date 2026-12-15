@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.67.4">
+  <meta name="zplitz-build" content="v4.67.5">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2820,6 +2820,19 @@
     #statsGrid #statClockCard[hidden], .summary-average-status[hidden] { display:none !important; }
     #statsGrid:not([data-show-clock="true"]) :is(#summaryAverageDeck,#summaryAverageDeck > .summary-deck-stack,#summaryAverageStage) { display:contents; }
     #summaryAverageDeck { min-width:0; }
+    /* Measure both cards in the same grid cell. Switching the front card
+       must not resize this row or move the analytics below it. */
+    #statsGrid[data-show-clock="true"] #summaryAverageDeck,
+    #statsGrid[data-show-clock="true"] #summaryAverageDeck > .summary-deck-stack {
+      display:flex; flex-direction:column;
+    }
+    #statsGrid[data-show-clock="true"] #summaryAverageDeck > .summary-deck-stack { flex:1; }
+    #statsGrid[data-show-clock="true"] #summaryAverageStage {
+      flex:1; display:grid; grid-template-columns:minmax(0,1fr); overflow-anchor:none;
+    }
+    #statsGrid[data-show-clock="true"] #summaryAverageStage > .summary-deck-card {
+      grid-area:1/1; position:relative; inset:auto;
+    }
     #summaryAverageStage:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
     .summary-average-status { display:flex; gap:5px; justify-content:center; align-items:center; margin-top:5px; color:var(--text-2); font-size:.66rem; }
     .summary-average-status > span:first-child { width:12px; height:4px; border-radius:6px; background:linear-gradient(to right,var(--primary) 0 34%,transparent 34% 60%,var(--border) 60%); }
