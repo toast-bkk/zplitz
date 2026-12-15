@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.66.8">
+  <meta name="zplitz-build" content="v4.66.9">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1163,9 +1163,9 @@
       #view-chat .zchat-heading p { margin-top:0; }
       #view-chat .zchat-list { gap:8px; padding-block:7px; }
       #zchatForm { padding-block:4px; }
-      /* Leave the composer after the messages. On iPhone standalone, the
-         viewport can lag behind the keyboard; use a shallow fallback first,
-         then dock above the measured viewport's floating accessory row. */
+      /* Keep the full usable height for the message list while typing:
+         the composer can use the landscape width instead. The shallow
+         fallback keeps both visible while iOS reports a stale viewport. */
       html:has(#view-chat.active #zchatDraft:focus) body > :is(.app-header,nav.glass-nav),
       html.zp-native-keyboard:has(#view-chat.active) body > .app-header { visibility:hidden; }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active {
@@ -1177,16 +1177,25 @@
         --zchat-measured-typing-room:max(0px,calc(var(--vv-height,100dvh) - clamp(0px,calc(var(--vv-height,100dvh) - 88px),58px)));
       }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active > :is(.zchat-head,.zchat-pin-strip,.zchat-push-intro) { display:none; }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active > :is(#zchatList,#zchatForm) {
-        padding-inline:max(12px,env(safe-area-inset-left,0px)) max(12px,env(safe-area-inset-right,0px));
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active:has(#zchatForm:not([hidden])) {
+        display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
+        grid-template-rows:minmax(0,1fr);
       }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatForm {
-        flex:none; display:flex; flex-direction:column; margin-top:0;
-        max-height:min(78px,max(52px,calc(var(--zchat-typing-room) - 36px)));
-        overflow:auto; overscroll-behavior:contain; border-top:1px solid var(--zchat-line);
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active > .zchat-page-status-wrap {
+        position:absolute; inset:0 auto auto 0; width:55.55%;
+      }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatList {
+        grid-area:1/1; min-width:0; min-height:0;
+        padding-inline:max(12px,env(safe-area-inset-left,0px)) 9px;
+      }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatForm:not([hidden]) {
+        grid-area:1/2; min-width:0; min-height:0; align-self:stretch;
+        display:flex; flex-direction:column; margin-top:0; max-height:var(--zchat-typing-room);
+        overflow:auto; overscroll-behavior:contain; border-top:0; border-inline-start:1px solid var(--zchat-line);
+        padding-inline:9px max(12px,env(safe-area-inset-right,0px));
       }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatForm > .zchat-composer {
-        position:sticky; bottom:0; flex:none; gap:6px; background:var(--surface);
+        position:sticky; bottom:0; flex:none; gap:6px; margin-block:auto; background:var(--surface);
       }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatDraft { max-height:50px; padding-block:7px; }
     }
