@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.65.2">
+  <meta name="zplitz-build" content="v4.65.3">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -885,11 +885,11 @@
         --zp-landscape-content-left:max(8px,env(safe-area-inset-left,0px));
         /* Both stacks are at the corners, clear of a centered side cutout.
            Keep the original inset on particularly short screens. */
-        --zp-float-left:max(8px,calc(var(--zp-landscape-content-left) - clamp(0px,calc((100dvh - 320px) / 3),16px)));
-        --zp-float-bottom:max(8px,env(safe-area-inset-bottom,0px));
+        --zp-float-left:max(16px,calc(var(--zp-landscape-content-left) - clamp(0px,calc((100dvh - 320px) / 3),16px)));
+        --zp-float-bottom:max(12px,env(safe-area-inset-bottom,0px));
       }
       html:not(.zp-native-keyboard):not(.zp-web-pad-open) body > .app-header {
-        position:fixed; top:max(7px,env(safe-area-inset-top,0px)); left:var(--zp-float-left); right:auto;
+        position:fixed; top:max(11px,env(safe-area-inset-top,0px)); left:var(--zp-float-left); right:auto;
         width:46px; display:flex; flex-direction:column; align-items:stretch; gap:6px;
         padding:0; border:0; background:none; -webkit-backdrop-filter:none; backdrop-filter:none;
         z-index:46;
@@ -984,24 +984,23 @@
       #zchatNavGrid #recordWheel > .record-wheel-option {
         position:static; margin:0; width:100%; min-height:0;
       }
-      /* On taller phones four 44px targets can live in the outer corners;
-         leave the center-left sensor area empty. On short phones retain the
-         existing inset, since their corners do not have the same clearance. */
+      /* Keep the controls inside rounded display corners without pushing the
+         upper/lower stacks into the centered Dynamic Island lane. */
       @media (min-height:390px) {
         html {
-          --zp-float-left:8px;
-          --zp-float-bottom:max(8px,calc(env(safe-area-inset-bottom,0px) - 10px));
+          --zp-float-left:20px;
+          --zp-float-bottom:max(12px,calc(env(safe-area-inset-bottom,0px) - 10px));
           --zp-float-popup-offset:max(54px,calc(var(--zp-landscape-content-left) - var(--zp-float-left) + 8px));
         }
-        html:not(.zp-native-keyboard):not(.zp-web-pad-open) body > .app-header { gap:4px; }
+        html:not(.zp-native-keyboard):not(.zp-web-pad-open) body > .app-header { gap:3px; }
         body > .app-header .trip-pill { height:44px; }
         html:not(.zp-native-keyboard):not(.zp-web-pad-open) body > nav.glass-nav,
-        #zchatNavGrid:not(.zp-landscape-menu-open) { height:92px; }
+        #zchatNavGrid:not(.zp-landscape-menu-open) { height:91px; }
         #zpLandscapeMenuToggle, #zchatNavGrid > #recordWheelTrigger {
           min-height:44px; height:44px;
         }
         #zchatNavGrid .nav-fab-circle { height:44px; }
-        #zchatNavGrid > #recordWheelTrigger { bottom:48px; }
+        #zchatNavGrid > #recordWheelTrigger { bottom:47px; }
         #zchatNavGrid.zp-landscape-menu-open,
         #zchatNavGrid #recordWheel:not([hidden]) { left:var(--zp-float-popup-offset); }
         #zchatNavGrid.zp-landscape-menu-open > :is(#zpLandscapeMenuToggle,#recordWheelTrigger) {
