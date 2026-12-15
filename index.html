@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.64.4">
+  <meta name="zplitz-build" content="v4.64.5">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -850,6 +850,14 @@
        apply this treatment to portrait phones or full-size desktop/tablets. */
     @media (orientation:landscape) and (min-width:580px) and (max-height:520px) and (pointer:coarse) {
       html { --zp-landscape-rail:calc(60px + env(safe-area-inset-left,0px)); }
+      body > .app-header {
+        padding:2px max(9px,env(safe-area-inset-right,0px)) 2px 9px;
+        padding-top:max(2px,env(safe-area-inset-top,0px)); gap:6px;
+      }
+      body > .app-header .trip-pill {
+        flex:0 1 380px; min-height:44px; padding-block:2px; margin-inline:auto;
+      }
+      body > .app-header .header-icon-btn { width:44px; height:44px; }
       html:not(.zp-native-keyboard):not(.zp-web-pad-open) body {
         padding-left:var(--zp-landscape-rail);
       }
@@ -891,19 +899,28 @@
       #view-chat .zchat-heading p { margin-top:0; }
       #view-chat .zchat-list { gap:8px; padding-block:7px; }
       #zchatForm { padding-block:4px; }
-      html.zp-native-keyboard:has(#view-chat.active) body > .app-header { display:none; }
-      html.zp-native-keyboard #view-chat.active {
-        top:var(--vv-top,0px); height:var(--vv-height,100dvh);
+      /* Some iPhone standalone keyboards cover the page without immediately
+         resizing visualViewport. Showing the composer first on focus works
+         even while the viewport still incorrectly reports its full height. */
+      html:has(#view-chat.active #zchatDraft:focus) body > :is(.app-header,nav.glass-nav),
+      html.zp-native-keyboard:has(#view-chat.active) body > .app-header { visibility:hidden; }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active {
+        position:fixed; inset-inline:0; top:var(--vv-top,0px); z-index:44; overflow:hidden;
+        height:var(--vv-height,100dvh);
       }
-      html.zp-native-keyboard #view-chat.active > :is(.zchat-head,.zchat-pin-strip,.zchat-push-intro) { display:none; }
-      html.zp-native-keyboard #zchatForm {
-        display:flex; flex-direction:column;
-        max-height:min(88px,var(--vv-height,100dvh)); overflow:auto;
+      html:not(.zp-native-keyboard):has(#view-chat.active #zchatDraft:focus) #view-chat.active {
+        height:min(110px,var(--vv-height,100dvh));
       }
-      html.zp-native-keyboard #zchatForm > .zchat-composer {
-        position:sticky; bottom:0; flex:none; gap:6px; background:var(--surface);
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active > :is(.zchat-head,.zchat-pin-strip,.zchat-push-intro) { display:none; }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatForm {
+        order:-2; flex:none; display:flex; flex-direction:column;
+        max-height:min(83px,var(--vv-height,100dvh)); overflow:auto;
+        border-top:0; border-bottom:1px solid var(--zchat-line);
       }
-      html.zp-native-keyboard #zchatDraft { max-height:50px; padding-block:7px; }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatForm > .zchat-composer {
+        order:-1; position:sticky; top:0; flex:none; gap:6px; background:var(--surface);
+      }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatDraft { max-height:50px; padding-block:7px; }
     }
     #zchatChooseName { justify-self:start; }
     #zchatToggle:disabled + .pool-switch-slider { opacity:.5; cursor:not-allowed; }
@@ -12337,6 +12354,11 @@ function settlementRowsSignature(rows) {
     paintTripChatIdentity();
   }
   let tripChatKeyboardWasOpen=false, tripChatKeepLatestUntil=0, tripChatMeasureFrame=0;
+  function tripChatKeyboardOpen(){
+    return document.documentElement.classList.contains('zp-native-keyboard') ||
+      (document.activeElement===tc('zchatDraft') &&
+       matchMedia('(orientation:landscape) and (min-width:580px) and (max-height:520px) and (pointer:coarse)').matches);
+  }
   function cancelTripChatTail(){
     tripChatKeepLatestUntil=0;
     if(tripChatWatch)tripChatWatch.sentScroll=null;
@@ -12347,7 +12369,7 @@ function settlementRowsSignature(rows) {
   function tripChatMeasure(){
     const root=document.documentElement;
     const visible=tripChatTabOpen();
-    const open=visible && root.classList.contains('zp-native-keyboard');
+    const open=visible && tripChatKeyboardOpen();
     const sent=visible && tripChatWatch?.sentScroll;
     if(sent?.closeWithKeyboard && !open && tripChatKeyboardWasOpen){
       sent.closeWithKeyboard=false;
@@ -12370,7 +12392,7 @@ function settlementRowsSignature(rows) {
         tripChatMeasureFrame=0;
         const list=tc('zchatList');
         if(list && tripChatTabOpen() && (tripChatFollowingSent() ||
-           (root.classList.contains('zp-native-keyboard') && Date.now()<tripChatKeepLatestUntil))){
+           (tripChatKeyboardOpen() && Date.now()<tripChatKeepLatestUntil))){
           list.scrollTop=list.scrollHeight;
         }
       });
@@ -13533,8 +13555,7 @@ function settlementRowsSignature(rows) {
         ...(memberId?{memberId}:{}),...(card?{card}:{}),...(cardOnly?{cardOnly:true}:{}),...(photoOnly?{photoOnly:true}:{})}};
       tripChatPending.set(w.id,draft);
     }
-    const sentScroll={key:draft.ref.key,until:0,closeWithKeyboard:
-      document.documentElement.classList.contains('zp-native-keyboard')};
+    const sentScroll={key:draft.ref.key,until:0,closeWithKeyboard:tripChatKeyboardOpen()};
     w.busy=true;tripChatSetPhase(tripChatPhase);
     try{
       if(picture){
@@ -14473,7 +14494,10 @@ function settlementRowsSignature(rows) {
         new ResizeObserver(()=>{if(tripChatFollowingSent())tripChatMeasure();detectTripChatReceipts(tripChatWatch);}).observe(list);
       }
     }
-    tc('zchatDraft')?.addEventListener('input',paintTripChatIdentity);
+    const draftInput=tc('zchatDraft');
+    draftInput?.addEventListener('input',paintTripChatIdentity);
+    draftInput?.addEventListener('focus',tripChatMeasure);
+    draftInput?.addEventListener('blur',()=>requestAnimationFrame(tripChatMeasure));
     const send=tc('zchatSend');
     // Keep an already focused composer active on a tap. The normal click
     // submits the form; don't refocus after the asynchronous send, since
