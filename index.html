@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.64.2">
+  <meta name="zplitz-build" content="v4.64.3">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -12763,9 +12763,13 @@ function settlementRowsSignature(rows) {
       }
     }
   }
+  function cancelTripChatReceiptPoll(w){
+    if(!w)return;
+    clearTimeout(w.readSendTimer);w.readSendTimer=null;w.readSendDueAt=null;
+  }
   function clearTripChatReceiptTimers(w){
-    clearTimeout(w?.readSenseTimer);clearTimeout(w?.readSendTimer);clearTimeout(w?.readEntryTimer);
-    if(w){w.readSenseTimer=null;w.readSendTimer=null;w.readEntryTimer=null;w.readViewActive=false;w.readMotionWarm=false;}
+    clearTimeout(w?.readSenseTimer);cancelTripChatReceiptPoll(w);clearTimeout(w?.readEntryTimer);
+    if(w){w.readSenseTimer=null;w.readEntryTimer=null;w.readViewActive=false;w.readMotionWarm=false;}
   }
   function syncTripChatPinOnEntry(w){
     if(!canPageTripChat(w)){if(w){w.readViewActive=false;w.readMotionWarm=false;}return;}
@@ -12907,19 +12911,27 @@ function settlementRowsSignature(rows) {
     },zchatReadSense);
   }
   function queueTripChatReceiptPoll(w){
-    if(!tripChatReadState(w) || w.readSendTimer || w.pinWriting || w.pinFetch)return;
-    const live=tripChatReadSocketOpen(w);
-    const interval=live?(w.readDirty || w.reads?.pending.size?zchatReadUrgentGap:zchatReadLiveInterval):
+    if(!tripChatReadState(w) || w.pinWriting || w.pinFetch)return;
+    const live=tripChatReadSocketOpen(w),urgent=live && (w.readDirty || w.reads?.pending.size);
+    const interval=live?(urgent?zchatReadUrgentGap:zchatReadLiveInterval):
       w.readFailures?Math.min(zchatReadFast,6000):zchatReadFast;
+    const now=Date.now();
     const minWait=Math.max(interval,w.readBackoff||0);
+    const delay=Math.max(300,minWait-(now-(w.pinCheckedAt||0)),tripChatLiveBudgetWait(w,now));
+    const due=now+delay;
+    // A live event can replace a slower fallback, but later events must not
+    // push the current deadline back or start an additional request.
+    if(w.readSendTimer!=null && (!urgent || due>=w.readSendDueAt))return;
+    cancelTripChatReceiptPoll(w);
+    w.readSendDueAt=due;
     w.readSendTimer=setTimeout(()=>{
-      w.readSendTimer=null;
-      if(!tripChatReadState(w))return;
-      if(w.pinWriting || w.pinFetch)return;
+      w.readSendTimer=null;w.readSendDueAt=null;
+      if(!tripChatReadState(w) || w.pinWriting || w.pinFetch)return;
       // One bounded, debounced fetch after a live event, not constant polling.
-      // Without a socket retain the previous rate and foreground sync.
+      // If the connection dropped after queuing, use the normal fallback pace.
+      if(live && !tripChatReadSocketOpen(w))return queueTripChatReceiptPoll(w);
       refreshTripChatPin(w,true);
-    },Math.max(300,minWait-(Date.now()-(w.pinCheckedAt||0)),tripChatLiveBudgetWait(w)));
+    },delay);
   }
   function collectTripChatReceiptRequest(w){
     const state=tripChatReadState(w);
@@ -13113,8 +13125,8 @@ function settlementRowsSignature(rows) {
     clearTimeout(w.pinTimer);
     const wait=Math.max(Math.max(force?0:zchatPinEvery,w.readBackoff||0)-(Date.now()-(w.pinCheckedAt||0)),tripChatLiveBudgetWait(w));
     if(wait>0){w.pinTimer=setTimeout(()=>refreshTripChatPin(w,force),wait);return;}
-    clearTimeout(w.readSendTimer);clearTimeout(w.readEntryTimer);
-    w.readSendTimer=null;w.readEntryTimer=null;
+    cancelTripChatReceiptPoll(w);clearTimeout(w.readEntryTimer);
+    w.readEntryTimer=null;
     w.pinCheckedAt=Date.now();
     w.pinFetch=(async()=>{
       if(!await zchatPinSupported() || !canPageTripChat(w))return;
