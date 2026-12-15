@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.68.4">
+  <meta name="zplitz-build" content="v4.68.5">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1445,12 +1445,16 @@
     .zchat-offline-photos .zphoto-bubble { width:100%; margin:0; }
     #zphotoViewer { padding:52px 12px 16px; margin:auto; inset:0; background:transparent; color:white; border:none; max-width:100vw; max-height:100dvh; }
     #zphotoViewer::backdrop { background:rgba(12,10,9,.93); }
-    #zphotoFull { display:block; margin:auto; max-width:calc(100vw - 24px); max-height:calc(100dvh - 72px); object-fit:contain;
-      touch-action:pinch-zoom; transform:translateY(var(--zphoto-swipe-y,0px)); transition:transform 160ms ease-out; }
-    #zphotoFull[data-swiping] { transition:none; }
-    @media (prefers-reduced-motion:reduce) { #zphotoFull { transition:none; } }
-    #zphotoViewer:focus, #zphotoFull:focus { outline:none; }
-    #zphotoClose:focus-visible { outline:2px solid #d1c8bc; outline-offset:2px; }
+    #zphotoFull { display:block; margin:auto; max-width:calc(100vw - 24px); max-height:calc(100dvh - 72px); object-fit:contain; }
+    :is(#zphotoFull,.receipt-photo-full img) {
+      touch-action:pinch-zoom; transform:translateY(var(--zphoto-swipe-y,0px)); transition:transform 160ms ease-out;
+    }
+    :is(#zphotoFull,.receipt-photo-full img)[data-swiping] { transition:none; }
+    @media (prefers-reduced-motion:reduce) { :is(#zphotoFull,.receipt-photo-full img) { transition:none; } }
+    #zphotoViewer:focus, :is(#zphotoFull,.receipt-photo-full img):focus { outline:none; }
+    #zphotoClose:focus-visible, dialog.receipt-photo-full button:focus-visible {
+      outline:2px solid #d1c8bc; outline-offset:2px;
+    }
     #zphotoClose {
       position:absolute; inset:4px 12px auto auto; min-width:44px; min-height:44px; border-radius:50%;
       background:#3a352f; font-size:23px; line-height:1; color:white;
@@ -2269,9 +2273,8 @@
     }
     /* WebKit may briefly focus a dialog container when leaving its nested photo viewer. */
     dialog#historyReceipt:focus, dialog.receipt-photo-full:focus { outline:none; }
-    .receipt-photo-thumb:focus-visible, .receipt-photo-full button:focus-visible {
-      outline:2px solid var(--primary); outline-offset:2px;
-    }
+    .receipt-photo-thumb { -webkit-tap-highlight-color:transparent; }
+    .receipt-photo-thumb:focus-visible { outline:2px solid var(--text-2); outline-offset:2px; }
     #historyReceipt:not([open]) { display:none; }
     #historyReceipt::backdrop { background:rgba(22,17,13,.55); animation:receiptFadeIn 220ms ease-out both; }
     #historyReceipt.has-folded::backdrop { animation:none; }
@@ -11948,7 +11951,7 @@ function settlementRowsSignature(rows) {
     });
   }
   function closeZPhoto() { tc('zphotoViewer')?.close(); }
-  function initZPhotoSwipe(view, img) {
+  function installExpandedPhotoSwipe(view, img, close) {
     if (!view || !img) return;
     let touch = null;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -11982,7 +11985,7 @@ function settlementRowsSignature(rows) {
       const dx = Math.abs(event.clientX-touch.x), dy = event.clientY-touch.y;
       const dismiss = touch.down && !zoomed() && dy >= 64 && dy > dx*1.25;
       reset();
-      if (dismiss) closeZPhoto();
+      if (dismiss) close();
     });
     ['pointercancel','lostpointercapture'].forEach(type=>img.addEventListener(type,event=>{
       if (touch?.id === event.pointerId) reset();
@@ -12791,21 +12794,26 @@ function settlementRowsSignature(rows) {
       }
     });
   }
-  function showReceiptPhotoFull(src,returnTo){
+  function showReceiptPhotoFull(src,returnTo,pointerOpened=false){
     const view=document.createElement('dialog');
     view.className='receipt-photo-full';
     view.ariaLabel=zchatCopy('รูปแนบเต็มจอ','Full-size attachment');
     const close=document.createElement('button'), img=document.createElement('img');
-    close.type='button';close.textContent='×';close.autofocus=true;close.ariaLabel=zchatCopy('ปิดรูป','Close photo');
+    close.type='button';close.textContent='×';close.ariaLabel=zchatCopy('ปิดรูป','Close photo');
     img.src=src;img.alt=zchatCopy('รูปแนบรายการ','Record attachment');
-    close.onclick=()=>view.close();
-    view.addEventListener('click',event=>{if(event.target===view)view.close();});
+    img.autofocus=true;img.tabIndex=-1;img.draggable=false;
+    const restoreFocus = pointerOpened ? returnTo?.closest('#historyReceipt')?.querySelector('#historyReceiptTitle') : returnTo;
+    if(pointerOpened)restoreFocus?.focus({preventScroll:true});
+    const dismiss=()=>{if(view.open)view.close();};
+    close.onclick=dismiss;
+    view.addEventListener('click',event=>{if(event.target===view)dismiss();});
     view.addEventListener('close',()=>{
       view.remove();
-      if(returnTo?.isConnected && returnTo.closest('#historyReceipt')?.open)
-        returnTo.focus({preventScroll:true});
+      if(restoreFocus?.isConnected && restoreFocus.closest('#historyReceipt')?.open)
+        restoreFocus.focus({preventScroll:true});
     },{once:true});
-    view.append(close,img);document.body.append(view);view.showModal();
+    installExpandedPhotoSwipe(view,img,dismiss);
+    view.append(img,close);document.body.append(view);view.showModal();
     return view;
   }
   function attachReceiptPhotoView(dialog,photo){
@@ -12815,11 +12823,11 @@ function settlementRowsSignature(rows) {
     let src=null, full=null, loading=false;
     const active=()=>dialog.open && !control.signal.aborted &&
       !screenPinGate && String(appState.activeTripId)===trip && screenUnlocked(screenTrip(appState,trip));
-    const load=async()=>{
+    const load=async(event)=>{
       if(!active() || loading)return;
       const online=isOnline();
       if(src && online){
-        if(zphotoProvider(trip))full=showReceiptPhotoFull(src,button);
+        if(zphotoProvider(trip))full=showReceiptPhotoFull(src,button,event?.detail>0);
         return;
       }
       const previous=src;
@@ -12828,7 +12836,7 @@ function settlementRowsSignature(rows) {
         if(!previous)button.textContent=zchatCopy('กำลังโหลดรูป…','Loading photo…');
         const b=await readZPhotoView(trip,photo,control.signal);
         if(!active() || online!==isOnline())return;
-        if(previous && previous===src){full=showReceiptPhotoFull(src,button);return;}
+        if(previous && previous===src){full=showReceiptPhotoFull(src,button,event?.detail>0);return;}
         const url=URL.createObjectURL(b), img=document.createElement('img');
         img.src=url;img.alt=zchatCopy('แตะดูรูปแนบเต็มจอ','Open full-size attachment');
         try{await img.decode();}catch(e){URL.revokeObjectURL(url);throw e;}
@@ -15212,7 +15220,7 @@ function settlementRowsSignature(rows) {
     initPaidPhotoConfirm();
     tc('zphotoAccess')?.addEventListener('close',()=>{const f=tc('zphotoAccessCode');f.value='';f.readOnly=false;});
     const photoDialog=tc('zphotoViewer');
-    initZPhotoSwipe(photoDialog,tc('zphotoFull'));
+    installExpandedPhotoSwipe(photoDialog,tc('zphotoFull'),closeZPhoto);
     photoDialog?.addEventListener('close',()=>{
       tc('zphotoFull').removeAttribute('src');
       if(zphotoViewerUrl)URL.revokeObjectURL(zphotoViewerUrl);
