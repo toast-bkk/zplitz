@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.68.3">
+  <meta name="zplitz-build" content="v4.68.4">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2253,17 +2253,19 @@
     .history-receipt-trigger:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
     .expense-slip-close:focus-visible, .expense-slip-edit:focus-visible { outline:2px solid var(--text-2); outline-offset:-3px; }
     dialog#historyReceipt {
-      --receipt-stock:#fffdf6; --receipt-stock-bottom:#f8f2e7; --receipt-edge:rgba(118,88,54,.22);
+      --receipt-stock:#fffaf1; --receipt-stock-bottom:#f0e6d7; --receipt-edge:rgba(118,88,54,.25);
       --receipt-fold-shadow:#e9ded0;
-      --receipt-fiber-opacity:.34;
-      --receipt-fiber-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.61 .86' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .47 0 0 0 0 .35 0 0 0 0 .23 0 0 0 .44 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23f)'/%3E%3C/svg%3E");
+      --receipt-fiber-opacity:.84;
+      --receipt-pulp-light:rgba(255,255,250,.48); --receipt-pulp-shade:rgba(147,106,62,.10);
+      --receipt-fiber-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20128%20128'%20fill='none'%20stroke-width='.51'%20stroke-linecap='round'%3E%3Cdefs%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='.71'%20numOctaves='3'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3C/filter%3E%3C/defs%3E%3Cpath%20d='M0%200h128v128H0z'%20fill='%23888'%20filter='url%28%23n%29'%20opacity='.095'/%3E%3Cpath%20d='M78%2055q0.05%201.4%200.1%202.8M57%2057q0.95%201.4%201.9%202.7M32%20100q-0.95%200.6%20-1.9%201.1M106%2063q-1.05%201.9%20-2.1%203.7M66%2093q0.7%201.1%201.4%202.2M35%2066q1.05%200.3%202.1%200.6M74%2012q0.05%200.6%200.1%201.2M34%2074q-0.45%201.8%20-0.9%203.6M32%20120q-0.45%200.6%20-0.9%201.2M118%207q1.15%200.3%202.3%200.6M58%20105q-0.7%200.8%20-1.4%201.5M121%2063q0.9%201.9%201.8%203.8M111%2084q-0%201.5%20-0%202.9M117%2054q0.55%200.4%201.1%200.7M47%20119q0.85%200.9%201.7%201.8M49%2093q1%200.5%202%200.9M47%2052q-0.8%200.4%20-1.6%200.8M9%2087q0.75%200.4%201.5%200.8M80%2079q0.4%201.5%200.8%202.9M82%2087q1.3%201.2%202.6%202.3M48%2077q1.25%200.3%202.5%200.6M61%20110q0.7%201.0%201.4%201.9M21%20105q-0.6%201.0%20-1.2%202M56%2048q0.95%201.4%201.9%202.7M63%2046q-0.5%201.5%20-1%202.9M13%2035q-0.95%201.7%20-1.9%203.3M6%20114q1.2%201.1%202.4%202.2M51%2010q0.8%201.4%201.6%202.7M45%206q0.25%201.2%200.5%202.4M16%20120q1.3%201.8%202.6%203.6M60%2050q0.25%200.7%200.5%201.3M25%2055q-0%201.1%20-0%202.2M80%2086q0.3%201.3%200.6%202.5M59%2024q0.35%201.1%200.7%202.2M35%2014q-0.45%201.4%20-0.9%202.8M61%20110q-0.15%200.3%20-0.3%200.6M76%2079q1.1%201.1%202.2%202.1M63%20107q0.4%200.7%200.8%201.4M95%2086q0.1%200.6%200.2%201.2M118%2026q0.7%201.0%201.4%202M91%2052q-0.15%200.8%20-0.3%201.5M79%2033q0.8%201.7%201.6%203.4M67%2088q-0.5%201.1%20-1%202.2M23%2072q-0.1%201.2%20-0.2%202.3M54%20119q1.05%200.7%202.1%201.3M102%2032q-0.85%200.5%20-1.7%200.9M91%2052q-0.35%200.6%20-0.7%201.2M85%208q-0.8%201.1%20-1.6%202.2M96%20115q0.2%200.8%200.4%201.6M24%20113q-0.05%201.7%20-0.1%203.3M106%2080q1.35%201.7%202.7%203.3M123%20113q0.9%201.1%201.8%202.1M81%2029q0.2%200.3%200.4%200.6M112%20103q-0.8%201.7%20-1.6%203.3M45%2073q0.75%200.3%201.5%200.6M19%20111q-0.1%201.5%20-0.2%203M105%2029q1%201.7%202%203.4M42%2079q-0.6%201.0%20-1.2%202M45%2036q-0.45%201.2%20-0.9%202.4M15%2036q1.05%201.0%202.1%201.9M106%20104q-0.3%201.3%20-0.6%202.5M121%2066q0.25%201.7%200.5%203.3M64%2092q0.85%201.5%201.7%203M28%2064q-0.75%201.8%20-1.5%203.6M58%2041q-0.45%200.6%20-0.9%201.1M17%2013q0.95%201.2%201.9%202.3M72%2039q-1%200.4%20-2%200.7M91%2036q0.45%201.3%200.9%202.6M98%20119q0.65%201.8%201.3%203.5M69%2032q-0.55%201.3%20-1.1%202.6M8%2037q0.15%201.9%200.3%203.8M24%2033q-0%200.8%20-0%201.5M34%20121q-0.5%201.1%20-1%202.2M11%20114q-0.1%200.5%20-0.2%201M70%2092q-0.45%200.6%20-0.9%201.2M5%2038q1.3%201.9%202.6%203.7M91%2035q0.5%201.3%201%202.5M7%20120q-1.05%200.3%20-2.1%200.6M86%20107q0.9%201.0%201.8%202M111%2071q0.75%200.4%201.5%200.7M33%2053q0.6%200.8%201.2%201.6M45%2078q1.05%200.8%202.1%201.5M20%2030q0.05%201.8%200.1%203.5M122%2020q0.75%201.2%201.5%202.4M107%2031q1.2%201.2%202.4%202.4M85%2052q-0.6%200.4%20-1.2%200.7M47%20106q-0.55%201.2%20-1.1%202.3M34%20102q1.05%201.3%202.1%202.6M33%2024q0%201.1%200%202.1M38%2068q0.2%201.8%200.4%203.6M45%20107q-0.85%200.7%20-1.7%201.3M109%20101q-0.15%201.6%20-0.3%203.2M77%2048q-0.35%201.1%20-0.7%202.2M116%2052q-0.55%201.0%20-1.1%202M34%2089q1.1%201.1%202.2%202.2M62%2016q-0.3%201.0%20-0.6%202M63%2018q0.7%201.4%201.4%202.7M43%2073q-1.05%201.7%20-2.1%203.4M6%20112q-1%200.8%20-2%201.5M65%208q0.5%200.9%201%201.7M102%2092q0.45%200.7%200.9%201.3M24%2026q-0.8%201.0%20-1.6%201.9M118%20106q-0.85%201.0%20-1.7%201.9M87%2045q0.9%200.9%201.8%201.7M21%2017q0.55%200.5%201.1%200.9M33%2099q0.45%200.6%200.9%201.1M56%2071q1.3%201.6%202.6%203.1M119%207q1.3%200.8%202.6%201.5M37%2045q0.2%200.4%200.4%200.7M76%2029q-0.95%200.7%20-1.9%201.4M114%2058q-0.85%201.8%20-1.7%203.6M28%2048q-0.1%200.4%20-0.2%200.7M64%20101q0.15%201.4%200.3%202.8M96%20117q-0.55%201.0%20-1.1%202M106%20103q-0.55%201.8%20-1.1%203.6M41%2027q1.25%201.6%202.5%203.2M123%2035q1.3%201.6%202.6%203.2M20%2098q0.8%201.9%201.6%203.7M48%2025q1.4%201.0%202.8%202M4%2064q1.15%200.8%202.3%201.6'%20stroke='%23855b37'%20opacity='0.18'/%3E%3Cpath%20d='M48%2013q-0.2%200.5%20-0.4%200.9M51%2059q1.2%201.9%202.4%203.7M44%2059q1.3%201.9%202.6%203.7M98%206q-0.05%201.0%20-0.1%201.9M5%2087q-0.85%200.7%20-1.7%201.4M48%2083q0.9%201.2%201.8%202.4M52%2082q0.95%201.0%201.9%202M64%2082q-0.65%200.8%20-1.3%201.6M107%2070q-0.9%201.0%20-1.8%202M109%2038q0.4%201.3%200.8%202.6M86%2081q0.15%200.4%200.3%200.8M112%2065q-0.7%201.8%20-1.4%203.5M5%2067q-0.75%201.4%20-1.5%202.8M6%2027q-1%201.9%20-2%203.8M75%2045q0.15%200.6%200.3%201.2M10%2076q-0.35%201.4%20-0.7%202.8M4%2018q-0.2%200.7%20-0.4%201.3M53%2053q0.6%200.8%201.2%201.5M52%2059q1.2%201.8%202.4%203.5M11%2017q1.25%200.4%202.5%200.7M7%2051q0.5%200.3%201%200.6M120%2024q-0.2%201.6%20-0.4%203.1M27%2064q0.2%201.9%200.4%203.7M73%2079q-0.25%200.3%20-0.5%200.6M30%2079q-0.7%201.4%20-1.4%202.8M92%2022q0.4%200.8%200.8%201.5M95%20103q-0.2%201.5%20-0.4%203M82%20118q0.95%201.4%201.9%202.8M120%2091q1%201.4%202%202.8M102%2017q0.45%201.2%200.9%202.3M77%2018q0.6%200.9%201.2%201.7M114%2031q-0.65%200.3%20-1.3%200.6M35%2018q1.25%200.6%202.5%201.1M78%20102q1%201.4%202%202.7M83%2095q-0.9%201.7%20-1.8%203.3M11%2075q0.4%200.3%200.8%200.6M16%20115q1.25%201.0%202.5%201.9M67%2066q0.6%200.8%201.2%201.6M77%2010q0.45%201.8%200.9%203.5M102%2036q0.45%201.7%200.9%203.4M76%2068q-0.6%201.6%20-1.2%203.2M16%2059q-0.45%200.6%20-0.9%201.2M57%2054q-1%200.9%20-2%201.8M64%206q1.15%200.4%202.3%200.7M116%20120q0.3%201.1%200.6%202.2M113%2030q-0.45%200.4%20-0.9%200.8M48%204q1.05%201.1%202.1%202.1M54%2039q1.3%200.8%202.6%201.5M6%206q-1.05%201.2%20-2.1%202.3M21%2055q0.35%201.1%200.7%202.2M112%2036q-0.95%201.0%20-1.9%202M52%2020q-0.25%200.9%20-0.5%201.7M88%2018q-1%201.5%20-2%203M122%2095q0.3%201.4%200.6%202.7M77%205q1.4%201.3%202.8%202.6M105%20113q1.05%201.4%202.1%202.8M39%2012q-0%200.4%20-0%200.8M88%2086q-1%200.8%20-2%201.5M5%207q1.1%200.5%202.2%201M86%2099q1.15%201.8%202.3%203.6M41%2099q-0.3%201.2%20-0.6%202.3M57%2055q0.6%201.6%201.2%203.1M91%2079q-0.4%201.0%20-0.8%202M113%2050q0.45%201.0%200.9%201.9M25%2059q0.75%201.8%201.5%203.5M19%2012q0.3%201.8%200.6%203.5M62%20100q0.6%200.5%201.2%200.9M17%2067q0.55%201.1%201.1%202.1M55%20111q1%200.5%202%200.9M46%2011q-0.8%200.6%20-1.6%201.1M28%20111q1.15%200.4%202.3%200.8M29%2072q-0.55%200.4%20-1.1%200.8M4%20116q0.7%200.7%201.4%201.4M87%2098q0.6%201.8%201.2%203.5M122%2098q-0.25%201.7%20-0.5%203.4M72%2090q0.5%200.8%201%201.5M108%2067q-0.3%201.4%20-0.6%202.7M71%2015q-1.05%201.8%20-2.1%203.5M111%20103q-0.3%200.8%20-0.6%201.6M69%2069q-1.05%201.7%20-2.1%203.3M45%20121q1.35%200.3%202.7%200.6M34%208q-0.6%201.1%20-1.2%202.1M10%2020q1.15%201.3%202.3%202.5M72%2026q0.3%201.8%200.6%203.6M45%20108q0.4%201.3%200.8%202.6M54%20103q-0.85%201.2%20-1.7%202.3M4%2044q-0.35%200.6%20-0.7%201.1M46%2045q0.65%200.6%201.3%201.2'%20stroke='%231d130c'%20opacity='0.16'/%3E%3Cpath%20d='M75%2056q1.15%200.5%202.3%200.9M73%2043q0.95%201.0%201.9%201.9M46%2082q-0.85%200.7%20-1.7%201.4M36%2032q-0.05%201.1%20-0.1%202.1M70%2036q-0.7%201.5%20-1.4%202.9M89%2022q0.15%201.5%200.3%202.9M72%2065q0.1%201.5%200.2%202.9M108%2062q-0.3%201.2%20-0.6%202.4M61%20105q1.2%200.4%202.4%200.8M102%2027q-0.8%200.9%20-1.6%201.8M12%20109q-0.9%200.5%20-1.8%200.9M75%2063q-0.4%201.3%20-0.8%202.5M77%205q-1%201.6%20-2%203.1M41%2093q0.45%200.7%200.9%201.3M50%2086q0.75%201.1%201.5%202.2M19%2025q0.3%200.6%200.6%201.2M91%2083q0.75%200.3%201.5%200.6M42%20116q0.75%200.9%201.5%201.8M62%20120q0.3%201.7%200.6%203.4M103%20108q0.65%200.7%201.3%201.4M36%2053q-0.15%200.8%20-0.3%201.5M114%20100q-0.35%200.4%20-0.7%200.7M19%2082q1.15%201.7%202.3%203.4M88%2046q0.85%200.5%201.7%201M111%2079q0.85%200.7%201.7%201.4M48%2095q-0.65%201.7%20-1.3%203.4M42%2035q-0.05%201.9%20-0.1%203.7M114%20109q-0.05%200.5%20-0.1%200.9M20%20112q-0.35%201.6%20-0.7%203.1M64%2091q-0.25%200.8%20-0.5%201.6M100%20105q0.4%201.4%200.8%202.8M77%205q1.35%200.7%202.7%201.3M74%2063q0.35%200.7%200.7%201.3M37%2096q-0.55%201.3%20-1.1%202.6M90%2097q0.25%200.8%200.5%201.6M5%2093q-0.25%200.8%20-0.5%201.5M67%20102q0.4%200.5%200.8%201M61%2053q0.3%201.1%200.6%202.2M90%20101q1.35%201.0%202.7%202M120%20107q0%201.6%200%203.1M16%20114q-0%201.3%20-0%202.5M58%2021q-0.45%201.3%20-0.9%202.6M54%20110q-0.1%201.1%20-0.2%202.2M45%2020q0.5%200.4%201%200.8M41%2048q-0.05%200.6%20-0.1%201.2M86%2022q0.65%200.6%201.3%201.2M52%2067q-0.95%200.6%20-1.9%201.1M54%208q0.95%201.7%201.9%203.3M70%2051q0.2%200.6%200.4%201.1M13%2036q0.7%201.0%201.4%201.9M98%2085q0.7%201.6%201.4%203.2M99%20120q-0.25%201.2%20-0.5%202.3M120%2051q-0.2%201.2%20-0.4%202.4M91%2058q1.3%200.5%202.6%201M24%2081q-0.85%200.4%20-1.7%200.8M101%2044q-0.45%201.0%20-0.9%201.9M92%2067q-0.75%201.4%20-1.5%202.8M49%2091q0.3%201.4%200.6%202.7M48%2062q0.25%201.4%200.5%202.8M22%2055q-0.25%201.0%20-0.5%202M49%20105q-0.3%201.8%20-0.6%203.6M103%2099q-0.45%200.4%20-0.9%200.8M115%2052q1.25%201.1%202.5%202.2M78%2065q0.4%201.6%200.8%203.2M46%2073q-0.95%201.2%20-1.9%202.3M11%2092q0.15%201.0%200.3%202M117%2071q-1%201.4%20-2%202.7M111%2050q-0.4%201.1%20-0.8%202.2M113%2028q1.25%200.9%202.5%201.7M83%2013q0.35%201.2%200.7%202.4M99%2028q0.5%200.5%201%200.9M98%2094q-0.25%200.4%20-0.5%200.8M71%20111q0.7%201.1%201.4%202.2M76%2089q0.65%200.8%201.3%201.5M99%2073q0%200.8%200%201.5M70%20105q-0.3%200.7%20-0.6%201.3M57%2084q-0.55%201.5%20-1.1%203M104%2068q-0.5%200.7%20-1%201.3M10%2076q-0.05%201.3%20-0.1%202.6M67%2096q-0.9%200.3%20-1.8%200.6M78%2060q1.35%201.6%202.7%203.1M69%2044q0.8%200.6%201.6%201.2M21%20102q0.85%201.9%201.7%203.8M112%20121q1.2%200.4%202.4%200.7M31%20113q-0.05%201.0%20-0.1%202M112%2010q-0.6%201.6%20-1.2%203.1M7%2092q-0.45%200.5%20-0.9%200.9M18%207q0.95%201.6%201.9%203.1M16%208q0.1%201.7%200.2%203.3M42%2077q-0.65%200.9%20-1.3%201.7M28%2061q0.15%200.7%200.3%201.4M93%2020q-0.3%201.2%20-0.6%202.3M26%2014q1.1%201.9%202.2%203.8M116%20123q-0.6%201.1%20-1.2%202.2M121%2037q-1.05%201.9%20-2.1%203.8M41%20118q-0.4%200.7%20-0.8%201.4M95%2013q0.05%200.6%200.1%201.2M62%20119q-0.3%200.4%20-0.6%200.8M107%20104q-0.1%201.0%20-0.2%201.9M19%2042q0.75%201.0%201.5%202M107%20103q-0.95%201.2%20-1.9%202.4M80%2094q-1%201.8%20-2%203.6M123%2023q-0.45%201.6%20-0.9%203.2M103%2016q1.05%201.5%202.1%202.9M72%2082q-0.3%201.8%20-0.6%203.5M94%2092q-0.15%201.2%20-0.3%202.3M66%2047q-0.15%201.4%20-0.3%202.8M78%20123q-1.05%201.1%20-2.1%202.1M118%2033q0.5%200.9%201%201.7M46%2014q-0.1%201.6%20-0.2%203.2M6%2046q0.9%200.9%201.8%201.8M84%2064q-0.35%201.8%20-0.7%203.6M49%2054q-0.55%200.8%20-1.1%201.6M53%2078q0.2%201.9%200.4%203.7M80%2047q0.35%201.7%200.7%203.4M98%2025q0.05%201.4%200.1%202.7M29%20122q0.25%201.2%200.5%202.3M90%2090q1.35%201.2%202.7%202.3M75%2020q-0.9%200.5%20-1.8%201M118%2073q-0.55%200.7%20-1.1%201.4M108%2085q0.75%201.3%201.5%202.5M20%2021q0.05%201.8%200.1%203.5M112%2071q0.4%200.4%200.8%200.8M6%20102q1.15%201.3%202.3%202.5M83%2035q-0.8%201.2%20-1.6%202.4'%20stroke='%23fff2d4'%20opacity='0.21'/%3E%3C/svg%3E");
       box-sizing:border-box; width:min(406px,calc(100% - 30px)); max-width:none; max-height:none;
       padding:0; margin:auto; border:0; overflow:visible; background:transparent; color:var(--text);
     }
     html.dark dialog#historyReceipt {
-      --receipt-stock:#2a251f; --receipt-stock-bottom:#211d18; --receipt-edge:rgba(206,173,132,.23);
+      --receipt-stock:#342c23; --receipt-stock-bottom:#28211a; --receipt-edge:rgba(206,173,132,.29);
       --receipt-fold-shadow:#191510;
-      --receipt-fiber-opacity:.29;
+      --receipt-fiber-opacity:.57;
+      --receipt-pulp-light:rgba(245,209,158,.10); --receipt-pulp-shade:rgba(10,7,4,.22);
     }
     /* WebKit may briefly focus a dialog container when leaving its nested photo viewer. */
     dialog#historyReceipt:focus, dialog.receipt-photo-full:focus { outline:none; }
@@ -2272,7 +2274,8 @@
     }
     #historyReceipt:not([open]) { display:none; }
     #historyReceipt::backdrop { background:rgba(22,17,13,.55); animation:receiptFadeIn 220ms ease-out both; }
-    #historyReceipt.is-folding::backdrop { animation:none; opacity:var(--receipt-backdrop-opacity,1); }
+    #historyReceipt.has-folded::backdrop { animation:none; }
+    #historyReceipt.is-folding::backdrop { opacity:var(--receipt-backdrop-opacity,1); }
     .expense-slip-paper {
       position:relative; transform-origin:50% 18%;
       filter:drop-shadow(0 16px 24px rgba(22,17,13,.23));
@@ -2284,8 +2287,9 @@
       background:linear-gradient(135deg,var(--receipt-stock-bottom) 50%,transparent 0) 0 0/14px 8px repeat-x,
                  linear-gradient(225deg,var(--receipt-stock-bottom) 50%,transparent 0) 0 0/14px 8px repeat-x;
     }
+    #historyReceipt.has-folded .expense-slip-paper { animation:none; }
     #historyReceipt.is-folding .expense-slip-paper {
-      animation:none; transform:translateY(var(--slip-y,0px)); opacity:var(--slip-opacity,1);
+      transform:translateY(var(--slip-y,0px)); opacity:var(--slip-opacity,1);
     }
     #historyReceipt.is-leaving .expense-slip-paper { pointer-events:none; }
     #historyReceipt.is-folding .expense-slip-paper > .expense-slip-face {
@@ -2297,6 +2301,13 @@
       pointer-events:none;
     }
     .expense-slip-fold-flap[data-second] { top:var(--slip-third); }
+    #historyReceipt[data-fold-up].is-folding .expense-slip-paper > .expense-slip-face {
+      clip-path:inset(0 0 var(--slip-cut,0px) 0);
+    }
+    #historyReceipt[data-fold-up] .expense-slip-fold-flap {
+      top:auto; bottom:0; transform-origin:50% 0;
+    }
+    #historyReceipt[data-fold-up] .expense-slip-fold-flap[data-second] { bottom:var(--slip-third); }
     .expense-slip-fold-flap[hidden] { display:none; }
     .expense-slip-fold-front,.expense-slip-fold-back {
       position:absolute; inset:0; overflow:hidden;
@@ -2306,6 +2317,7 @@
       position:absolute; inset:0 0 auto;
       height:var(--slip-height);
     }
+    #historyReceipt[data-fold-up] .expense-slip-fold-front > .expense-slip-face { inset:auto 0 0; }
     .expense-slip-fold-back { transform:rotateX(180deg); }
     .expense-slip-fold-back,.expense-slip-fold-front.is-folded-stock {
       background:linear-gradient(178deg,var(--receipt-stock) 20%,var(--receipt-stock-bottom) 88%,var(--receipt-fold-shadow));
@@ -2314,9 +2326,12 @@
     }
     :is(.expense-slip-fold-back,.expense-slip-fold-front.is-folded-stock)::before {
       content:""; position:absolute; inset:0; pointer-events:none; opacity:var(--receipt-fiber-opacity);
-      background-image:var(--receipt-fiber-image);background-size:96px 96px;mix-blend-mode:multiply;
+      background-image:var(--receipt-fiber-image),
+        radial-gradient(ellipse at 15% 12%,var(--receipt-pulp-light),transparent 76%),
+        radial-gradient(ellipse at 92% 93%,var(--receipt-pulp-shade),transparent 72%);
+      background-size:128px 128px,100% 100%,100% 100%;
+      background-repeat:repeat,no-repeat,no-repeat;
     }
-    html.dark :is(.expense-slip-fold-back,.expense-slip-fold-front.is-folded-stock)::before { mix-blend-mode:soft-light; }
     @keyframes receiptFadeIn { from { opacity:0; } to { opacity:1; } }
     /* Follow one broad sway, then settle; no repeated ease-out at each pose. */
     @keyframes receiptFlutterIn {
@@ -2341,10 +2356,12 @@
     }
     .expense-slip-scroll::before {
       content:""; position:absolute; z-index:-1; inset:0; pointer-events:none; opacity:var(--receipt-fiber-opacity);
-      background-image:var(--receipt-fiber-image);
-      background-size:96px 96px; mix-blend-mode:multiply;
+      background-image:var(--receipt-fiber-image),
+        radial-gradient(ellipse at 15% 12%,var(--receipt-pulp-light),transparent 76%),
+        radial-gradient(ellipse at 92% 93%,var(--receipt-pulp-shade),transparent 72%);
+      background-size:128px 128px,100% 100%,100% 100%;
+      background-repeat:repeat,no-repeat,no-repeat;
     }
-    html.dark .expense-slip-scroll::before { mix-blend-mode:soft-light; }
     .expense-slip-close {
       display:grid; place-items:center; width:44px; height:44px; position:absolute; z-index:1;
       inset-block-start:7px; inset-inline-end:7px; border-radius:50%; color:var(--text-2);
@@ -19995,7 +20012,7 @@ function settlementRowsSignature(rows) {
         fold = {third, first:makeFlap(false), second:makeFlap(true)};
         paper.style.setProperty('--slip-height',height+'px');
         paper.style.setProperty('--slip-third',third+'px');
-        dialog.classList.add('is-folding');
+        dialog.classList.add('has-folded','is-folding');
         fold.first.hidden = false;
         const copy = fold.first.querySelector('.expense-slip-scroll');
         copy.scrollTop = scroll.scrollTop;
@@ -20005,8 +20022,9 @@ function settlementRowsSignature(rows) {
       const secondTurn = progress >= .34;
       fold.first.hidden = secondTurn;
       fold.second.hidden = !secondTurn;
-      fold.first.style.transform = 'perspective(1800px) rotateX('+(-180*first)+'deg)';
-      fold.second.style.transform = 'perspective(1800px) rotateX('+(-180*second)+'deg)';
+      dialog.toggleAttribute('data-fold-up',exitSign < 0);
+      fold.first.style.transform = 'perspective(1800px) rotateX('+(-180*exitSign*first)+'deg)';
+      fold.second.style.transform = 'perspective(1800px) rotateX('+(-180*exitSign*second)+'deg)';
       paper.style.setProperty('--slip-cut',(fold.third*(secondTurn?2:1))+'px');
       paper.style.setProperty('--slip-y',(145*slide*exitSign)+'px');
       paper.style.setProperty('--slip-opacity',String(1-slide));
@@ -20017,6 +20035,7 @@ function settlementRowsSignature(rows) {
       progress = 0;
       fold?.first.remove(); fold?.second.remove(); fold = null;
       dialog.classList.remove('is-folding','is-leaving');
+      dialog.removeAttribute('data-fold-up');
     }
     function reset() {
       cancelAnimationFrame(frame);
