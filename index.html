@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.68.8">
+  <meta name="zplitz-build" content="v4.68.9">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -14553,8 +14553,9 @@ function settlementRowsSignature(rows) {
   const znotifyKey=state=>state?JSON.stringify([state.id,state.uid,state.version]):null;
   const znotifyBusy=new Set();
   function zledgerIsOn(state){
-    return !!state&&Notification.permission==='granted'&&state.local?.expiresAt>Date.now()&&
-      state.memberId===state.local.memberId;
+    // The switch is the device's opt-in for this trip. The selected member
+    // only controls where the repayment subscription is routed.
+    return !!state?.memberId&&Notification.permission==='granted'&&state.local?.expiresAt>Date.now();
   }
   function znotifyView(){
     const chat=zpushState(), ledger=zledgerState(), state=ledger||chat;
@@ -14975,7 +14976,12 @@ function settlementRowsSignature(rows) {
     control.setAttribute('aria-checked',String(!!enabled));
     control.disabled=bundleBusy||busy||!isOnline();
     tc('zledgerLabel').textContent=zchatCopy('แจ้งเตือนรายจ่ายและเงินคืน','Expense and repayment alerts');
-    tc('zledgerHint').textContent=enabled||state.memberId?zchatCopy(
+    const rebinding=enabled&&state.local.memberId!==state.memberId;
+    tc('zledgerHint').textContent=rebinding
+      ? (isOnline()
+        ? zchatCopy('เปิดอยู่ · กำลังเปลี่ยนชื่อสำหรับแจ้งเตือนเงินคืน','On · Updating the name for repayment alerts.')
+        : zchatCopy('เปิดอยู่ · จะเปลี่ยนชื่อสำหรับแจ้งเตือนเงินคืนเมื่อออนไลน์','On · Repayment alerts will switch names when you’re online.'))
+      : enabled||state.memberId?zchatCopy(
       'เห็นชื่อรายการและยอด · เงินคืนแจ้งตามชื่อที่เลือก',
       'Show names and amounts per iPhone settings. Repayments follow your selected name.'):
       zchatCopy('เลือกชื่อของคุณก่อน เพื่อรับแจ้งเตือนเงินคืน','Choose your name to receive repayment alerts.');
@@ -15063,20 +15069,43 @@ function settlementRowsSignature(rows) {
       const sub=await (await zpushServiceRegistration()).pushManager.getSubscription();
       if(!zledgerMatches(state,false))return;
       if(!sub){zledgerPersist(state,{enabled:false});return;}
-      if(change){
-        // Switching the selected person must not silently opt a different
-        // person's repayments in. The viewer can explicitly re-enable it.
-        await zledgerDevice(state,'unsubscribe',sub);
-        zledgerPersist(state,{enabled:false});
+      const rebind=async()=>{
+        // Upsert the same subscription for the new selected member. Do not
+        // unsubscribe first or overwrite the trip's setting on a failed rebind.
+        if(!state.memberId||!zledgerMatches(state))return;
+        const bound=await zledgerDevice(state,'subscribe',sub);
+        if(!zledgerMatches(state,false)||bound.enabled!==true||bound.memberId!==state.memberId)return;
+        zledgerPersist(state,bound);
         void zpushScope(state.id).then(scope=>zpushSendWorker('ZP_HIDE_LEDGER',{scope}));
+      };
+      if(change){
+        if(!state.memberId){
+          // Removing the selected identity isn't switching to another name.
+          await zledgerDevice(state,'unsubscribe',sub);
+          if(!zledgerMatches(state,false))return;
+          zledgerPersist(state,{enabled:false});
+          void zpushScope(state.id).then(scope=>zpushSendWorker('ZP_HIDE_LEDGER',{scope}));
+          return;
+        }
+        await rebind();
         return;
       }
       const result=await zledgerDevice(state,'status',sub);
       if(!zledgerMatches(state))return;
-      if(result.enabled!==true||result.memberId!==state.memberId||result.expiresAt>Date.now()+7*86400000)zledgerPersist(state,result);
-      else zledgerPersist(state,await zledgerDevice(state,'subscribe',sub));
-    }catch(error){if([401,403].includes(error.status))zledgerPersist(state,{enabled:false});}
-    finally{zledgerInFlight.delete(state.key);zpushPaint();}
+      if(result.enabled===true && result.memberId!==state.memberId){await rebind();return;}
+      if(result.enabled!==true||result.expiresAt>Date.now()+7*86400000)zledgerPersist(state,result);
+      else{
+        const renewed=await zledgerDevice(state,'subscribe',sub);
+        if(zledgerMatches(state,false))zledgerPersist(state,renewed);
+      }
+    }catch(error){
+      if(!change && zledgerMatches(state) && [401,403].includes(error.status))zledgerPersist(state,{enabled:false});
+    }finally{
+      zledgerInFlight.delete(state.key);
+      zpushPaint();
+      // A second selection may arrive while this request is still in flight.
+      if(zledgerMatches(state,false)&&!zledgerMatches(state)&&zledgerState()?.local)void zledgerRefresh(true);
+    }
   }
   async function zpushSendEvent(job){
     const key=job.key||job.id;
@@ -16108,7 +16137,7 @@ function settlementRowsSignature(rows) {
   function setMe(name,{firstVisit=false}={}) {
     const prior=tripChatMember(),id=String(appState.activeTripId||'');
     try { localStorage.setItem(meKey(), name); } catch (e) {}
-    void zledgerRefresh();
+    void zledgerRefresh(prior!==tripChatMember());
     renderMyBalance();
     updateHistoryUI();
     paintTripChatIdentity();
