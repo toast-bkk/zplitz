@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.66.0">
+  <meta name="zplitz-build" content="v4.66.1">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -91,16 +91,22 @@
       let inlineDocked = false, revealFrame = 0, categoryRevealFrame = 0;
       const heightsByWidth = new Map();
       const inlinePage = '#appContent > .page-view.active:not(#view-chat)';
+      const isRecordTextField = field => appleTouch && field?.matches('#view-add.active :is(#item,#noteInput)');
+      const queueInlineReveal = () => {
+        if (!revealFrame) revealFrame = requestAnimationFrame(revealInlineField);
+      };
       const categoryEditor = '#inputModal:not(.hidden):not(.opacity-0):has(#categoryTranslationSection)';
       function revealInlineField() {
         revealFrame = 0;
-        if (!root.classList.contains('zp-inline-keyboard')) return;
         const field = document.activeElement?.closest?.(textFields);
-        if (!field?.closest(inlinePage) || field.inputMode === 'none') return;
+        if (!field?.closest(inlinePage) || field.inputMode === 'none' || field.readOnly || field.disabled) return;
+        const recordFocus = isRecordTextField(field);
+        const docked = root.classList.contains('zp-inline-keyboard');
+        if (!recordFocus && !docked) return;
         const pane = document.getElementById('appContent');
         const bounds = pane.getBoundingClientRect();
         const rect = field.getBoundingClientRect();
-        const top = bounds.top + 10;
+        const top = Math.max(bounds.top,vv?.offsetTop||0) + 10;
         const visibleBottom=(vv?.offsetTop||0)+(vv?.height||window.innerHeight);
         let bottom = Math.min(bounds.bottom,visibleBottom) - 12;
         if (root.classList.contains('zp-record-accessory')) {
@@ -108,6 +114,12 @@
           // the keys. Keep the actual field above it, not just above the keys.
           const allowance = Math.max(0, bottom - top - Math.min(rect.height,64));
           bottom -= Math.min(58,allowance);
+        }
+        if (recordFocus && !docked) {
+          // Some iPhone keyboards overlap the page before (or without)
+          // reporting a visual viewport resize. Reveal on focus as well.
+          const earlyRoom = Math.max(rect.height + 5, Math.min(148, Math.max(72,bounds.height * .20)));
+          bottom = Math.min(bottom, top + earlyRoom);
         }
         const calc = document.getElementById('calcStrip');
         if (calc?.classList.contains('show')) {
@@ -180,7 +192,9 @@
         root.classList.toggle('zp-inline-keyboard',inlineDocked);
         root.classList.toggle('zp-record-accessory', appleTouch && inlineDocked && !!editing &&
           !!field.closest('#view-add.active'));
-        if (inlineDocked && editing && !revealFrame) revealFrame = requestAnimationFrame(revealInlineField);
+        const recordFocus = !!editing && isRecordTextField(field);
+        root.classList.toggle('zp-record-text-focus',recordFocus);
+        if (editing && (inlineDocked || recordFocus)) queueInlineReveal();
         if (keyboardOpen && editing && field.closest(categoryEditor) && !categoryRevealFrame) {
           categoryRevealFrame = requestAnimationFrame(revealCategoryField);
         }
@@ -189,12 +203,17 @@
       vv?.addEventListener('scroll', update);
       window.addEventListener('resize', update);
       window.addEventListener('pageshow', update);
-      document.addEventListener('focusin', update);
+      document.addEventListener('focusin', event => {
+        update();
+        const start = event.target;
+        if (!isRecordTextField(start)) return;
+        // iOS may pan after focus has already moved the scroll container.
+        for (const wait of [100,280,520]) setTimeout(() => {
+          if (document.activeElement === start && isRecordTextField(start)) queueInlineReveal();
+        },wait);
+      });
       document.addEventListener('input', event => {
-        if (root.classList.contains('zp-record-accessory') &&
-            event.target === document.activeElement && event.target.closest('#view-add.active') && !revealFrame) {
-          revealFrame = requestAnimationFrame(revealInlineField);
-        }
+        if (isRecordTextField(event.target) && event.target === document.activeElement) queueInlineReveal();
       });
       document.addEventListener('focusout', () => requestAnimationFrame(update));
       update();
@@ -874,6 +893,10 @@
     html.zp-native-keyboard.zp-inline-keyboard #appContent::after {
       height:calc(var(--zp-number-pad-room,0px) + var(--zp-keyboard-covered-depth,0px));
     }
+    html.zp-record-text-focus:not(.zp-inline-keyboard) #appContent::after {
+      height:calc(var(--zp-number-pad-room,0px) + clamp(260px,74lvh,850px));
+    }
+    html.zp-record-text-focus #appContent { scroll-behavior:auto; }
     html.zp-record-accessory.zp-inline-keyboard #appContent::after {
       height:calc(var(--zp-number-pad-room,0px) + var(--zp-keyboard-covered-depth,0px) + 58px);
     }
