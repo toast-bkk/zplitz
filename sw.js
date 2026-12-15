@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.68.9';
+const CACHE_VERSION = 'v4.69.0';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -204,12 +204,20 @@ function staleWhileRevalidate(event) {
     const keys=Object.keys(obj);
     if(keys.length>limit)keys.sort((a,b)=>obj[a].at-obj[b].at).slice(0,keys.length-limit).forEach(key=>delete obj[key]);
   }
+  function oneLine(value){
+    return typeof value==='string' && value.length<=80 ? value.replace(/\s+/g,' ').trim() : '';
+  }
+  function noticeBody(firstLine,body){
+    return [firstLine,body].filter(Boolean).join('\n');
+  }
   function notice(data){
     const p=data.preview;
     const preview=p && typeof p.title==='string' && p.title.length>0 && p.title.length<=80 &&
       typeof p.body==='string' && p.body.length>0 && p.body.length<=160?p:null;
-    return self.registration.showNotification(preview?.title||'Zplitz',{body:preview?.body||
-      (data.lang==='en'?'New message in trip chat':'มีข้อความใหม่ในแชททริป'),
+    const sender=oneLine(preview?.title);
+    const body=sender?noticeBody('From '+sender,preview.body):
+      (data.lang==='en'?'New message in trip chat':'มีข้อความใหม่ในแชททริป');
+    return self.registration.showNotification('Zplitz',{body,
       icon:new URL('icon-192.png',appURL).href,
       tag:'zplitz-chat-'+data.scope,data:{kind:'zplitz-chat-v1',scope:data.scope}});
   }
@@ -219,7 +227,12 @@ function staleWhileRevalidate(event) {
     if(data?.kind==='zplitz-ledger-v1'){
       if(!valid(data.scope,scopeRE)||!valid(data.id,ledgerRE)||!['Expense','Repayment'].includes(data.type)||
         typeof data.title!=='string'||data.title.length>80||typeof data.body!=='string'||data.body.length>160)return;
-      event.waitUntil(self.registration.showNotification(data.title,{body:data.body,
+      // Ledger pushes may only supply an event label, not a verified sender.
+      // Keep the label when there is no sender; never display it as a name.
+      const sender=oneLine(data.sender), label=oneLine(data.title);
+      const body=sender?noticeBody('From '+sender,[label,data.body].filter(Boolean).join(' · ')):
+        noticeBody(label,data.body);
+      event.waitUntil(self.registration.showNotification('Zplitz',{body,
         icon:new URL('icon-192.png',appURL).href,tag:'zplitz-ledger-'+data.type+'-'+data.scope,
         data:{kind:data.kind,scope:data.scope,id:data.id}}));
       return;
