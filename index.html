@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.67.5">
+  <meta name="zplitz-build" content="v4.67.6">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -946,6 +946,8 @@
            Keep the original inset on particularly short screens. */
         --zp-float-left:max(16px,calc(var(--zp-landscape-content-left) - clamp(0px,calc((100dvh - 320px) / 3),16px)));
         --zp-float-bottom:max(12px,env(safe-area-inset-bottom,0px));
+        --zp-landscape-gutter-left:calc(max(var(--zp-landscape-content-left),var(--zp-float-left) + 46px) + 12px);
+        --zp-landscape-gutter-right:max(12px,calc(env(safe-area-inset-right,0px) + 10px));
       }
       html:not(.zp-native-keyboard):not(.zp-web-pad-open) body > .app-header {
         position:fixed; top:max(11px,env(safe-area-inset-top,0px)); left:var(--zp-float-left); right:auto;
@@ -973,8 +975,8 @@
       /* Reserve one rail for the corner controls. Every page shares the
          remaining width; do not add a second safe-area margin per page. */
       html:not(.zp-native-keyboard):not(.zp-web-pad-open) #appContent {
-        padding-left:calc(max(var(--zp-landscape-content-left), var(--zp-float-left) + 46px) + 12px);
-        padding-right:max(12px,calc(env(safe-area-inset-right,0px) + 10px));
+        padding-left:var(--zp-landscape-gutter-left);
+        padding-right:var(--zp-landscape-gutter-right);
       }
       html:not(.zp-native-keyboard):not(.zp-web-pad-open) #appContent > .page-view.active {
         width:100%; max-width:960px; padding-inline:0;
@@ -1164,30 +1166,48 @@
       html:not(.zp-native-keyboard):not(:has(#view-chat.active #zchatDraft:focus)) #appContent:has(#view-chat.active) {
         background:var(--zchat-room) var(--app-grain) 0 0 / 40px 40px repeat;
       }
+      #view-chat.active .zchat-message-pane { overflow:clip; }
+      #view-chat.active .zchat-wallpaper {
+        /* Crop the same canvas as typing space shrinks; don't squeeze or
+           redistribute the motifs each time iOS reports a new height. */
+        inset-block-end:auto; height:calc(100lvh - 57px);
+        background:transparent;
+      }
       html:not(.zp-native-keyboard):not(:has(#view-chat.active #zchatDraft:focus)) #view-chat.active,
-      html:not(.zp-native-keyboard):not(:has(#view-chat.active #zchatDraft:focus)) #view-chat.active :is(.zchat-wallpaper,#zchatForm) {
+      html:not(.zp-native-keyboard):not(:has(#view-chat.active #zchatDraft:focus)) #view-chat.active #zchatForm {
         background:transparent;
       }
       #view-chat .zchat-list { gap:8px; padding-block:7px; }
       #zchatForm { padding-block:4px; }
       /* Compact dock above the native accessory bar. Do not split the
          thread into a second column while the landscape keyboard is open. */
-      html { --zchat-dock-room:clamp(78px,26dvh,105px); }
+      html {
+        --zchat-dock-room:clamp(78px,26lvh,105px);
+        --zchat-typing-room:var(--zchat-measured-typing-room,min(var(--zchat-dock-room),var(--vv-height,100dvh)));
+        --zchat-landscape-width:min(960px,calc(100vw - var(--zp-landscape-gutter-left) - var(--zp-landscape-gutter-right)));
+      }
       html:has(#view-chat.active #zchatDraft:focus) body > :is(.app-header,nav.glass-nav),
       html.zp-native-keyboard:has(#view-chat.active) body > .app-header { visibility:hidden; }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active {
-        --zchat-typing-room:var(--zchat-measured-typing-room,min(var(--zchat-dock-room),var(--vv-height,100dvh)));
-        position:fixed; inset-inline:0; top:var(--vv-top,0px); z-index:44; overflow:hidden;
-        height:var(--zchat-typing-room); padding-bottom:0; background:var(--zchat-room);
+      /* Keep the chat on the same side rails as in normal landscape.
+         Paint grain across the full visible room but not under the keyboard. */
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #appContent > #view-chat.active {
+        position:fixed; right:auto; top:var(--vv-top,0px); z-index:44; overflow:hidden;
+        left:calc((100vw + var(--zp-landscape-gutter-left) - var(--zp-landscape-gutter-right) - var(--zchat-landscape-width)) / 2);
+        width:var(--zchat-landscape-width); max-width:none; margin-inline:0;
+        height:var(--zchat-typing-room); padding-bottom:0; background:transparent;
+      }
+      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #appContent:has(#view-chat.active)::before {
+        content:''; position:fixed; top:var(--vv-top,0px); inset-inline:0;
+        height:var(--zchat-typing-room); z-index:42; pointer-events:none;
+        background:var(--zchat-room) var(--app-grain) 0 0 / 40px 40px repeat;
+      }
+      @media (forced-colors:active) {
+        html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #appContent:has(#view-chat.active)::before { background-image:none; }
       }
       html.zp-native-keyboard {
         --zchat-measured-typing-room:max(0px,calc(var(--vv-height,100dvh) - clamp(0px,calc(var(--vv-height,100dvh) - var(--zchat-dock-room)),58px)));
       }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active > :is(.zchat-state-row,.zchat-pin-strip,.zchat-push-intro) { display:none; }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) .zchat-wallpaper > span:nth-child(n+5) { display:none; }
-      html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #view-chat.active :is(#zchatList,#zchatForm) {
-        padding-inline:max(9px,env(safe-area-inset-left,0px)) max(9px,env(safe-area-inset-right,0px));
-      }
       html:is(.zp-native-keyboard,:has(#view-chat.active #zchatDraft:focus)) #zchatForm:not([hidden]) {
         flex:none; display:flex; flex-direction:column; gap:2px; margin:0;
         padding-block:2px; max-height:min(68px,max(45px,calc(var(--zchat-typing-room) - 34px)));
