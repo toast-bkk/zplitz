@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.64.9">
+  <meta name="zplitz-build" content="v4.65.0">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -100,7 +100,8 @@
         const bounds = pane.getBoundingClientRect();
         const rect = field.getBoundingClientRect();
         const top = bounds.top + 10;
-        let bottom = bounds.bottom - 12;
+        const visibleBottom=(vv?.offsetTop||0)+(vv?.height||window.innerHeight);
+        let bottom = Math.min(bounds.bottom,visibleBottom) - 12;
         const calc = document.getElementById('calcStrip');
         if (calc?.classList.contains('show')) {
           const bar = calc.getBoundingClientRect();
@@ -162,6 +163,10 @@
           if (header?.offsetHeight) root.style.setProperty('--zp-inline-header-height',header.offsetHeight+'px');
         }
         root.classList.toggle('zp-inline-keyboard',inlineDocked);
+        const noteDocked=inlineDocked && editing && field.id==='noteInput';
+        root.classList.toggle('zp-note-keyboard',!!noteDocked);
+        if(noteDocked)root.style.setProperty('--zp-note-covered-depth',Math.max(0,full-visible-(vv?.offsetTop||0))+'px');
+        else if(root.style.getPropertyValue('--zp-note-covered-depth'))root.style.removeProperty('--zp-note-covered-depth');
         if (inlineDocked && editing && !revealFrame) revealFrame = requestAnimationFrame(revealInlineField);
         if (keyboardOpen && editing && field.closest(categoryEditor) && !categoryRevealFrame) {
           categoryRevealFrame = requestAnimationFrame(revealCategoryField);
@@ -837,6 +842,14 @@
       height:max(0px,calc(var(--vv-height,100dvh) - var(--zp-inline-header-height,56px)));
       scroll-behavior:auto;
       scroll-padding-block:10px 12px;
+    }
+    /* Keep drawing the actual form under iOS's translucent keyboard chrome
+       when editing the note, while keeping the usable scroll range unchanged. */
+    html.zp-native-keyboard.zp-inline-keyboard.zp-note-keyboard #appContent {
+      height:max(0px,calc(var(--vv-height,100dvh) - var(--zp-inline-header-height,56px) + var(--zp-note-covered-depth,0px)));
+    }
+    html.zp-note-keyboard #appContent::after {
+      height:calc(var(--zp-number-pad-room,0px) + var(--zp-note-covered-depth,0px));
     }
     html.zp-native-keyboard #view-chat.active {
       position:fixed; inset-inline:0;
@@ -4304,7 +4317,7 @@
     <!-- Note field -->
     <div id="noteSection">
       <label class="block text-[11px] font-semibold text-soft uppercase mb-1 tracking-wider">📝 Note</label>
-      <textarea id="noteInput" rows="2" class="w-full py-2 px-3 input-themed rounded-lg text-sm resize-none" data-i18n-placeholder="note_placeholder" placeholder="โน้ตเพิ่มเติม (ไม่บังคับ)"></textarea>
+      <textarea id="noteInput" autocomplete="off" rows="2" class="w-full py-2 px-3 input-themed rounded-lg text-sm resize-none" data-i18n-placeholder="note_placeholder" placeholder="โน้ตเพิ่มเติม (ไม่บังคับ)"></textarea>
     </div>
     <div id="receiptPhotoRow" hidden>
       <button id="receiptPhotoChoose" class="zchat-quiet-btn" type="button">แนบรูป</button>
