@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.68.1">
+  <meta name="zplitz-build" content="v4.68.2">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2253,10 +2253,9 @@
     .history-receipt-trigger:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
     .expense-slip-close:focus-visible, .expense-slip-edit:focus-visible { outline:2px solid var(--text-2); outline-offset:-3px; }
     dialog#historyReceipt {
-      --receipt-close-time:510ms;
       --receipt-stock:#fffdf6; --receipt-stock-bottom:#f8f2e7; --receipt-edge:rgba(118,88,54,.22);
       --receipt-fold-shadow:#e9ded0;
-      --receipt-fiber-opacity:.22;
+      --receipt-fiber-opacity:.34;
       --receipt-fiber-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.61 .86' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .47 0 0 0 0 .35 0 0 0 0 .23 0 0 0 .44 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23f)'/%3E%3C/svg%3E");
       box-sizing:border-box; width:min(406px,calc(100% - 30px)); max-width:none; max-height:none;
       padding:0; margin:auto; border:0; overflow:visible; background:transparent; color:var(--text);
@@ -2264,7 +2263,7 @@
     html.dark dialog#historyReceipt {
       --receipt-stock:#2a251f; --receipt-stock-bottom:#211d18; --receipt-edge:rgba(206,173,132,.23);
       --receipt-fold-shadow:#191510;
-      --receipt-fiber-opacity:.16;
+      --receipt-fiber-opacity:.29;
     }
     /* WebKit may briefly focus a dialog container when leaving its nested photo viewer. */
     dialog#historyReceipt:focus, dialog.receipt-photo-full:focus { outline:none; }
@@ -2273,7 +2272,7 @@
     }
     #historyReceipt:not([open]) { display:none; }
     #historyReceipt::backdrop { background:rgba(22,17,13,.55); animation:receiptFadeIn 220ms ease-out both; }
-    #historyReceipt.is-leaving::backdrop { animation:receiptFadeOut var(--receipt-close-time) ease-in both; }
+    #historyReceipt.is-folding::backdrop { animation:none; opacity:var(--receipt-backdrop-opacity,1); }
     .expense-slip-paper {
       position:relative; transform-origin:50% 18%;
       filter:drop-shadow(0 16px 24px rgba(22,17,13,.23));
@@ -2285,19 +2284,20 @@
       background:linear-gradient(135deg,var(--receipt-stock-bottom) 50%,transparent 0) 0 0/14px 8px repeat-x,
                  linear-gradient(225deg,var(--receipt-stock-bottom) 50%,transparent 0) 0 0/14px 8px repeat-x;
     }
-    .expense-slip-fold-flap { display:none; pointer-events:none; }
-    #historyReceipt.is-leaving .expense-slip-paper {
-      pointer-events:none; transform-origin:50% 74%;
-      animation:receiptFoldAway var(--receipt-close-time) ease-in both;
+    #historyReceipt.is-folding .expense-slip-paper {
+      animation:none; transform:translateY(var(--slip-y,0px)); opacity:var(--slip-opacity,1);
     }
-    #historyReceipt.is-leaving .expense-slip-paper > .expense-slip-face {
-      clip-path:inset(var(--slip-hinge,50%) 0 0 0);
+    #historyReceipt.is-leaving .expense-slip-paper { pointer-events:none; }
+    #historyReceipt.is-folding .expense-slip-paper > .expense-slip-face {
+      clip-path:inset(var(--slip-cut,0px) 0 0 0);
     }
-    #historyReceipt.is-leaving .expense-slip-fold-flap {
-      display:block; position:absolute; z-index:3; inset:0 0 calc(100% - var(--slip-hinge,50%));
+    .expense-slip-fold-flap {
+      position:absolute; z-index:3; inset:0 0 auto; height:var(--slip-third);
       transform-origin:50% 100%; transform-style:preserve-3d; -webkit-transform-style:preserve-3d;
-      animation:receiptFoldDown var(--receipt-close-time) cubic-bezier(.24,.68,.34,1) both;
+      pointer-events:none;
     }
+    .expense-slip-fold-flap[data-second] { top:var(--slip-third); }
+    .expense-slip-fold-flap[hidden] { display:none; }
     .expense-slip-fold-front,.expense-slip-fold-back {
       position:absolute; inset:0; overflow:hidden;
       backface-visibility:hidden; -webkit-backface-visibility:hidden;
@@ -2306,31 +2306,18 @@
       position:absolute; inset:0 0 auto;
       height:var(--slip-height);
     }
-    .expense-slip-fold-back {
-      transform:rotateX(180deg);
+    .expense-slip-fold-back { transform:rotateX(180deg); }
+    .expense-slip-fold-back,.expense-slip-fold-front.is-folded-stock {
       background:linear-gradient(178deg,var(--receipt-stock) 20%,var(--receipt-stock-bottom) 88%,var(--receipt-fold-shadow));
       border:1px solid var(--receipt-edge); border-radius:1px 1px 3px 3px;
       box-shadow:inset 0 -2px 0 var(--receipt-edge),0 2px 4px rgba(12,9,7,.16);
     }
-    .expense-slip-fold-back::before {
+    :is(.expense-slip-fold-back,.expense-slip-fold-front.is-folded-stock)::before {
       content:""; position:absolute; inset:0; pointer-events:none; opacity:var(--receipt-fiber-opacity);
       background-image:var(--receipt-fiber-image);background-size:96px 96px;mix-blend-mode:multiply;
     }
-    html.dark .expense-slip-fold-back::before { mix-blend-mode:soft-light; }
-    @keyframes receiptFoldDown {
-      0% { transform:perspective(3000px) rotateX(0deg); }
-      12% { transform:perspective(3000px) rotateX(-8deg); }
-      59% { transform:perspective(3000px) rotateX(-177deg); }
-      70%,100% { transform:perspective(3000px) rotateX(-179.5deg); }
-    }
-    @keyframes receiptFoldAway {
-      0%,61% { opacity:1; transform:translateY(0); }
-      74% { opacity:1; transform:translateY(12px); }
-      87% { opacity:.82; transform:translateY(51px); }
-      100% { opacity:0; transform:translateY(145px); }
-    }
+    html.dark :is(.expense-slip-fold-back,.expense-slip-fold-front.is-folded-stock)::before { mix-blend-mode:soft-light; }
     @keyframes receiptFadeIn { from { opacity:0; } to { opacity:1; } }
-    @keyframes receiptFadeOut { 0%,62% { opacity:1; } to { opacity:0; } }
     /* Follow one broad sway, then settle; no repeated ease-out at each pose. */
     @keyframes receiptFlutterIn {
       0%   { opacity:0; transform:perspective(900px) translate(-25px,-56px) rotate(-8deg) rotateX(-16deg) rotateY(11deg) scale(.96,.94); }
@@ -2347,7 +2334,7 @@
     }
     .expense-slip-scroll {
       max-height:min(680px,calc(100dvh - 45px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));
-      overflow-y:auto; overscroll-behavior:contain; padding:19px 20px 22px;
+      overflow-y:auto; overscroll-behavior:contain; touch-action:pan-x pinch-zoom; padding:19px 20px 22px;
       position:relative; isolation:isolate; border-radius:10px 12px 0 0;
       background:linear-gradient(164deg,var(--receipt-stock),var(--receipt-stock-bottom));
       box-shadow:inset 1px 0 var(--receipt-edge),inset -1px 0 var(--receipt-edge),inset 0 1px var(--receipt-edge);
@@ -2376,7 +2363,7 @@
     .expense-slip-title:focus { outline:none; }
     .expense-slip-date { color:var(--text-2); font-size:12px; margin-top:4px; }
     .expense-slip-date-row {
-      display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; margin-inline:-24px;
+      min-height:44px; display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; margin-inline:-24px;
     }
     .expense-slip-date-row > .expense-slip-date { grid-column:2; margin:0; overflow-wrap:anywhere; }
     .expense-slip-edit {
@@ -2428,9 +2415,7 @@
     .expense-slip-note { margin-top:11px; padding:7px 9px; border-radius:8px; background:var(--surface-2);
       overflow-wrap:anywhere; white-space:pre-wrap; font-size:12px; color:var(--text-2); }
     @media (prefers-reduced-motion:reduce) {
-      #historyReceipt .expense-slip-paper, #historyReceipt.is-leaving .expense-slip-paper,
-      #historyReceipt::backdrop, #historyReceipt.is-leaving::backdrop { animation:none; }
-      #historyReceipt.is-leaving .expense-slip-fold-flap { display:none; }
+      #historyReceipt .expense-slip-paper, #historyReceipt::backdrop { animation:none; }
     }
 
     .plan-item { display: grid; grid-template-columns: 46px 16px minmax(0, 1fr); column-gap: 8px; }
@@ -19963,24 +19948,155 @@ function settlementRowsSignature(rows) {
       </div>
     </div>`;
   }
-  function prepareReceiptFold(dialog){
-    const paper=dialog.querySelector('.expense-slip-paper'),face=paper?.querySelector('.expense-slip-face');
-    if(!face?.offsetHeight)return false;
-    const flap=document.createElement('div'), front=document.createElement('div'), back=document.createElement('div');
-    flap.className='expense-slip-fold-flap';flap.setAttribute('aria-hidden','true');flap.inert=true;
-    front.className='expense-slip-fold-front';back.className='expense-slip-fold-back';
-    const copy=face.cloneNode(true);
-    for(const n of copy.querySelectorAll('[id],[aria-labelledby],[autofocus]')){
-      n.removeAttribute('id');n.removeAttribute('aria-labelledby');n.removeAttribute('autofocus');
+  function createReceiptFolder(dialog) {
+    const paper = dialog.querySelector('.expense-slip-paper'), face = paper.firstElementChild;
+    const scroll = face.querySelector('.expense-slip-scroll');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const clamp = n => Math.max(0,Math.min(1,n));
+    let fold = null, progress = 0, frame = 0, drag = null, exitSign = 1;
+    const tracked = event => Array.from(event.changedTouches).find(t => t.identifier === drag?.id);
+
+    function makeFlap(second) {
+      const flap = document.createElement('div'), front = document.createElement('div'), back = document.createElement('div');
+      flap.className = 'expense-slip-fold-flap';
+      flap.setAttribute('aria-hidden','true');
+      flap.inert = flap.hidden = true;
+      front.className = 'expense-slip-fold-front';
+      back.className = 'expense-slip-fold-back';
+      if (second) {
+        flap.dataset.second = '';
+        front.classList.add('is-folded-stock');
+      } else {
+        const copy = face.cloneNode(true);
+        for (const el of copy.querySelectorAll('[id],[aria-labelledby],[autofocus],[tabindex]')) {
+          for (const attr of ['id','aria-labelledby','autofocus','tabindex']) el.removeAttribute(attr);
+        }
+        const thumb = copy.querySelector('[data-receipt-photo]');
+        const thumbHeight = face.querySelector('[data-receipt-photo]')?.offsetHeight;
+        if (thumb && thumbHeight) {
+          const space = document.createElement('div');
+          space.style.cssText = 'height:'+thumbHeight+'px;margin-top:10px';
+          thumb.replaceWith(space);
+        }
+        for (const el of copy.querySelectorAll('button,img,picture,video,canvas,iframe,source')) el.remove();
+        front.append(copy);
+      }
+      flap.append(front,back);
+      paper.append(flap);
+      return flap;
     }
-    // Only the paper and already displayed content move; a clone shouldn't
-    // load an attachment or create another actionable button.
-    for(const image of copy.querySelectorAll('img,picture,video,canvas,iframe,source,[data-receipt-photo],.expense-slip-close,.expense-slip-edit'))image.remove();
-    front.append(copy);flap.append(front,back);
-    paper.style.setProperty('--slip-height',face.offsetHeight+'px');
-    paper.style.setProperty('--slip-hinge',Math.round(face.offsetHeight/2)+'px');
-    paper.append(flap);
-    return true;
+
+    function draw(p) {
+      if (!fold) {
+        const height = face.offsetHeight;
+        if (!height || !dialog.open) return false;
+        const third = height/3;
+        fold = {third, first:makeFlap(false), second:makeFlap(true)};
+        paper.style.setProperty('--slip-height',height+'px');
+        paper.style.setProperty('--slip-third',third+'px');
+        dialog.classList.add('is-folding');
+        fold.first.hidden = false;
+        const copy = fold.first.querySelector('.expense-slip-scroll');
+        copy.scrollTop = scroll.scrollTop;
+      }
+      progress = clamp(p);
+      const first = clamp(progress/.34), second = clamp((progress-.34)/.37), slide = clamp((progress-.71)/.29);
+      const secondTurn = progress >= .34;
+      fold.first.hidden = secondTurn;
+      fold.second.hidden = !secondTurn;
+      fold.first.style.transform = 'perspective(1800px) rotateX('+(-180*first)+'deg)';
+      fold.second.style.transform = 'perspective(1800px) rotateX('+(-180*second)+'deg)';
+      paper.style.setProperty('--slip-cut',(fold.third*(secondTurn?2:1))+'px');
+      paper.style.setProperty('--slip-y',(145*slide*exitSign)+'px');
+      paper.style.setProperty('--slip-opacity',String(1-slide));
+      dialog.style.setProperty('--receipt-backdrop-opacity',String(1-slide));
+      return true;
+    }
+    function clearFold() {
+      progress = 0;
+      fold?.first.remove(); fold?.second.remove(); fold = null;
+      dialog.classList.remove('is-folding','is-leaving');
+    }
+    function reset() {
+      cancelAnimationFrame(frame);
+      frame = 0; drag = null; exitSign = 1;
+      clearFold();
+    }
+    function animate(to) {
+      cancelAnimationFrame(frame);
+      const from = progress, duration = to ? Math.max(210,640*(1-from)) : 165;
+      const start = performance.now();
+      const step = now => {
+        if (!dialog.open) { reset(); return; }
+        const t = clamp((now-start)/duration);
+        const ease = to ? t*t*(3-2*t) : 1-(1-t)**3;
+        if (!draw(from+(to-from)*ease) || t >= 1) {
+          if (to) dialog.close();
+          else reset();
+        } else frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+    }
+    function close() {
+      if (!dialog.open || dialog.classList.contains('is-leaving')) return;
+      drag = null;
+      if (reduced.matches || !draw(progress)) { dialog.close(); return; }
+      dialog.classList.add('is-leaving');
+      animate(1);
+    }
+
+    scroll.addEventListener('touchstart',event=>{
+      if (event.touches.length !== 1 || frame || dialog.classList.contains('is-leaving') ||
+          event.target.closest('input,textarea,select')) return;
+      const t = event.touches[0];
+      drag = {id:t.identifier,x:t.clientX,y:t.clientY,top:scroll.scrollTop,claimed:false,excess:0,peak:0};
+    },{passive:true});
+    scroll.addEventListener('touchmove',event=>{
+      if (!drag) return;
+      if (event.touches.length !== 1 || !event.cancelable || (window.visualViewport?.scale || 1)>1.02) {
+        if (fold) animate(0);
+        drag = null;
+        return;
+      }
+      const t = tracked(event);
+      if (!t) return;
+      const dx = Math.abs(t.clientX-drag.x), dy = t.clientY-drag.y;
+      if (!drag.claimed) {
+        if (dx > 8 && dx >= Math.abs(dy)) { drag = null; return; }
+        if (Math.abs(dy) < 8 || Math.abs(dy) <= dx*1.2) return;
+        drag.claimed = true;
+      }
+      event.preventDefault();
+      // Consume the drag as scrolling first. Only the distance past an edge
+      // becomes a fold, so reversing retraces the same poses without a jump.
+      const max = Math.max(0,scroll.scrollHeight-scroll.clientHeight);
+      const wanted = drag.top-dy;
+      const next = Math.max(0,Math.min(wanted,max));
+      scroll.scrollTop = next;
+      if (drag.sign !== Math.sign(next-wanted)) drag.peak = 0;
+      drag.sign = Math.sign(next-wanted);
+      drag.excess = Math.abs(next-wanted);
+      drag.peak = Math.max(drag.peak,drag.excess);
+      if (drag.excess <= 8) {
+        if (fold) clearFold();
+        return;
+      }
+      exitSign = drag.sign;
+      if (!reduced.matches) draw(Math.min(.82,(drag.excess-8)/150));
+    },{passive:false});
+    scroll.addEventListener('touchend',event=>{
+      if (!tracked(event)) return;
+      const dismiss = drag.claimed && drag.excess >= 68 && drag.peak-drag.excess < 8;
+      drag = null;
+      if (dismiss) close();
+      else if (fold) animate(0);
+    },{passive:true});
+    scroll.addEventListener('touchcancel',()=>{
+      drag = null;
+      if (fold && !dialog.classList.contains('is-leaving')) animate(0);
+    },{passive:true});
+    dialog.addEventListener('close',reset,{once:true});
+    return close;
   }
 
   function showHistoryReceipt(event, card) {
@@ -20000,20 +20116,8 @@ function settlementRowsSignature(rows) {
     dialog.dataset.trip = String(appState.activeTripId);
     dialog.setAttribute('aria-labelledby','historyReceiptTitle');
     dialog.innerHTML = expenseSlipHtml(h,pool,canShowRepaymentActions(h));
-    let pressedBackdrop = false, closeTimer;
-    const close = () => {
-      if (dialog.classList.contains('is-leaving')) return;
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches || !prepareReceiptFold(dialog)) { dialog.close(); return; }
-      dialog.classList.add('is-leaving');
-      const sourceScroll=dialog.querySelector('.expense-slip-paper > .expense-slip-face .expense-slip-scroll');
-      const movingScroll=dialog.querySelector('.expense-slip-fold-front .expense-slip-scroll');
-      if(sourceScroll && movingScroll)movingScroll.scrollTop=sourceScroll.scrollTop;
-      // animationend closes the sheet. Keep a backstop if the animation is interrupted.
-      closeTimer = setTimeout(()=>{ if(dialog.open) dialog.close(); },850);
-    };
-    dialog.addEventListener('animationend',event=>{
-      if (event.animationName==='receiptFoldAway' && dialog.open) dialog.close();
-    });
+    let pressedBackdrop = false;
+    const close = createReceiptFolder(dialog);
     dialog.addEventListener('pointerdown',event=>{ pressedBackdrop = event.target === dialog; });
     dialog.addEventListener('click',event=>{ if(pressedBackdrop && event.target===dialog) close(); });
     dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
@@ -20029,7 +20133,6 @@ function settlementRowsSignature(rows) {
       editRecord(card.dataset.hid);
     });
     dialog.addEventListener('close',()=>{
-      clearTimeout(closeTimer);
       dialog.remove();
       if (card.isConnected && document.getElementById('view-history')?.classList.contains('active') &&
           String(appState.activeTripId)===dialog.dataset.trip) card.querySelector('.history-receipt-trigger')?.focus({preventScroll:true});
