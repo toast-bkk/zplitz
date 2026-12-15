@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.66.9">
+  <meta name="zplitz-build" content="v4.67.0">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1032,9 +1032,9 @@
         #view-summary.active #budgetCard > .surface button { min-height:28px; }
         #view-summary.active #budgetCard > .surface > :nth-child(2) { height:7px; }
         #view-summary.active #statsGrid { gap:12px; }
-        #view-summary.active #statsGrid > .surface { padding:8px 12px; }
-        #view-summary.active #statsGrid > .surface > :first-child { margin:0; }
-        #view-summary.active #statsGrid > .surface > :first-child > .rounded-lg { width:23px; height:23px; }
+        #view-summary.active #statsGrid .summary-stat-card { padding:8px 12px; }
+        #view-summary.active #statsGrid .summary-stat-card > :first-child { margin:0; }
+        #view-summary.active #statsGrid .summary-stat-card > :first-child > .rounded-lg { width:23px; height:23px; }
         #view-summary.active :is(#statCount,#statAvg) {
           font-size:clamp(1rem,2.25vw,1.27rem); line-height:1.24; overflow-wrap:anywhere;
         }
@@ -1048,7 +1048,7 @@
         #insightsContent { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px; }
         #insightsContent > .summary-insight-row { margin:0; }
         @media (min-width:730px) {
-          #view-summary.active #statsGrid > .surface {
+          #view-summary.active #statsGrid .summary-stat-card {
             display:grid; grid-template-columns:max-content minmax(0,1fr);
             align-items:center; gap:3px 8px;
           }
@@ -2760,15 +2760,15 @@
     @media (prefers-reduced-motion:reduce) { .trip-emoji-rain { display:none; } }
     .summary-deck { min-width:0; }
     .summary-deck-stack { position:relative; isolation:isolate; }
-    .summary-deck[data-has-insights="true"] .summary-deck-stack { padding-bottom:12px; }
-    .summary-deck[data-has-insights="true"] .summary-deck-stack::before,
-    .summary-deck[data-has-insights="true"] .summary-deck-stack::after {
+    .summary-deck[data-can-switch="true"] .summary-deck-stack { padding-bottom:12px; }
+    .summary-deck[data-can-switch="true"] .summary-deck-stack::before,
+    .summary-deck[data-can-switch="true"] .summary-deck-stack::after {
       content:""; position:absolute; z-index:-1; top:10px; left:8px; right:8px; bottom:6px;
       border:1px solid var(--border); border-radius:1rem; background:var(--surface-2); pointer-events:none;
     }
-    .summary-deck[data-has-insights="true"] .summary-deck-stack::after { left:16px; right:16px; bottom:0; z-index:-2; opacity:.68; }
+    .summary-deck[data-can-switch="true"] .summary-deck-stack::after { left:16px; right:16px; bottom:0; z-index:-2; opacity:.68; }
     .summary-deck-stage { position:relative; overflow:clip; border-radius:1rem; }
-    .summary-deck[data-has-insights="true"] .summary-deck-stage { touch-action:pan-y pinch-zoom; }
+    .summary-deck[data-can-switch="true"] .summary-deck-stage { touch-action:pan-y pinch-zoom; }
     .summary-deck-card { position:relative; min-width:0; background:var(--surface); }
     .summary-deck-card[aria-hidden="true"] {
       position:absolute; inset:0 0 auto; visibility:hidden; pointer-events:none;
@@ -2783,6 +2783,14 @@
     }
     .summary-deck-control[aria-pressed="true"] { background:var(--primary-soft); color:var(--primary); font-weight:750; }
     .summary-deck-control:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    #statsGrid #statClockCard[hidden], .summary-average-status[hidden] { display:none !important; }
+    #statsGrid:not([data-show-clock="true"]) :is(#summaryAverageDeck,#summaryAverageDeck > .summary-deck-stack,#summaryAverageStage) { display:contents; }
+    #summaryAverageDeck { min-width:0; }
+    #summaryAverageStage:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+    .summary-average-status { display:flex; gap:5px; justify-content:center; align-items:center; margin-top:5px; color:var(--text-2); font-size:.66rem; }
+    .summary-average-status > span:first-child { width:12px; height:4px; border-radius:6px; background:linear-gradient(to right,var(--primary) 0 34%,transparent 34% 60%,var(--border) 60%); }
+    #summaryAverageDeck[data-active-card="1"] .summary-average-status > span:first-child { transform:scaleX(-1); }
+    #summaryAverageDeck[data-can-switch="true"] :is(#statCount,#statAvg) { overflow-wrap:anywhere; }
     .summary-insight-row { min-width:0; padding:5px 0; }
     .summary-insight-label { overflow-wrap:anywhere; }
     .summary-insight-detail { display:block; overflow-wrap:anywhere; margin-top:1px; font-size:.76rem; }
@@ -4685,18 +4693,14 @@
 
   <!-- Dashboard: Stats grid -->
   <div class="grid grid-cols-2 gap-3" id="statsGrid">
-    <div class="surface rounded-2xl p-4 shadow-soft border border-themed">
+    <div id="statClockCard" class="summary-stat-card surface rounded-2xl p-4 shadow-soft border border-themed" hidden>
       <div class="flex items-center gap-2 mb-1">
         <div class="w-7 h-7 rounded-lg accent-bg-soft flex items-center justify-center">
-          <i data-lucide="calendar-days" class="h-3.5 w-3.5" id="statCardIcon"></i>
+          <i data-lucide="clock" class="h-3.5 w-3.5"></i>
         </div>
-        <span class="text-[10px] text-soft uppercase font-semibold tracking-wider" id="statCardLabel">เฉลี่ย/วัน</span>
+        <span class="text-[10px] text-soft uppercase font-semibold tracking-wider" data-i18n="local_clock_title">เวลาท้องถิ่น</span>
       </div>
-      <!-- โหมดปกติ: จำนวนรายการ -->
-      <div class="text-2xl font-bold text-main" id="statCount">฿0</div>
-      <div class="text-[10px] text-muted mt-0.5" id="statCountSub"></div>
-      <!-- โหมดนาฬิกา: เวลาไทย vs เวลาเครื่อง (แสดงเมื่ออยู่ต่างโซน) -->
-      <div id="statClock" class="hidden space-y-1">
+      <div id="statClock" class="space-y-1">
         <div class="flex items-center justify-between gap-1">
           <span class="text-xl shrink-0">🇹🇭</span>
           <span class="flex items-baseline gap-1.5">
@@ -4714,7 +4718,21 @@
         <div class="text-[10px] text-muted text-center pt-0.5" id="clockDiff"></div>
       </div>
     </div>
-    <div class="surface rounded-2xl p-4 shadow-soft border border-themed">
+    <div id="summaryAverageDeck" class="summary-deck">
+      <div class="summary-deck-stack">
+      <div id="summaryAverageStage" class="summary-deck-stage" role="group">
+    <div class="summary-stat-card summary-deck-card surface rounded-2xl p-4 shadow-soft border border-themed">
+      <div class="flex items-center gap-2 mb-1">
+        <div class="w-7 h-7 rounded-lg accent-bg-soft flex items-center justify-center">
+          <i data-lucide="calendar-days" class="h-3.5 w-3.5"></i>
+        </div>
+        <span class="text-[10px] text-soft uppercase font-semibold tracking-wider" data-i18n="avg_day">เฉลี่ย/วัน</span>
+      </div>
+      <!-- โหมดปกติ: จำนวนรายการ -->
+      <div class="text-2xl font-bold text-main" id="statCount">฿0</div>
+      <div class="text-[10px] text-muted mt-0.5" id="statCountSub"></div>
+    </div>
+    <div class="summary-stat-card summary-deck-card surface rounded-2xl p-4 shadow-soft border border-themed">
       <div class="flex items-center gap-2 mb-1">
         <div class="w-7 h-7 rounded-lg success-bg-soft flex items-center justify-center">
           <i data-lucide="trending-up" class="h-3.5 w-3.5"></i>
@@ -4722,6 +4740,12 @@
         <span class="text-[10px] text-soft uppercase font-semibold tracking-wider" data-i18n="avg_per_person">เฉลี่ย/คน</span>
       </div>
       <div class="text-2xl font-bold text-main" id="statAvg">฿0</div>
+    </div>
+      </div>
+      </div>
+      <div id="summaryAverageStatus" class="summary-average-status" aria-live="polite" hidden>
+        <span aria-hidden="true"></span><span id="summaryAverageHint">ปัดเพื่อสลับ</span>
+      </div>
     </div>
   </div>
 
@@ -5489,6 +5513,8 @@
       exclude_repayment: '*ไม่รวมรายการจ่ายคืนกันเอง',
       count_items: 'รายการ',
       avg_per_person: 'เฉลี่ย/คน',
+      avg_day: 'เฉลี่ย/วัน',
+      local_clock_title: 'เวลาท้องถิ่น',
       by_category: 'สรุปตามหมวด',
       insights_title: 'ข้อมูลน่าสนใจ',
       daily_spending: 'รายจ่ายต่อวัน',
@@ -5762,6 +5788,8 @@
       exclude_repayment: '*Excludes personal repayments',
       count_items: 'Items',
       avg_per_person: 'Avg/person',
+      avg_day: 'Avg/day',
+      local_clock_title: 'Local time',
       by_category: 'By category',
       insights_title: 'Insights',
       daily_spending: 'Daily spending',
@@ -16958,31 +16986,15 @@ function settlementRowsSignature(rows) {
 
   function updateWorldClock() {
     const localTZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const card = document.getElementById('statClock');
-    const countEl = document.getElementById('statCount');
-    const label = document.getElementById('statCardLabel');
-    const icon = document.getElementById('statCardIcon');
-
-    // เทียบจากชื่อ timezone — ถ้าเป็นไทย (Asia/Bangkok) แสดงจำนวนรายการตามเดิม
-    // ประเทศที่เวลาตรงกับไทยแต่คนละ timezone (เช่นเวียดนาม) ยังแสดงนาฬิกา + บอก "เวลาเดียวกัน"
+    // Keep both averages; only show the comparison clock and stack abroad.
+    // A foreign zone at the same UTC offset still shows the clock.
     const isThailand = regionFromTZ(localTZ) === 'TH';
-
+    const card = document.getElementById('statClock');
+    paintSummaryAverageDeck(!isThailand && !!card);
     if (isThailand || !card) {
-      if (card) card.classList.add('hidden');
-      if (countEl) countEl.classList.remove('hidden');
-      const subEl = document.getElementById('statCountSub'); if (subEl) subEl.classList.remove('hidden');
-      if (label) { label.removeAttribute('data-i18n'); label.innerText = getLang() === 'en' ? 'AVG / DAY' : 'เฉลี่ย/วัน'; }
-      if (icon) icon.setAttribute('data-lucide', 'calendar-days');
       if (_clockTimer) { clearInterval(_clockTimer); _clockTimer = null; }
       return;
     }
-
-    // อยู่ต่างโซน → แสดงนาฬิกาเทียบ
-    countEl.classList.add('hidden');
-    const subEl2 = document.getElementById('statCountSub'); if (subEl2) subEl2.classList.add('hidden');
-    card.classList.remove('hidden');
-    if (label) { label.removeAttribute('data-i18n'); label.innerText = getLang() === 'en' ? 'LOCAL TIME' : 'เวลาท้องถิ่น'; }
-    if (icon) { icon.setAttribute('data-lucide', 'clock'); lucide.createIcons(); }
     document.getElementById('clockLocalFlag').innerText = getTZAbbr(localTZ);
     const thailandMinutes = makeZoneMinuteReader(HOME_TZ);
     const localMinutes = makeZoneMinuteReader(localTZ);
@@ -17040,16 +17052,16 @@ function settlementRowsSignature(rows) {
     });
   }
 
-  function selectSummaryDeckCard(index, direction=0, dragged=0) {
-    const root = document.getElementById('summaryDeck');
+  function selectSummaryDeckCard(index, direction=0, dragged=0, root=document.getElementById('summaryDeck')) {
     if (!root) return;
-    const cards = [document.getElementById('summaryCategoryCard'), document.getElementById('insightsCard')];
+    const cards = [...root.querySelectorAll('.summary-deck-card')];
+    if (cards.length !== 2) return;
     const current = Number(root.dataset.activeCard || 0);
-    index = index && root.dataset.hasInsights === 'true' ? 1 : 0;
+    index = index && root.dataset.canSwitch === 'true' ? 1 : 0;
     if (current === index) return;
     const outgoing = cards[current], incoming = cards[index];
     const buttons = [...root.querySelectorAll('[data-summary-card]')];
-    if (outgoing.contains(document.activeElement)) buttons[index]?.focus({preventScroll:true});
+    if (outgoing.contains(document.activeElement)) (buttons[index] || root.querySelector('.summary-deck-stage'))?.focus({preventScroll:true});
     cards.forEach((card,i) => {
       card.getAnimations?.().forEach(a => a.cancel());
       card.classList.remove('is-leaving');
@@ -17058,6 +17070,7 @@ function settlementRowsSignature(rows) {
       card.setAttribute('aria-hidden',String(i !== index));
     });
     root.dataset.activeCard = String(index);
+    if (root.id === 'summaryAverageDeck') paintSummaryAverageHint(root);
     buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
     if (!direction || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || !outgoing.animate) return;
     outgoing.classList.add('is-leaving');
@@ -17079,19 +17092,19 @@ function settlementRowsSignature(rows) {
     const trip = String(appState.activeTripId ?? '');
     const changed = root.dataset.trip !== trip;
     root.dataset.trip = trip;
-    root.dataset.hasInsights = String(hasInsights);
+    root.dataset.canSwitch = String(hasInsights);
     if (changed || !hasInsights) selectSummaryDeckCard(0);
     insights.hidden = controls.hidden = !hasInsights;
   }
 
-  function initSummaryDeck() {
-    const deck = document.getElementById('summaryDeck'), stage = document.getElementById('summaryDeckStage');
+  function initSummaryDeck(id='summaryDeck') {
+    const deck = document.getElementById(id), stage = deck?.querySelector('.summary-deck-stage');
     if (!deck || !stage) return;
     let drag = null;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const reset = () => { drag?.card.style.removeProperty('transform'); drag = null; };
     stage.addEventListener('pointerdown', event => {
-      if (event.isPrimary === false || event.button !== 0 || deck.dataset.hasInsights !== 'true' ||
+      if (event.isPrimary === false || event.button !== 0 || deck.dataset.canSwitch !== 'true' ||
           event.target.closest('a,button,input,textarea,select')) return;
       const card = stage.querySelector('.summary-deck-card[aria-hidden="false"],.summary-deck-card:not([aria-hidden])');
       if (card) drag = {x:event.clientX,y:event.clientY,id:event.pointerId,card,claimed:false};
@@ -17116,7 +17129,7 @@ function settlementRowsSignature(rows) {
       const dx = event.clientX-drag.x;
       const turn = drag.claimed && Math.abs(dx)>=38;
       reset();
-      if (turn) selectSummaryDeckCard(Number(deck.dataset.activeCard || 0) ? 0 : 1, Math.sign(dx), Math.max(-70,Math.min(70,dx*.55)));
+      if (turn) selectSummaryDeckCard(Number(deck.dataset.activeCard || 0) ? 0 : 1, Math.sign(dx), Math.max(-70,Math.min(70,dx*.55)),deck);
     });
     stage.addEventListener('pointercancel',reset);
     // The touched child loses implicit capture when the stage takes over.
@@ -17124,8 +17137,55 @@ function settlementRowsSignature(rows) {
     stage.addEventListener('pointerleave', () => { if (drag && !drag.claimed) reset(); });
     deck.querySelectorAll('[data-summary-card]').forEach(button => button.addEventListener('click', () => {
       const target = Number(button.dataset.summaryCard);
-      selectSummaryDeckCard(target, target ? -1 : 1);
+      selectSummaryDeckCard(target, target ? -1 : 1,0,deck);
     }));
+    if (id === 'summaryAverageDeck') stage.addEventListener('keydown', event => {
+      if (deck.dataset.canSwitch !== 'true' || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      selectSummaryDeckCard(Number(deck.dataset.activeCard || 0) ? 0 : 1,event.key==='ArrowLeft'?-1:1,0,deck);
+    });
+  }
+
+  function paintSummaryAverageHint(deck) {
+    const stage = document.getElementById('summaryAverageStage');
+    const hint = document.getElementById('summaryAverageHint');
+    if (!stage || !hint) return;
+    const name = t(deck.dataset.activeCard==='1'?'avg_per_person':'avg_day');
+    const en = getLang()==='en';
+    hint.textContent = en?'Swipe to switch':'ปัดเพื่อสลับ';
+    stage.setAttribute('aria-label',en ? name + '. Use left or right arrow to switch.' : name + ' กดลูกศรซ้ายหรือขวาเพื่อสลับ');
+  }
+
+  function paintSummaryAverageDeck(showClock) {
+    const grid = document.getElementById('statsGrid'), clock = document.getElementById('statClockCard');
+    const deck = document.getElementById('summaryAverageDeck'), stage = document.getElementById('summaryAverageStage');
+    const status = document.getElementById('summaryAverageStatus');
+    if (!grid || !clock || !deck || !stage || !status) return;
+    const enabled = deck.dataset.canSwitch === 'true';
+    const trip = String(appState.activeTripId ?? '');
+    const changed = deck.dataset.trip !== trip;
+    deck.dataset.trip = trip;
+    grid.dataset.showClock = deck.dataset.canSwitch = String(showClock);
+    clock.hidden = status.hidden = !showClock;
+    const cards = [...stage.querySelectorAll('.summary-deck-card')];
+    if (enabled !== showClock || changed) {
+      deck.dataset.activeCard = '0';
+      cards.forEach((card,i) => {
+        card.getAnimations?.().forEach(a=>a.cancel());
+        card.style.removeProperty('transform');
+        card.classList.remove('is-leaving');
+        card.inert = showClock && i!==0;
+        if (showClock) card.setAttribute('aria-hidden',String(i!==0));
+        else card.removeAttribute('aria-hidden');
+      });
+    }
+    if (showClock) {
+      stage.tabIndex = 0;
+      paintSummaryAverageHint(deck);
+    } else {
+      stage.removeAttribute('tabindex');
+      stage.removeAttribute('aria-label');
+    }
   }
 
   function summarySpendingHighs(expenses) {
@@ -17201,7 +17261,7 @@ function settlementRowsSignature(rows) {
     const tripOnlyTotal = tripOnly.reduce((s, h) => s + (parseFloat(h.baseAmount) || 0), 0);
     const dates = tripOnly.map(h => new Date(h.date).toDateString());
     const uniqueDays = new Set(dates).size;
-    const clockMode = regionFromTZ(Intl.DateTimeFormat().resolvedOptions().timeZone) !== 'TH';   // โหมดนาฬิกา: การ์ดสถิติไม่ได้แสดงเฉลี่ย/วัน
+    const clockMode = regionFromTZ(Intl.DateTimeFormat().resolvedOptions().timeZone) !== 'TH';   // โหมดนาฬิกา: แสดงค่าเฉลี่ยในข้อมูลน่าสนใจด้วย
     if (clockMode && uniqueDays >= 1 && appState.totalSpent > 0) {
       rows.push({
         icon: '📆',
@@ -22035,6 +22095,7 @@ function settlementRowsSignature(rows) {
     initAppButtonSound();
     initTripChat();
     initSummaryDeck();
+    initSummaryDeck('summaryAverageDeck');
     document.addEventListener('keydown',e=>{
       if(sp('screenPinGate').hidden || e.altKey || e.ctrlKey || e.metaKey)return;
       if(/^\d$/.test(e.key) || e.key==='Backspace'){e.preventDefault();screenPadKey(e.key==='Backspace'?'delete':e.key);}
