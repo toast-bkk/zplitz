@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.66.4">
+  <meta name="zplitz-build" content="v4.66.5">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2687,20 +2687,44 @@
     .save-flight-copy { min-width: 0; display: grid; gap: 2px; }
     .save-flight-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
     .save-flight-amount { color: var(--primary); font-size: 16px; font-weight: 800; }
-    .save-emoji-rain {
+    :is(.save-emoji-rain,.trip-emoji-rain) {
       position: fixed;
       inset: var(--save-rain-top, 0px) 0 0;
       z-index: 95;
       overflow: hidden;
       pointer-events: none;
     }
-    .save-emoji-rain span {
+    :is(.save-emoji-rain,.trip-emoji-rain) span {
       position: absolute;
       top: -45px;
       line-height: 1;
       opacity: 0;
       animation: saveEmojiFall var(--fall-duration) var(--fall-delay) linear forwards;
     }
+    #view-summary .summary-trip-total.has-trip-emoji {
+      display:grid; align-content:center; align-items:start;
+      grid-template-columns:minmax(0,1fr) auto; column-gap:clamp(6px,2vw,14px);
+    }
+    .summary-trip-total.has-trip-emoji > :is(p,h2) { grid-column:1; min-width:0; }
+    #view-summary .summary-trip-total.has-trip-emoji #totalSpent {
+      font-size:clamp(1.5rem,7.2vw,2.25rem); overflow-wrap:anywhere; line-height:1.14;
+    }
+    .summary-trip-emoji {
+      grid-column:2; grid-row:1 / span 3; align-self:center; min-width:44px; min-height:44px;
+      padding:3px; border:0; border-radius:16px; background:transparent; cursor:pointer;
+      font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+      font-size:clamp(2.3rem,9.8vw,3.65rem); line-height:1;
+      touch-action:manipulation; -webkit-user-select:none; user-select:none;
+      filter:drop-shadow(0 3px 6px rgb(0 0 0 / 18%));
+    }
+    .summary-trip-emoji[hidden] { display:none !important; }
+    .summary-trip-emoji:active { opacity:.7; }
+    .summary-trip-emoji:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+    @media (orientation:landscape) and (min-width:640px) and (max-height:520px) and (pointer:coarse) {
+      #view-summary .summary-trip-total.has-trip-emoji #totalSpent { font-size:clamp(1.38rem,3.4vw,2rem); }
+      .summary-trip-emoji { font-size:clamp(2.2rem,6vw,3.1rem); }
+    }
+    @media (prefers-reduced-motion:reduce) { .trip-emoji-rain { display:none; } }
     @keyframes saveEmojiFall {
       0% { opacity: 0; transform: translateY(0) rotate(var(--fall-tilt)); }
       16% { opacity: .92; }
@@ -4593,6 +4617,7 @@
     <p class="text-sm font-medium mb-1 opacity-80" data-i18n="trip_total">ยอดใช้จ่ายทริปทั้งหมด</p>
     <h2 class="text-4xl font-bold tracking-tight" id="totalSpent">฿0.00</h2>
     <p class="text-xs mt-2 opacity-70" data-i18n="exclude_repayment">*ไม่รวมรายการจ่ายคืนกันเอง</p>
+    <button type="button" id="summaryTripEmoji" class="summary-trip-emoji" onclick="playSummaryTripEmojiRain()" aria-label="เล่นเอฟเฟกต์ฝนอีโมจิ" hidden></button>
   </div>
   <div id="budgetCard" class="hidden"></div>
 
@@ -9440,6 +9465,7 @@ function settlementRowsSignature(rows) {
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
     const previousTab = document.querySelector('.page-view.active')?.id;
     if(previousTab==='view-settings')finishCategoryDrag(false);
+    if(tabId!=='view-summary')document.querySelector('.trip-emoji-rain')?.remove();
     if (previousTab === 'view-history' && tabId !== 'view-history') {
       closeHistorySwipeDrawer();
       document.querySelector('#historyReceipt[open]')?.close();
@@ -17333,7 +17359,76 @@ function settlementRowsSignature(rows) {
     }).join('');
   }
 
+  function firstSummaryTripEmoji(name) {
+    const text = String(name || '');
+    if (!text) return '';
+    // Segment whole emoji including flags, skin tones and joined sequences.
+    // Bare copyright / trademark symbols are text, not trip emoji.
+    const isEmoji = x => !/^[©®™]$/.test(x) && isCategoryEmoji(x);
+    if (typeof Intl.Segmenter === 'function') {
+      for (const {segment} of new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text)) {
+        if (isEmoji(segment)) return segment;
+      }
+      return '';
+    }
+    const matches = text.matchAll(/(?:\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?)(?![\uFE0E\uFE0F\u200D])/gu);
+    for (const [emoji] of matches) if (isEmoji(emoji)) return emoji;
+    return '';
+  }
+
+  function paintSummaryTripEmoji() {
+    const btn = document.getElementById('summaryTripEmoji');
+    if (!btn) return;
+    const trip = screenTrip(appState);
+    const id = String(trip?.id ?? '');
+    const name = trip?.name || '';
+    if (btn.dataset.trip !== id || btn.dataset.name !== name) {
+      document.querySelector('.trip-emoji-rain')?.remove();
+      const emoji = firstSummaryTripEmoji(name);
+      btn.dataset.trip = id;
+      btn.dataset.name = name;
+      btn.textContent = emoji;
+      btn.hidden = !emoji;
+      btn.parentElement.classList.toggle('has-trip-emoji',!!emoji);
+    }
+    btn.setAttribute('aria-label',getLang()==='en'
+      ? 'Play trip emoji rain ' + btn.textContent
+      : 'เล่นเอฟเฟกต์ฝนอีโมจิ ' + btn.textContent);
+  }
+
+  function playSummaryTripEmojiRain() {
+    const btn = document.getElementById('summaryTripEmoji');
+    if (!btn?.closest('#view-summary.active') || btn.hidden || !btn.textContent ||
+        document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.querySelector('.trip-emoji-rain')?.remove();
+    const layer = document.createElement('div');
+    layer.className = 'trip-emoji-rain';
+    layer.setAttribute('aria-hidden','true');
+    const fall = (window.visualViewport?.height || window.innerHeight) + 62;
+    const lanes = [47,19,74,33,61,10,86,53,24,69,92,39];
+    const accents = new Map([[3,'✨'],[8,'🤍']]);
+    let lastFall = 0;
+    lanes.forEach((lane,i) => {
+      const mark = document.createElement('span');
+      mark.textContent = accents.get(i) || btn.textContent;
+      const delay = i * 65;
+      const duration = 1450 + (i % 5) * 110;
+      mark.style.left = lane + '%';
+      mark.style.fontSize = (accents.has(i) ? 16 : 20 + (i % 5) * 4) + 'px';
+      mark.style.setProperty('--fall-distance',fall + 'px');
+      mark.style.setProperty('--fall-drift',((i % 2 ? -1 : 1) * (6 + (i % 4) * 4)) + 'px');
+      mark.style.setProperty('--fall-tilt',(i % 2 ? '-13deg' : '10deg'));
+      mark.style.setProperty('--fall-duration',duration + 'ms');
+      mark.style.setProperty('--fall-delay',delay + 'ms');
+      layer.appendChild(mark);
+      lastFall = Math.max(lastFall,delay + duration);
+    });
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(),lastFall + 80);
+  }
+
   function updateSummaryUI() {
+    paintSummaryTripEmoji();
     const el = document.getElementById('totalSpent');
     el.innerText = baht(appState.totalSpent, 2);
     el.classList.remove('number-pop');
