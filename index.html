@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.66.1">
+  <meta name="zplitz-build" content="v4.66.2">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -896,7 +896,11 @@
     html.zp-record-text-focus:not(.zp-inline-keyboard) #appContent::after {
       height:calc(var(--zp-number-pad-room,0px) + clamp(260px,74lvh,850px));
     }
-    html.zp-record-text-focus #appContent { scroll-behavior:auto; }
+    html.zp-record-text-focus #appContent { scroll-behavior:auto; overflow-anchor:none; }
+    @media (pointer:coarse) {
+      /* Keep iOS from zooming the History search field on tap. */
+      #historySearch { font-size:16px; }
+    }
     html.zp-record-accessory.zp-inline-keyboard #appContent::after {
       height:calc(var(--zp-number-pad-room,0px) + var(--zp-keyboard-covered-depth,0px) + 58px);
     }
@@ -4807,7 +4811,8 @@
 
   <form class="relative" autocomplete="off" onsubmit="event.preventDefault()">
     <i data-lucide="search" class="zp-static-control h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"></i>
-    <input autocomplete="off" type="search" id="historySearch" oninput="updateHistoryUI()"
+    <input autocomplete="off" type="search" inputmode="search" enterkeyhint="search"
+           id="historySearch" oninput="updateHistoryUI()"
            class="w-full pl-9 pr-9 py-2 input-themed rounded-lg"
            data-i18n-placeholder="search" placeholder="ค้นหารายการ...">
     <button type="button" onclick="clearHistorySearch()" id="clearSearchBtn" class="zp-static-control hidden absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full surface-2 text-soft">
@@ -10165,7 +10170,8 @@ function settlementRowsSignature(rows) {
       // Bring a backdated record into view without a motion effect when reduced.
       setTimeout(() => {
         const row = document.querySelector('#historyList .hist-new');
-        if (!row || !sc || !document.getElementById('view-history')?.classList.contains('active')) return;
+        if (!row || !sc || !document.getElementById('view-history')?.classList.contains('active') ||
+            document.activeElement?.id === 'historySearch') return;
         const r = row.getBoundingClientRect(), v = sc.getBoundingClientRect();
         const navH = (document.querySelector('nav.glass-nav') || { offsetHeight: 80 }).offsetHeight;
         if (r.top < v.top || r.bottom > v.bottom - navH) {
@@ -10261,7 +10267,8 @@ function settlementRowsSignature(rows) {
     }
 
     requestAnimationFrame(() => {
-      if (_flashIds !== ids || !sameTrip() || !document.getElementById('view-history')?.classList.contains('active')) return;
+      if (_flashIds !== ids || !sameTrip() || !document.getElementById('view-history')?.classList.contains('active') ||
+          document.activeElement?.id === 'historySearch') return;
       const row = findRow(), scroller = document.getElementById('appContent');
       if (!row || !scroller) return;
       const item = row.getBoundingClientRect(), view = scroller.getBoundingClientRect();
@@ -21572,10 +21579,15 @@ function settlementRowsSignature(rows) {
         const top = scroller.scrollTop;
         const diff = Math.abs(top - _calcScrollTop);
         _calcScrollTop = top;
-        // Safari and the viewport handler can scroll inline fields into view during docking.
-        // Intentional swipes still dismiss via touchmove below.
-        if (diff > 4 && !document.documentElement.classList.contains('zp-inline-keyboard') &&
-            !dismissPhoneAmountPad()) blurActiveInput();
+        if (diff <= 4 || document.documentElement.classList.contains('zp-inline-keyboard')) return;
+        const active = document.activeElement;
+        // Focusing a Record field or the History search can scroll the pane
+        // before iOS reports a keyboard. Blurring here cancels the keyboard
+        // and, on Record, collapses the extra scroll room while Safari pans.
+        // Actual touch drags still dismiss the keyboard in touchmove below.
+        if (active?.matches('#view-add.active :is(#item,#noteInput), #view-history.active #historySearch') &&
+            (isZplitzPhone() || navigator.maxTouchPoints > 1)) return;
+        if (!dismissPhoneAmountPad()) blurActiveInput();
       }, { passive: true });
     }
 
