@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.0">
+  <meta name="zplitz-build" content="v4.70.1">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4027,6 +4027,9 @@
     .member-ledger-history-group { padding-block:3px 9px; }
     .member-ledger-history-group + .member-ledger-history-group { border-block-start:1px solid var(--border); padding-block-start:9px; }
     .member-ledger-history-group h5 { font-size:12px; font-weight:700; color:var(--text-2); margin:1px 0; }
+    .member-ledger-history-group h5.has-total { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:6px 10px; }
+    .member-ledger-subtotal { max-inline-size:38vw; overflow-wrap:anywhere; text-align:end; font-weight:800;
+      color:var(--text); font-variant-numeric:tabular-nums; }
     .member-ledger-line {
       display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; align-items:center;
       width:100%; min-width:0; padding:7px 0; font-size:13px; text-align:start;
@@ -18267,7 +18270,9 @@ function settlementRowsSignature(rows) {
         : `<div class="member-ledger-line">${content}</div>`}</li>`;
     };
     const list=rows=>`<ul>${rows.join('')}</ul>`;
-    const subsection=(title,rows)=>rows.length?`<section class="member-ledger-history-group"><h5>${title}</h5>${list(rows)}</section>`:'';
+    const subsection=(title,rows,totalCents=null)=>rows.length?`<section class="member-ledger-history-group">
+      <h5${totalCents===null?'':' class="has-total"'}><span>${title}</span>${totalCents===null?'':`<strong class="member-ledger-subtotal" aria-label="${E(tx('รวม ','Total ')+baht(totalCents/100))}">${E(baht(totalCents/100))}</strong>`}</h5>
+      ${list(rows)}</section>`:'';
     const panel=(key,title,count,content,empty)=>`<details class="member-ledger-section" data-ledger-panel="${key}" ${openPanels.has(key)?'open':''}>
       <summary><span>${title}</span><small class="text-soft">${count} ${tx('รายการ','items')}</small>${memberLedgerChevron()}</summary>
       ${count?content:`<p class="text-xs text-soft pb-3">${empty}</p>`}</details>`;
@@ -18284,6 +18289,8 @@ function settlementRowsSignature(rows) {
     const actionable=actionableTransfersByMember(shown).get(name)||{out:0,in:0};
     const differs=net.has(name)&&net.get(name)!==actionable.in-actionable.out;
     const bills=[], shares=[], sent=[], received=[];
+    let frontedCents=0, shareCents=0;
+    const shownCents=value=>{const cents=satang(value);return Number.isSafeInteger(cents)?cents:0;};
     for(const row of expenses){
       const pool=poolFor(row), own=ownShare(row,pool);
       const title=expenseDisplayTitle(row,tx('รายจ่าย','Expense'));
@@ -18293,10 +18300,13 @@ function settlementRowsSignature(rows) {
         if(pool)notes.push(tx('บิลเต็ม ','Full bill ')+baht(row.baseAmount));
         if(Object.keys(row.details||{}).length||Object.keys(pool?.details||{}).length)
           notes.push(tx('ส่วนของคนนี้ ','Their share ')+baht(own));
-        bills.push(rowHtml(row,title,notes,Number.isFinite(amount)?amount:row.baseAmount));
+        const displayAmount=Number.isFinite(amount)?amount:row.baseAmount;
+        frontedCents+=shownCents(displayAmount);
+        bills.push(rowHtml(row,title,notes,displayAmount));
       }else if(Number.isFinite(own)&&own>0){
         const payer=row.payer==='__POOL__'?tx('กองกลาง','Shared pool'):participantText(row.payer);
         if(payer)notes.push(tx('จ่ายโดย ','Paid by ')+payer);
+        shareCents+=shownCents(own);
         shares.push(rowHtml(row,title,notes,own));
       }
     }
@@ -18315,7 +18325,7 @@ function settlementRowsSignature(rows) {
       ${differs?`<p class="text-xs text-soft mt-1">${tx('อ้างอิงยอดที่ต้องโอนจริงในรายการโอนทั้งกลุ่ม','Uses the amounts shown in the group transfer list.')}</p>`:''}
       </section>`+
       panel('bills',tx('บิลและส่วนที่หาร','Bills and shares'),bills.length+shares.length,
-        subsection(tx('ออกเงินไป','Paid up front'),bills)+subsection(tx('ส่วนที่หารจากบิลคนอื่น','Share of other bills'),shares),
+        subsection(tx('ออกเงินไป','Paid up front'),bills,frontedCents)+subsection(tx('ส่วนที่หารจากบิลคนอื่น','Share of other bills'),shares,shareCents),
         tx('ยังไม่มีบิลที่เกี่ยวข้อง','No bills for this person'))+
       panel('transfers',tx('ประวัติการโอน','Transfer history'),sent.length+received.length,
         subsection(tx('โอนให้','Sent to'),sent)+subsection(tx('รับจาก','Received from'),received),
