@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.69.2">
+  <meta name="zplitz-build" content="v4.69.3">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -75,6 +75,15 @@
         if (meta) meta.content = isDark ? '#161412' : '#faf7f2';
       } catch (e) {}
     })();
+  </script>
+
+  <script>
+    function isZplitzIPad(nav = navigator) {
+      const agent = nav.userAgent || '';
+      return /iPad/i.test(agent) ||
+        (/Macintosh/i.test(agent) && !/iPhone|iPod/i.test(agent) && nav.maxTouchPoints > 1);
+    }
+    if (isZplitzIPad()) document.documentElement.classList.add('zp-ipad');
   </script>
 
   <!-- Track visual viewport → ให้ modal ที่มี input จัดกึ่งกลางในพื้นที่เหนือคีย์บอร์ดเสมอ -->
@@ -936,6 +945,16 @@
     }
     html.zp-native-keyboard #view-chat.active:has(#zchatForm[hidden]) { background:var(--zchat-room); }
     html.zp-native-keyboard #view-chat .zchat-list { min-height:0; }
+    /* Use the iPad canvas without stretching reading/form controls edge to edge.
+       Keep narrow Split View usable and leave the phone layout unchanged. */
+    @media (min-width:600px) {
+      html.zp-ipad #appContent > .page-view { width:calc(100% - 44px); max-width:720px; }
+      html.zp-ipad #appContent > #view-chat { max-width:860px; }
+      html.zp-ipad #zchatNavGrid { width:calc(100% - 44px); max-width:640px; }
+    }
+    html.zp-ipad .summary-deck[data-can-switch="true"] .summary-deck-stage {
+      -webkit-user-select:none; user-select:none;
+    }
     #zpLandscapeMenuToggle, #zpLandscapeMenuScrim { display:none; }
     /* Landscape phones have width to spare, but very little height. Do not
        apply this treatment to portrait phones or full-size desktop/tablets. */
@@ -17465,14 +17484,31 @@ function settlementRowsSignature(rows) {
     let drag = null;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const reset = () => { drag?.card.style.removeProperty('transform'); drag = null; };
-    stage.addEventListener('pointerdown', event => {
-      if (event.isPrimary === false || event.button !== 0 || deck.dataset.canSwitch !== 'true' ||
-          event.target.closest('a,button,input,textarea,select')) return;
+    const ipad = isZplitzIPad();
+    const isIPadTouchPointer = event => ipad && event.pointerType === 'touch';
+    const start = (target,x,y,id) => {
+      if (deck.dataset.canSwitch !== 'true' || target.closest?.('a,button,input,textarea,select,[contenteditable]')) return;
       const card = stage.querySelector('.summary-deck-card[aria-hidden="false"],.summary-deck-card:not([aria-hidden])');
-      if (card) drag = {x:event.clientX,y:event.clientY,id:event.pointerId,card,claimed:false};
+      if (card) drag = {x,y,id,card,claimed:false};
+    };
+    const paint = dx => {
+      if (reduced.matches) return;
+      const {x,y,angle} = summaryDeckDragPose(Math.max(-70,Math.min(70,dx*.55)));
+      drag.card.style.transform = summaryDeckTransform(x,y,angle);
+    };
+    const finish = (x,id,minDistance) => {
+      if (drag?.id !== id) return;
+      const dx = x-drag.x;
+      const turn = drag.claimed && Math.abs(dx)>=minDistance && deck.dataset.canSwitch === 'true';
+      reset();
+      if (turn) selectSummaryDeckCard(Number(deck.dataset.activeCard || 0) ? 0 : 1, Math.sign(dx), Math.max(-70,Math.min(70,dx*.55)),deck);
+    };
+    stage.addEventListener('pointerdown', event => {
+      if (isIPadTouchPointer(event) || event.isPrimary === false || event.button !== 0) return;
+      start(event.target,event.clientX,event.clientY,event.pointerId);
     });
     stage.addEventListener('pointermove', event => {
-      if (drag?.id !== event.pointerId) return;
+      if (isIPadTouchPointer(event) || drag?.id !== event.pointerId) return;
       const dx = event.clientX-drag.x, dy = event.clientY-drag.y;
       if (!drag.claimed) {
         if (Math.abs(dy)>10 && Math.abs(dy)>=Math.abs(dx)) { reset(); return; }
@@ -17481,22 +17517,44 @@ function settlementRowsSignature(rows) {
         drag.claimed = true;
         stage.setPointerCapture?.(event.pointerId);
       }
-      if (!reduced.matches) {
-        const {x,y,angle} = summaryDeckDragPose(Math.max(-70,Math.min(70,dx*.55)));
-        drag.card.style.transform = summaryDeckTransform(x,y,angle);
-      }
+      paint(dx);
     });
     stage.addEventListener('pointerup', event => {
-      if (drag?.id !== event.pointerId) return;
-      const dx = event.clientX-drag.x;
-      const turn = drag.claimed && Math.abs(dx)>=38;
-      reset();
-      if (turn) selectSummaryDeckCard(Number(deck.dataset.activeCard || 0) ? 0 : 1, Math.sign(dx), Math.max(-70,Math.min(70,dx*.55)),deck);
+      if (!isIPadTouchPointer(event)) finish(event.clientX,event.pointerId,38);
     });
-    stage.addEventListener('pointercancel',reset);
+    stage.addEventListener('pointercancel',event => {
+      if (!isIPadTouchPointer(event) && drag?.id === event.pointerId) reset();
+    });
     // The touched child loses implicit capture when the stage takes over.
-    stage.addEventListener('lostpointercapture',event=>{ if(event.target === stage) reset(); });
-    stage.addEventListener('pointerleave', () => { if (drag && !drag.claimed) reset(); });
+    stage.addEventListener('lostpointercapture',event=>{ if(event.target === stage && drag?.id === event.pointerId) reset(); });
+    stage.addEventListener('pointerleave', event => { if (!isIPadTouchPointer(event) && drag && !drag.claimed) reset(); });
+    if (ipad) {
+      const touchId = touch => 'touch:'+touch.identifier;
+      stage.addEventListener('touchstart',event=>{
+        reset();
+        if (event.touches.length !== 1 || event.ctrlKey) return;
+        const touch = event.changedTouches[0];
+        if (touch) start(event.target,touch.clientX,touch.clientY,touchId(touch));
+      },{passive:true});
+      stage.addEventListener('touchmove',event=>{
+        if (event.touches.length !== 1) { reset(); return; }
+        const touch = event.touches[0];
+        if (drag?.id !== touchId(touch)) return;
+        const dx = touch.clientX-drag.x, dy = touch.clientY-drag.y;
+        if (!drag.claimed) {
+          if (Math.abs(dy)>=8 && Math.abs(dy)>Math.abs(dx)) { reset(); return; }
+          if (Math.abs(dx)<7 || Math.abs(dx)<=Math.abs(dy)) return;
+          if (!event.cancelable) { reset(); return; }
+          drag.claimed = true;
+        }
+        if (event.cancelable) event.preventDefault();
+        paint(dx);
+      },{passive:false});
+      stage.addEventListener('touchend',event=>{
+        for (const touch of event.changedTouches) finish(touch.clientX,touchId(touch),25);
+      },{passive:true});
+      stage.addEventListener('touchcancel',reset,{passive:true});
+    }
     deck.querySelectorAll('[data-summary-card]').forEach(button => button.addEventListener('click', () => {
       const target = Number(button.dataset.summaryCard);
       selectSummaryDeckCard(target, target ? -1 : 1,0,deck);
@@ -21419,6 +21477,10 @@ function settlementRowsSignature(rows) {
 
     scroller.addEventListener('touchmove', e => {
       if (!ptrPulling) return;
+      // A claimed iPad deck swipe must not become a refresh as it curves.
+      if (e.defaultPrevented && e.target.closest('.summary-deck-stage') && isZplitzIPad()) {
+        cancelPull(); return;
+      }
       if (e.touches.length !== 1 || (historyPull && e.target.closest?.('.history-chat-swipeable.zchat-swiping'))) {
         cancelPull(); return;
       }
@@ -21536,6 +21598,10 @@ function settlementRowsSignature(rows) {
     return nav.userAgentData?.mobile === true || /iPhone|iPod|Android.*Mobile/i.test(nav.userAgent || '');
   }
 
+  function usesZplitzAmountPad() {
+    return isZplitzPhone() || isZplitzIPad();
+  }
+
   const phoneNumericSelector = 'input#amount, input.custom-amount-input, input[data-zp-number-pad]';
   let _plainNumberPad = null;
   let _liveMoneyFormula = null;
@@ -21545,7 +21611,7 @@ function settlementRowsSignature(rows) {
   }
 
   function isPhoneNumericField(input) {
-    return isZplitzPhone() && !!input?.matches?.(phoneNumericSelector);
+    return usesZplitzAmountPad() && !!input?.matches?.(phoneNumericSelector);
   }
 
   function setPhoneNumericMode(input) {
@@ -21981,7 +22047,7 @@ function settlementRowsSignature(rows) {
     const pad = document.getElementById('amountWebPad');
     if (!pad) return;
     setAllPhoneNumericModes();
-    if (isZplitzPhone()) {
+    if (usesZplitzAmountPad()) {
       const prime = event => setPhoneNumericMode(event.target);
       document.addEventListener('pointerdown', prime, true);
       document.addEventListener('touchstart', prime, { capture: true, passive: true });
@@ -22435,7 +22501,7 @@ function settlementRowsSignature(rows) {
     document.addEventListener('focusin', e => {
       if (isPhoneNumericField(e.target)) {
         if (!isLegacyCalcField(e.target)) showCalcStrip(e.target);
-      } else if (isZplitzPhone() && _calcActiveInput && !strip.contains(e.target)) {
+      } else if (usesZplitzAmountPad() && _calcActiveInput && !strip.contains(e.target)) {
         hideCalcStrip();
       }
     });
