@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.69.8">
+  <meta name="zplitz-build" content="v4.69.9">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2299,7 +2299,7 @@
       padding:0; margin:auto; border:0; overflow:visible; background:transparent; color:var(--text);
     }
     html.dark dialog#historyReceipt {
-      --receipt-stock:#232425; --receipt-edge:rgba(194,198,205,.23);
+      --receipt-stock:#202020; --receipt-edge:rgba(196,196,196,.23);
       --receipt-fiber-opacity:.57;
     }
     /* WebKit may briefly focus a dialog container when leaving its nested photo viewer. */
@@ -20365,6 +20365,9 @@ function settlementRowsSignature(rows) {
     const scroll = face.querySelector('.expense-slip-scroll');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const clamp = n => Math.max(0,Math.min(1,n));
+    // First pass a dead zone beyond the scroll edge, then fold with the
+    // finger. Closing requires a further pull, not a short edge overscroll.
+    const foldStart = 38, foldDismiss = 100;
     let fold = null, progress = 0, frame = 0, drag = null, exitSign = 1;
     const tracked = event => Array.from(event.changedTouches).find(t => t.identifier === drag?.id);
 
@@ -20491,16 +20494,16 @@ function settlementRowsSignature(rows) {
       drag.sign = Math.sign(next-wanted);
       drag.excess = Math.abs(next-wanted);
       drag.peak = Math.max(drag.peak,drag.excess);
-      if (drag.excess <= 8) {
+      if (drag.excess <= foldStart) {
         if (fold) clearFold();
         return;
       }
       exitSign = drag.sign;
-      if (!reduced.matches) draw(Math.min(.82,(drag.excess-8)/150));
+      if (!reduced.matches) draw(Math.min(.82,(drag.excess-foldStart)/150));
     },{passive:false});
     scroll.addEventListener('touchend',event=>{
       if (!tracked(event)) return;
-      const dismiss = drag.claimed && drag.excess >= 68 && drag.peak-drag.excess < 8;
+      const dismiss = drag.claimed && drag.excess >= foldDismiss && drag.peak-drag.excess < 8;
       drag = null;
       if (dismiss) close();
       else if (fold) animate(0);
