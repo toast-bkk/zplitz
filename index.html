@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.69.3">
+  <meta name="zplitz-build" content="v4.69.4">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -36,14 +36,20 @@
   <meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#faf7f2">
-  <!-- Inline SVG icon for home screen -->
-  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png">
+  <!-- Full-bleed PNG; iOS supplies the corner mask. -->
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png?v=2">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g1' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%23e8884a'/><stop offset='100%25' stop-color='%239a4a18'/></linearGradient></defs><rect width='32' height='32' rx='7' fill='url(%23g1)'/><circle cx='11.5' cy='13' r='6' fill='white' fill-opacity='0.92'/><circle cx='20.5' cy='13' r='6' fill='white' fill-opacity='0.6'/><circle cx='16' cy='21' r='6' fill='white' fill-opacity='0.75'/></svg>">
 
   <!-- PWA Manifest -->
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
   <link rel="manifest" href="manifest.json">
+
+  <!-- Paint the matching canvas before external resources load. -->
+  <style>
+    html { background-color:#faf7f2; }
+    html.dark { background-color:#161412; }
+  </style>
 
   <!-- Set --app-height EARLY: ก่อน CSS โหลด เพื่อกัน iOS Safari render รอบแรกผิด
        (100vh บน iOS รวม browser chrome ทำให้ body สูงเกินจอ → header/footer ดันออกขอบ) -->
