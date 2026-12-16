@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.5">
+  <meta name="zplitz-build" content="v4.70.6">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -8473,7 +8473,10 @@ function settlementRowsSignature(rows) {
     // ---------- WRITE: Trip ----------
     async function addTrip(tripName, idem, discardTrashIds, template) {
       await online();
-      const tripId = idem ? String(idem) : String(uniqueTs());
+      const creation = idem ? String(idem) : String(uniqueTs());
+      // A retry from an older client may already have created the original row.
+      // New IDs are reserved by the photo/PIN service, never claimed after creation.
+      const tripId = await read('trips/'+creation) ? creation : await reserveManagedTrip(creation);
       const name = String(tripName == null ? '' : tripName).trim();
       const path='trips/'+tripId;
       // A queued create may retry after its write reached Firebase. Do not
@@ -11591,6 +11594,7 @@ function settlementRowsSignature(rows) {
       typeof v.hash==='string' && /^[a-f0-9]{64}$/.test(v.hash)
       ? {v:1,salt:v.salt,hash:v.hash,...(v.len===6?{len:6}:{})} : null;
   }
+  const isManagedTripId=id=>/^zt_[a-f0-9]{32}$/.test(String(id||''));
   const screenTrip = (state,id=state?.activeTripId) => (state?.trips || []).find(z=>String(z.id)===String(id));
   const screenHex = v => Array.from(new Uint8Array(v),n=>n.toString(16).padStart(2,'0')).join('');
   async function screenPinHash(pin,salt){
@@ -11756,24 +11760,27 @@ function settlementRowsSignature(rows) {
     if(!isOnline())return showToast(t('sp_online'),'error');
     const prior=screenPinRecord(trip.screenPin);
     if(intent==='remove' && !prior)return;
-    const id=String(trip.id), ownerRequired=intent==='photo' || prior?.v===2;
+    const id=String(trip.id), sharedRotate=prior?.v===2 && (intent==='manage'||intent==='remove');
+    const ownerRequired=!sharedRotate && (intent==='photo' || prior?.v===2 || isManagedTripId(trip.id));
     let owner=zphotoDeviceIsOwner();
-    if(zphotoEndpoint && !owner && (intent!=='remove' || ownerRequired) &&
-       (!zphotoAccess.has(id) || zphotoAccess.get(id)?.uid!==zphotoAuthUid())){
+    if(!sharedRotate && zphotoEndpoint && !owner && (intent!=='remove' || ownerRequired) &&
+       (ownerRequired || !zphotoAccess.has(id) || zphotoAccess.get(id)?.uid!==zphotoAuthUid())){
       const opening=screenPinOpening={id,from:document.querySelector('.page-view.active')?.id};
       updateScreenPinControl();
-      try {await syncZPhotoAccess(id);}
+      try {await syncZPhotoAccess(id,{force:ownerRequired});}
       finally {if(screenPinOpening===opening)screenPinOpening=null;updateScreenPinControl();}
       const current=screenTrip(appState);
       if(String(current?.id)!==id || (screenPinRecord(current?.screenPin)?.salt||null)!==(prior?.salt||null) ||
          opening.from!==document.querySelector('.page-view.active')?.id || screenPinGate || screenPinSetup)return;
       owner=zphotoDeviceIsOwner();
     }
+    if(ownerRequired && !owner && (!zphotoAuthUid() || zphotoAccess.get(id)?.uid!==zphotoAuthUid()))
+      return showToast(zchatCopy('ยังตรวจสิทธิ์ผู้สร้างทริปไม่ได้ ลองใหม่อีกครั้ง','Unable to verify trip ownership. Try again.'),'error');
     if(ownerRequired && !owner)
       return showToast(zchatCopy('เฉพาะเจ้าของเท่านั้นที่จัดการ PIN นี้ได้','Only the owner can manage this PIN.'),'info');
     const withPhotos=ownerRequired || (owner && intent!=='remove');
-    const setup=screenPinSetup={id,prior,withPhotos,hadChat:tripChatEnabled(trip),intent,len:prior?prior.len:6,
-      step:prior?(prior.v===2 && intent!=='remove'?'new':'verify'):'new',first:'',digits:'',busy:false};
+    const setup=screenPinSetup={id,prior,withPhotos,sharedRotate,hadChat:tripChatEnabled(trip),intent,len:prior?prior.len:6,
+      step:prior?(prior.v===2 && intent!=='remove' && !sharedRotate?'new':'verify'):'new',first:'',digits:'',busy:false};
     sp('screenPinGateName').textContent=trip.name||'';
     sp('screenPinBack').textContent=t('cancel');
     sp('screenPinRemove').hidden=true;
@@ -11791,6 +11798,13 @@ function settlementRowsSignature(rows) {
     if(!s||s.busy||s.step==='remove-confirm'||!pinRegex.test(s.digits))return;
     const entered=s.digits;
     if(s.step==='verify'){
+      if(s.sharedRotate){
+        s.currentPin=entered;s.request=crypto.randomUUID();
+        if(s.intent==='remove'){showScreenPinRemoval(s);return;}
+        s.step='new';s.len=6;sp('screenPinRemove').hidden=true;
+        screenPadRender(s,'sp_new6','sp_note');
+        return;
+      }
       s.busy=true;screenPadPaint(s);screenPadVerifyStatus(true);
       try{
         const match=s.prior.v===2 ? ((await zphotoRequest(s.id,'access')).owner===true)
@@ -11825,7 +11839,10 @@ function settlementRowsSignature(rows) {
       let pin=null;
       const withPhotos=s.prior?.v===2 || (!remove && s.withPhotos);
       if(withPhotos){
-        const result=await zphotoRequest(s.id,remove?'removePin':'setPin',remove?{}:{pin:s.first});
+        const result=s.sharedRotate
+          ? await zphotoRequest(s.id,'rotatePin',{currentPin:s.currentPin,pin:remove?null:s.first,remove,expected:s.prior.salt,request:s.request})
+          : await zphotoRequest(s.id,remove?'removePin':'setPin',remove?{}:{pin:s.first});
+        if(remove && s.sharedRotate && result.version!==null)throw zphotoFailure('changed');
         if(!remove){
           if(typeof result.version!=='string' || !/^[A-Za-z0-9_-]{32}$/.test(result.version))throw Error('PIN version unavailable');
           pin={v:2,salt:result.version,len:6};
@@ -11834,7 +11851,11 @@ function settlementRowsSignature(rows) {
         const salt=screenHex(crypto.getRandomValues(new Uint8Array(16)));
         pin={v:1,salt,len:6,hash:await screenPinHash(s.first,salt)};
       }
-      const res=await fetchAPI('setTripScreenPin',[s.id,s.prior?.salt||null,pin]);
+      // The shared rotation commits the exact old-version compare-and-set on
+      // the server. Don't repeat it here with a potentially changed trip.
+      const res=s.sharedRotate?await fetchAPI('getAppData',[s.id]):await fetchAPI('setTripScreenPin',[s.id,s.prior?.salt||null,pin]);
+      if(s.sharedRotate && (screenPinRecord(screenTrip(res,s.id)?.screenPin)?.salt||null)!==(pin?.salt||null))
+        throw zphotoFailure('changed');
       if(screenPinSetup!==s)return;
       screenRemember(s.id,pin?.salt||null);
       closeScreenPinGate();
@@ -11843,12 +11864,16 @@ function settlementRowsSignature(rows) {
       if(withPhotos){zphotoAccess.delete(s.id);syncZPhotoAccess(s.id,{force:true});}
       updateAllUI();
       showToast(t(remove?(s.hadChat?'sp_removed_with_chat':'sp_removed'):'sp_saved'),'success');
-    }catch{
+    }catch(error){
       if(screenPinSetup===s){
         s.saving=false;s.first='';
-        if(s.step==='remove-confirm')showScreenPinRemoval(s);
+        if(s.sharedRotate && error?.code==='pin'){
+          s.currentPin='';s.request='';s.step='verify';sp('screenPinRemove').hidden=true;screenPadRender(s,'sp_current','sp_note');
+        }else if(s.step==='remove-confirm')showScreenPinRemoval(s);
         else {s.step='new';screenPadRender(s,'sp_new6','sp_note');}
-        sp('screenPinGateError').textContent=t('sp_update_error');
+        sp('screenPinGateError').textContent=s.sharedRotate&&error?.code==='pin'?t('sp_wrong'):
+          s.sharedRotate&&error?.code==='changed'?zchatCopy('PIN เปลี่ยนแล้วบนอีกเครื่อง ปิดหน้านี้แล้วเปิดทริปใหม่','The trip PIN changed. Close this and reopen the trip.'):
+          t('sp_update_error');
       }
     }finally{sp('screenPinRemove').disabled=false;}
   }
@@ -12269,9 +12294,24 @@ function settlementRowsSignature(rows) {
     return crypto.subtle.importKey('raw',raw,'AES-GCM',false,[usage]);
   }
   function zphotoAuthUid(){try{return window.firebase?.apps?.length?window.firebase.auth().currentUser?.uid:undefined;}catch(_){return undefined;}}
-  function zphotoDeviceIsOwner(){
-    const uid=zphotoAuthUid();
-    return !!uid && Array.from(zphotoAccess.values()).some(a=>a.owner && a.uid===uid);
+  function zphotoDeviceIsOwner(trip=tcTrip()){
+    const uid=zphotoAuthUid(), access=zphotoAccess.get(String(trip?.id||''));
+    return !!uid && access?.uid===uid && access.owner===true;
+  }
+  async function reserveManagedTrip(creation){
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),9000);
+    try {
+      const response=await zphotoRequest('new-trip','reserveTrip',{creation},controller.signal);
+      if(!isManagedTripId(response.tripId))throw zphotoFailure('unavailable');
+      return response.tripId;
+    } catch (error) {
+      if(error?.code==='limit'||error?.code==='rate')
+        throw Error(zchatCopy('ถึงขีดจำกัดการสร้างทริปชั่วคราว ลองใหม่ภายหลัง','Trip creation limit reached. Try again later.'));
+      // Preserve retry semantics on network loss, but do not silently create a
+      // trip that cannot ever be upgraded by its creator.
+      if(!isOnline())throw error;
+      throw Error(zchatCopy('ยังจองทริปไม่ได้ ลองสร้างใหม่อีกครั้ง','Could not reserve the trip. Try again.'));
+    } finally {clearTimeout(timer);}
   }
   function warmTripChatPhotoAccess(trip=tcTrip(),{force=false}={}){
     const id=String(trip?.id||''), pin=screenPinRecord(trip?.screenPin);
@@ -14949,6 +14989,11 @@ function settlementRowsSignature(rows) {
       offline:['ต่ออินเทอร์เน็ตเพื่อตรวจสิทธิ์ก่อนอัปเกรด PIN ทริป','Go online to check access before upgrading the trip PIN.']
     };
     const m=messages[route];
+    if(route==='other' && isManagedTripId(tcTrip()?.id)){
+      hint.textContent=zchatCopy('ให้คนที่สร้างทริปตั้งหรืออัปเกรด PIN ครั้งเดียว สมาชิกไม่ต้องเชื่อม Drive',
+        'Ask the trip creator to set or upgrade the PIN once. Members do not need to connect Drive.');
+      return;
+    }
     hint.textContent=zchatCopy(m[0],m[1]);
     if(!button.hidden)button.textContent=zchatCopy(m[2],m[3]);
   }
