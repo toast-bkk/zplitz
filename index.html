@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.3">
+  <meta name="zplitz-build" content="v4.70.4">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4043,7 +4043,8 @@
     .member-ledger-entry-amount.is-debt { color:var(--danger); }
     .member-ledger-entry-amount.is-credit { color:var(--success); }
     .member-ledger-origin-help { margin:2px 2px 9px; color:var(--text-2); font-size:12px; line-height:1.45; }
-    .member-ledger-origin-total { border-block-start:1px solid var(--border); margin-block:1px 8px; }
+    .member-ledger-origin-total { border-block-start:1px solid var(--border); margin-block:1px 8px; padding-block:10px; }
+    .member-ledger-origin-total .member-ledger-entry-amount { font-size:16px; font-weight:800; }
     .member-ledger-origin-filter { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
       padding:3px; margin-block:2px 8px; border-radius:9px; background:var(--surface-2); }
     .member-ledger-origin-filter button { min-height:44px; padding:4px 8px; border-radius:7px; font-size:12px;
@@ -14919,18 +14920,38 @@ function settlementRowsSignature(rows) {
     tc('zpushSetupLater').disabled=busy;
     tc('zpushSetupEnable').disabled=busy||denied||!(chatOff&&chat.checked||ledgerOff&&ledger.checked);
   }
+  function unavailableTripNoticeHint(trip){
+    if(!zpushRoot)return zchatCopy('ยังไม่รองรับการแจ้งเตือนทริปในรุ่นนี้','Trip alerts are unavailable in this build.');
+    if(!isStandalone())return zchatCopy('เปิด Zplitz จากไอคอนบนหน้าจอโฮมก่อนใช้การแจ้งเตือนทริป',
+      'Open Zplitz from its Home Screen icon to use trip alerts.');
+    if(!zpushSupports())return zchatCopy('เครื่องนี้ยังไม่รองรับการแจ้งเตือนทริป','Trip alerts are not supported on this device.');
+    const pin=screenPinRecord(trip?.screenPin);
+    if(!pin)return zchatCopy('ตั้ง PIN ที่ความเป็นส่วนตัว → ล็อคทริปนี้ ก่อนเปิดแจ้งเตือน',
+      'Set a PIN under Privacy → Lock this trip to enable trip alerts.');
+    if(pin.v!==2)return zchatCopy('อัปเดต PIN ที่ความเป็นส่วนตัว → จัดการ PIN ก่อนเปิดแจ้งเตือน',
+      'Update the PIN under Privacy → Manage PIN to enable trip alerts.');
+    if(screenPinGate||!screenUnlocked(trip))return zchatCopy('ปลดล็อกทริปด้วย PIN ก่อนเปิดแจ้งเตือน',
+      'Unlock the trip with its PIN to enable alerts.');
+    return zchatCopy('ยังตรวจสอบทริปไม่สำเร็จ ลองเปิดทริปใหม่อีกครั้ง','Could not verify this trip yet. Reopen the trip to try again.');
+  }
   function paintTripNotifySettings(view){
     const panel=tc('tripNotifySetting'), button=tc('tripNotifyAll');
     if(!panel||!button)return;
     const {state,chat,ledger,chatOff,ledgerOff,busy}=view;
-    panel.hidden=!state;
-    if(!state)return;
-    const denied=Notification.permission==='denied', missingName=!!ledger&&!ledger.memberId;
+    const trip=tcTrip();
+    panel.hidden=!state&&!trip;
     tc('tripNotifyTitle').textContent=zchatCopy('การแจ้งเตือนทริป','Trip notifications');
+    if(!state){
+      button.hidden=true;
+      tc('tripNotifyHint').textContent=trip?unavailableTripNoticeHint(trip):'';
+      return;
+    }
+    const denied=Notification.permission==='denied', missingName=!!ledger&&!ledger.memberId;
     tc('tripNotifyHint').textContent=denied?
       zchatCopy('เปิดสิทธิ์ในตั้งค่า iPhone → การแจ้งเตือน → Zplitz','Allow alerts in iPhone Settings → Notifications → Zplitz.'):
       chat&&ledger?zchatCopy('แชทใหม่ รายจ่ายใหม่ และเงินคืนที่บันทึกให้คุณ','New chat messages, expenses and repayments to you.'):
-      ledger?zchatCopy('รายจ่ายใหม่ และเงินคืนที่บันทึกให้คุณ','New expenses and repayments to you.'):
+      ledger?zchatCopy('รายจ่ายใหม่และเงินคืน · หากต้องการแจ้งเตือนแชท ให้เปิดแชทที่จัดการทริป',
+        'New expenses and repayments. To get chat alerts, turn on chat under Manage trip.'):
       zchatCopy('ข้อความใหม่ในแชททริป','New messages in this trip’s chat.');
     button.hidden=denied||!chatOff&&!ledgerOff&&!missingName;
     button.disabled=busy||!isOnline();
@@ -18340,8 +18361,8 @@ function settlementRowsSignature(rows) {
       <span class="member-ledger-entry-label">
         <span class="block font-semibold text-main">${E(title)}</span>${sub?`<small class="block text-soft">${E(sub)}</small>`:''}
       </span><strong class="member-ledger-entry-amount ${tone||'text-main'}">${E(printed)}</strong>`;
-    const rowHtml=(row,title,notes,amount,printed)=>{
-      const content=body(title,notes.filter(Boolean).join(' · '),amount,'',printed);
+    const rowHtml=(row,title,notes,amount,printed,tone='')=>{
+      const content=body(title,notes.filter(Boolean).join(' · '),amount,tone,printed);
       return `<li class="member-ledger-entry">${expenseReceiptEligible(row)
         ? `<button type="button" data-hid="${E(String(row.id))}" onclick="showHistoryReceipt(event,this,true)"
           class="member-ledger-line member-ledger-link history-receipt-trigger">${content}${memberLedgerChevron('right')}</button>`
@@ -18406,17 +18427,20 @@ function settlementRowsSignature(rows) {
     const signed=cents=>cents===0?baht(0):(cents>0?'+':'−')+baht(Math.abs(cents)/100);
     let rowCents=0, rawNet=0;
     const stateNote=row=>row._pending?tx('รอซิงก์','Pending sync'):'';
+    const originTone=cents=>cents>0?'is-credit':cents<0?'is-debt':'';
     const changeRow=(item,title,notes)=>{
       const cents=shownCents(item.change);
       rowCents+=cents;
       rawNet+=item.change;
-      return rowHtml(item.row,title,[date(item.row),...notes,stateNote(item.row)],item.change,signed(cents));
+      return rowHtml(item.row,title,[...notes,date(item.row),stateNote(item.row)],item.change,signed(cents),originTone(cents));
     };
     const originBills=origins.bills.map(item=>changeRow(item,expenseDisplayTitle(item.row,tx('รายจ่าย','Expense')),
-      item.paid?[tx('ออกเงิน ','Paid ')+baht(item.paid),tx('ส่วนที่หาร ','Share ')+baht(item.own)]
-        :[tx('ส่วนที่หาร ','Share ')+baht(item.own)]));
+      item.paid ? [item.change>0?tx('ออกแทนคนอื่น','Paid for others'):tx('ส่วนที่ต้องหาร','Share to cover'),
+        tx('จ่าย ','Paid ')+baht(item.paid),tx('หาร ','Share ')+baht(item.own)]
+        : [tx('ส่วนที่ต้องหาร','Share to cover')]));
     const originPayments=origins.payments.map(item=>changeRow(item,
-      tx(item.outgoing?'โอนให้ ':'รับจาก ',item.outgoing?'Sent to ':'Received from ')+participantText(item.peer||'—'),[]));
+      tx(item.outgoing?'โอนให้ ':'รับจาก ',item.outgoing?'Sent to ':'Received from ')+participantText(item.peer||'—'),
+      [item.outgoing?tx('โอนแล้ว หักยอด','Paid, reduces amount owed'):tx('รับแล้ว หักยอดรอรับ','Received, reduces amount due back')]));
     const rounded=shownCents(rawNet);
     const ledger=net.has(name)?net.get(name):rounded;
     const adjustments=[
@@ -18444,8 +18468,6 @@ function settlementRowsSignature(rows) {
       `<div class="member-ledger-origin-filter" role="group" aria-label="${tx('ช่วงรายการ','Activity range')}">
         ${button('current',tx('รอบปัจจุบัน','Current round'))}${button('all',tx('ทั้งหมด','All time'))}</div>
       <p class="member-ledger-origin-help">${E([scopeHint,lockHint].filter(Boolean).join(' · '))}</p>`+
-      (originCount?`<p class="member-ledger-origin-help">${tx('บวก = รอรับเพิ่มหรือต้องโอนลดลง · ลบ = ต้องโอนเพิ่มหรือรอรับลดลง',
-        'Plus means more to receive or less to pay. Minus means more to pay or less to receive.')}</p>`:'')+
       subsection(tx('บิลที่นำมาคิด','Bills included'),originBills)+
       subsection(tx('รายการโอนที่นำมาคิด','Transfers included'),originPayments)+
       (!originCount?`<p class="member-ledger-origin-help">${emptyOrigin}</p>`:'')+
