@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.69.5">
+  <meta name="zplitz-build" content="v4.69.6">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1341,6 +1341,16 @@
     html.dark .zchat-wallpaper > span.is-clearer { opacity:.20; }
     @media (forced-colors:active) { .zchat-wallpaper { display:none; } }
     .zchat-list { position:relative; z-index:1; flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; display:flex; flex-direction:column; gap:12px; padding:11px 13px 13px; }
+    .zchat-jump-latest[hidden] { display:none; }
+    .zchat-jump-latest {
+      position:absolute; z-index:3; inset-inline-end:14px; inset-block-end:12px;
+      display:grid; place-items:center; width:44px; height:44px; padding:0;
+      border:1px solid var(--border); border-radius:50%; color:var(--text);
+      background:color-mix(in srgb, var(--surface) 82%, transparent);
+      box-shadow:0 2px 8px #0002;
+    }
+    .zchat-jump-latest:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    .zchat-jump-latest svg { width:20px; height:20px; pointer-events:none; }
     .zchat-day {
       width:fit-content; max-width:100%; align-self:center; flex:none; background:var(--surface-2); border-radius:999px;
       color:var(--text-2); padding:3px 9px; font-size:10px; line-height:1.3; font-weight:600; text-align:center;
@@ -4998,6 +5008,9 @@
   <div class="zchat-message-pane">
     <div id="zchatWallpaper" class="zchat-wallpaper" aria-hidden="true"></div>
     <div id="zchatList" class="zchat-list" tabindex="0" role="log" aria-live="polite" aria-label="ข้อความในห้อง"></div>
+    <button id="zchatJumpLatest" class="zchat-jump-latest" type="button" aria-label="ไปที่ข้อความล่าสุด" aria-controls="zchatList" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
   </div>
   <form autocomplete="off" id="zchatForm" class="zchat-form" onsubmit="sendZChat(event)">
     <button type="button" id="zchatChooseName" class="zchat-quiet-btn" onclick="openMePicker({forChat:true})" data-i18n="zc_choose_name" hidden>เลือกชื่อของคุณ</button>
@@ -13271,6 +13284,33 @@ function settlementRowsSignature(rows) {
       if(y>=14 && y>x*1.5){start=null;tripChatTryEarlier(list);}
     },{passive:true});
   }
+  function paintTripChatJumpLatest(list){
+    const button=tc('zchatJumpLatest');
+    if(!button || !list)return;
+    const away=list.clientHeight>0 && list.scrollHeight-list.scrollTop-list.clientHeight>8;
+    const show=away && tripChatTabOpen() && !!list.querySelector('[data-chat-message]');
+    if(show){
+      const label=zchatCopy('ไปที่ข้อความล่าสุด','Jump to latest message');
+      if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
+    }
+    if(button.hidden===show)button.hidden=!show;
+  }
+  function installTripChatJumpLatest(list){
+    const button=tc('zchatJumpLatest');
+    if(!button)return;
+    button.addEventListener('pointerdown',event=>{
+      if(event.button===0 && document.activeElement===tc('zchatDraft'))event.preventDefault();
+    });
+    button.addEventListener('click',()=>{
+      cancelTripChatTail();
+      if(document.activeElement===button)list.focus({preventScroll:true});
+      const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
+      list.scrollTo({top:list.scrollHeight,behavior});
+      paintTripChatJumpLatest(list);
+    });
+    list.addEventListener('scroll',()=>paintTripChatJumpLatest(list),{passive:true});
+    paintTripChatJumpLatest(list);
+  }
   function tripChatLatestButton(w){
     const b=tripChatEl('button','zchat-quiet-btn zchat-page-action',zchatCopy('กลับไปที่ข้อความล่าสุด ↓','Back to latest messages ↓'));
     b.type='button';
@@ -13570,6 +13610,7 @@ function settlementRowsSignature(rows) {
     }
     if(tail)list.scrollTop=list.scrollHeight;
     else restoreTripChatScroll(list,anchor,top);
+    paintTripChatJumpLatest(list);
     if(!previous)return;
     const screen=list.getBoundingClientRect();
     const visible=rect=>!!rect && rect.bottom>screen.top && rect.top<screen.bottom;
@@ -14181,6 +14222,7 @@ function settlementRowsSignature(rows) {
     if(follow || (bottom && !anchor))list.scrollTop=list.scrollHeight;
     else restoreTripChatScroll(list,hold,top);
     if(follow)tripChatMeasure();
+    paintTripChatJumpLatest(list);
     if(watch){
       paintTripChatReceipts(watch);detectTripChatReceipts(watch);
       watch.pageScrollTop=Math.max(0,list.scrollTop);
@@ -15339,6 +15381,7 @@ function settlementRowsSignature(rows) {
     const list=tc('zchatList');
     if(list){
       installTripChatPaging(list);
+      installTripChatJumpLatest(list);
       installTripChatPinActions(list);
       let listTouch=null;
       list.addEventListener('pointerdown',event=>{
@@ -15362,7 +15405,7 @@ function settlementRowsSignature(rows) {
         if(['ArrowUp','PageUp','Home'].includes(event.key))cancelTripChatTail();
       });
       if(typeof ResizeObserver==='function'){
-        new ResizeObserver(()=>{if(tripChatFollowingSent())tripChatMeasure();detectTripChatReceipts(tripChatWatch);}).observe(list);
+        new ResizeObserver(()=>{if(tripChatFollowingSent())tripChatMeasure();detectTripChatReceipts(tripChatWatch);paintTripChatJumpLatest(list);}).observe(list);
       }
     }
     const draftInput=tc('zchatDraft');
