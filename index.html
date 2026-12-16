@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.1">
+  <meta name="zplitz-build" content="v4.70.2">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4042,6 +4042,8 @@
     .member-ledger-entry-amount { max-inline-size:35vw; overflow-wrap:anywhere; text-align:end; font-variant-numeric:tabular-nums; }
     .member-ledger-entry-amount.is-debt { color:var(--danger); }
     .member-ledger-entry-amount.is-credit { color:var(--success); }
+    .member-ledger-origin-help { margin:2px 2px 9px; color:var(--text-2); font-size:12px; line-height:1.45; }
+    .member-ledger-origin-total { border-block-start:1px solid var(--border); margin-block:1px 8px; }
     .member-ledger-chevron { width:14px; height:14px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; }
     .member-ledger-shortcut {
       display:flex; width:100%; align-items:center; justify-content:space-between; gap:8px; color:var(--text-2);
@@ -18247,6 +18249,27 @@ function settlementRowsSignature(rows) {
   function memberLedgerChevron(direction='down') {
     return `<svg class="member-ledger-chevron text-soft" viewBox="0 0 16 16" aria-hidden="true" focusable="false" stroke-linecap="round" stroke-linejoin="round"><path d="${direction==='right'?'m6 4 4 4-4 4':'m4 6 4 4 4-4'}"/></svg>`;
   }
+  // Read-only explanation of the same personal ledger as computeBalances.
+  // Pool spending/top-ups/refunds do not change interpersonal settlement.
+  // Keep raw mixed bill legs here: only the personally paid leg belongs in this net.
+  function memberSettlementOrigins(history,name){
+    const bills=[],payments=[];
+    const numeric=value=>parseFloat(value)||0;
+    for(const row of history){
+      const base=numeric(row.baseAmount), type=row.type||'Expense';
+      if(!Number.isFinite(base)||base<=0)continue;
+      if(type==='Repayment'){
+        const to=Object.keys(row.details||{})[0], outgoing=row.payer===name;
+        const change=(outgoing?base:0)-(to===name?base:0);
+        if(change)payments.push({row,change,outgoing,peer:outgoing?to:row.payer});
+      }else if(type!=='Topup'&&type!=='Refund'&&row.payer!=='__POOL__'){
+        const paid=row.payer===name?base:0, own=Object.hasOwn(row.details||{},name)?numeric(row.details[name]):0;
+        const change=paid-own;
+        if(Number.isFinite(change)&&Math.abs(change)>1e-9)bills.push({row,change,paid,own});
+      }
+    }
+    return {bills,payments};
+  }
   function memberLedgerHistory(name, shown, en, openPanels) {
     const E=escapeHtml, tx=(th,eng)=>en?eng:th;
     const history=appState.history||[];
@@ -18258,12 +18281,12 @@ function settlementRowsSignature(rows) {
       const d=new Date(row.date);
       return row.date&&!isNaN(d.getTime())?d.toLocaleDateString(en?'en-GB':'th-TH',{day:'numeric',month:'short',year:'numeric'}):'';
     };
-    const body=(title,sub,amount,tone='')=>`
+    const body=(title,sub,amount,tone='',printed=baht(amount))=>`
       <span class="member-ledger-entry-label">
         <span class="block font-semibold text-main">${E(title)}</span>${sub?`<small class="block text-soft">${E(sub)}</small>`:''}
-      </span><strong class="member-ledger-entry-amount ${tone||'text-main'}">${E(baht(amount))}</strong>`;
-    const rowHtml=(row,title,notes,amount)=>{
-      const content=body(title,notes.filter(Boolean).join(' · '),amount);
+      </span><strong class="member-ledger-entry-amount ${tone||'text-main'}">${E(printed)}</strong>`;
+    const rowHtml=(row,title,notes,amount,printed)=>{
+      const content=body(title,notes.filter(Boolean).join(' · '),amount,'',printed);
       return `<li class="member-ledger-entry">${expenseReceiptEligible(row)
         ? `<button type="button" data-hid="${E(String(row.id))}" onclick="showHistoryReceipt(event,this,true)"
           class="member-ledger-line member-ledger-link history-receipt-trigger">${content}${memberLedgerChevron('right')}</button>`
@@ -18287,7 +18310,8 @@ function settlementRowsSignature(rows) {
     });
     const net=settlementNetCents(appState.balances);
     const actionable=actionableTransfersByMember(shown).get(name)||{out:0,in:0};
-    const differs=net.has(name)&&net.get(name)!==actionable.in-actionable.out;
+    const actual=actionable.in-actionable.out;
+    const differs=net.has(name)&&net.get(name)!==actual;
     const bills=[], shares=[], sent=[], received=[];
     let frontedCents=0, shareCents=0;
     const shownCents=value=>{const cents=satang(value);return Number.isSafeInteger(cents)?cents:0;};
@@ -18319,11 +18343,45 @@ function settlementRowsSignature(rows) {
       (outgoing?sent:received).push(rowHtml(row,participantText(outgoing?to:row.payer),
         [date(row),row._pending?tx('รอซิงก์','Pending sync'):''],row.baseAmount));
     }
+    const origins=memberSettlementOrigins(history,name);
+    const signed=cents=>cents===0?baht(0):(cents>0?'+':'−')+baht(Math.abs(cents)/100);
+    let rowCents=0, rawNet=0;
+    const stateNote=row=>row._pending?tx('รอซิงก์','Pending sync'):'';
+    const changeRow=(item,title,notes)=>{
+      const cents=shownCents(item.change);
+      rowCents+=cents;
+      rawNet+=item.change;
+      return rowHtml(item.row,title,[date(item.row),...notes,stateNote(item.row)],item.change,signed(cents));
+    };
+    const originBills=origins.bills.map(item=>changeRow(item,expenseDisplayTitle(item.row,tx('รายจ่าย','Expense')),
+      item.paid?[tx('ออกเงิน ','Paid ')+baht(item.paid),tx('ส่วนที่หาร ','Share ')+baht(item.own)]
+        :[tx('ส่วนที่หาร ','Share ')+baht(item.own)]));
+    const originPayments=origins.payments.map(item=>changeRow(item,
+      tx(item.outgoing?'โอนให้ ':'รับจาก ',item.outgoing?'Sent to ':'Received from ')+participantText(item.peer||'—'),[]));
+    const rounded=shownCents(rawNet);
+    const ledger=net.has(name)?net.get(name):rounded;
+    const adjustments=[
+      [tx('ปรับเศษสตางค์','Rounding'),rounded-rowCents],
+      [tx('ส่วนต่างจากยอดบัญชี','Difference from ledger'),ledger-rounded],
+      [tx('ส่วนต่างจากยอดที่ต้องโอนจริง','Difference from actual transfers'),actual-ledger]
+    ].filter(([,cents])=>cents!==0).map(([label,cents])=>
+      `<li class="member-ledger-entry"><div class="member-ledger-line">${body(label,'',0,'',signed(cents))}</div></li>`);
+    const originCount=originBills.length+originPayments.length;
+    const originPanel=panel('origins',tx('ที่มาของยอดค้าง','What makes up this balance'),originCount||adjustments.length,
+      `<p class="member-ledger-origin-help">${tx('บวก = รอรับเพิ่มหรือต้องโอนลดลง · ลบ = ต้องโอนเพิ่มหรือรอรับลดลง การโอนอาจรวมหลายบิล ไม่ใช่สถานะจ่ายของแต่ละบิล',
+        'Plus means more to receive or less to pay. Minus means more to pay or less to receive. One transfer can cover several bills.')}</p>`+
+      subsection(tx('บิลที่นำมาคิด','Bills included'),originBills)+
+      subsection(tx('รายการโอนที่นำมาคิด','Transfers included'),originPayments)+
+      (adjustments.length?list(adjustments):'')+
+      `<div class="member-ledger-line member-ledger-origin-total">${body(
+        tx(actual<0?'ยอดสุทธิที่ต้องโอน':actual>0?'ยอดสุทธิที่รอรับ':'ยอดสุทธิ',actual<0?'Net to pay':actual>0?'Net to receive':'Net balance'),
+        '',Math.abs(actual)/100,actual<0?'is-debt':actual>0?'is-credit':'')}</div>`,
+      tx('ยังไม่มีบิลหรือรายการโอนที่กระทบยอด','No bills or transfers have affected this balance.'));
     return `<section class="member-ledger-now">
       <h4>${tx('ยอดค้างตอนนี้','Outstanding now')}</h4>
       ${due.length?list(due):`<p class="text-sm text-soft">${tx('ไม่มียอดต้องโอนหรือรอรับ','Nothing left to pay or receive')}</p>`}
       ${differs?`<p class="text-xs text-soft mt-1">${tx('อ้างอิงยอดที่ต้องโอนจริงในรายการโอนทั้งกลุ่ม','Uses the amounts shown in the group transfer list.')}</p>`:''}
-      </section>`+
+      </section>`+originPanel+
       panel('bills',tx('บิลและส่วนที่หาร','Bills and shares'),bills.length+shares.length,
         subsection(tx('ออกเงินไป','Paid up front'),bills,frontedCents)+subsection(tx('ส่วนที่หารจากบิลคนอื่น','Share of other bills'),shares,shareCents),
         tx('ยังไม่มีบิลที่เกี่ยวข้อง','No bills for this person'))+
