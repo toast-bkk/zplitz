@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.69.7">
+  <meta name="zplitz-build" content="v4.69.8">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4010,6 +4010,18 @@
     .settlement-breakdown-chevron { flex: none; }
     .settlement-breakdown[open] > summary .settlement-breakdown-chevron { transform: rotate(180deg); }
     .settlement-breakdown-body { padding: 0 14px 14px; }
+    .member-ledger-filter { display:grid; gap:4px; margin-block-end:10px; }
+    .member-ledger-filter[hidden] { display:none; }
+    .member-ledger-filter select { width:100%; min-height:44px; padding:7px 10px; border-radius:9px; }
+    .member-ledger-section { min-width:0; margin-block-start:10px; padding:10px; border:1px solid var(--border); border-radius:12px; }
+    .member-ledger-section ul { list-style:none; margin:0; padding:0; }
+    .member-ledger-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; padding:8px 0; }
+    .member-ledger-entry + .member-ledger-entry { border-block-start:1px solid var(--border); }
+    .member-ledger-entry button { grid-column:1/-1; border-radius:8px; text-align:start; min-height:44px; color:inherit; }
+    .member-ledger-entry button:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    .member-ledger-entry-label { min-width:0; overflow-wrap:anywhere; }
+    .member-ledger-entry-amount { white-space:nowrap; text-align:end; font-variant-numeric:tabular-nums; }
+    .member-ledger-shortcut { display:inline-flex; align-items:center; min-height:44px; padding:2px 4px; text-decoration:underline; text-underline-offset:3px; }
 
     .settlement-panel { padding:14px; }
     .settlement-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px 8px; }
@@ -4981,6 +4993,10 @@
     </summary>
     <div class="settlement-breakdown-body">
       <p class="text-xs text-soft mb-3" data-i18n="per_person_balance_hint">ดูเงินสำรองจ่าย ส่วนที่หาร และยอดที่โอนคืนแล้ว</p>
+      <label id="settlementMemberFilter" class="member-ledger-filter text-xs font-medium text-soft" hidden>
+        <span id="settlementMemberFilterLabel">ดูรายละเอียดของ</span>
+        <select id="settlementMemberSelect" class="input-themed" onchange="renderActionableMemberBalances(this.value)"></select>
+      </label>
       <div id="balanceList" class="space-y-3"></div>
     </div>
   </details>
@@ -7610,7 +7626,31 @@ function settlementRowsSignature(rows) {
   const normalizeTopupBatchId = value => TOPUP_BATCH_KEY.test(String(value ?? '')) ? String(value) : '';
   const MIXED_POOL_LEG = id => String(id) + '_pool';
   const mixedText = (th, en) => getLang() === 'en' ? en : th;
-  const satang = amount => Math.round(Number(amount) * 100);
+  const satang = amount => {
+    const scaled = Number(amount) * 100;
+    const abs = Math.abs(scaled);
+    // Stabilize half-satang ties affected by binary floating-point conversion.
+    return Math.sign(scaled) * Math.round(abs + Math.min(1e-6, Number.EPSILON * abs * 4));
+  };
+  function atSatang(value) {
+    return Number.isSafeInteger(satang(value)) && Math.abs(Number(value)*100-satang(value))<=1e-6;
+  }
+  function moneyShares(weights, amount) {
+    const cents=satang(amount);
+    const entries=Object.entries(weights).filter(([,weight])=>Number.isFinite(weight)&&weight>0);
+    const total=entries.reduce((sum,[,weight])=>sum+weight,0);
+    if(!Number.isSafeInteger(cents)||cents<0||!total||!Number.isFinite(total))return null;
+    const parts=entries.map(([name,weight],index)=>{
+      const ideal=weight/total*cents;
+      const floor=Math.floor(ideal);
+      return {name,index,cents:floor,remainder:Math.round((ideal-floor)*1e9)};
+    });
+    const left=cents-parts.reduce((sum,row)=>sum+row.cents,0);
+    if(left<0||left>parts.length)return null;
+    const rank=[...parts].sort((a,b)=>b.remainder-a.remainder||a.index-b.index);
+    for(let i=0;i<left;i++)rank[i].cents++;
+    return Object.fromEntries(parts.map(row=>[row.name,row.cents/100]));
+  }
   function mixedBillAmounts(total, pool, currency, rate, rateType) {
     if (!Number.isFinite(Number(total)) || !Number.isFinite(Number(pool)) ||
         !Number.isFinite(Number(rate)) || !(Number(rate) > 0) ||
@@ -7888,11 +7928,7 @@ function settlementRowsSignature(rows) {
     }
     const validDay = s => !!(s && typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s));
     function computeBaseAmount(amount, currency, rate) {
-      amount = parseFloat(amount) || 0;
-      rate = parseFloat(rate) || 1;
-      if (currency === 'THB') return amount;
-      if (fxLedgerType(currency) === 'divide') return amount / rate;
-      return amount * rate;
+      return baseAmountFor(amount,currency,rate);
     }
     function expenseFields(data, category) {
       return {
@@ -8276,7 +8312,8 @@ function settlementRowsSignature(rows) {
           if (rows[id]) return rows; // same queued operation retried
           if(data._poolAutoFx===true){
             const rate=poolFxRate(poolFxWallets(toRows(rows)),rec.currency,rec.amount);
-            if(rate===null || Math.abs(rec.amount*rate-rec.baseAmount)>1e-6)throw Error(mixedText(
+            const raw=Number(rec.amount)*rate;
+            if(rate===null || (satang(raw)!==satang(rec.baseAmount) && Math.abs(raw-rec.baseAmount)>1e-6))throw Error(mixedText(
               'ยอดหรือเรตของกองเปลี่ยนแล้ว กรุณาตรวจเรตแล้วกดบันทึกอีกครั้ง',
               'The pool balance or rate changed. Check the rate and save again.'));
           }
@@ -8356,32 +8393,44 @@ function settlementRowsSignature(rows) {
       await write(updates);
       return getAppData(tripId);
     }
-    async function refundPool(tripId, idem) {
+    async function refundPool(tripId, idem, expected) {
       await online();
       const participants = await participantsOf(tripId);
-      if (participants.length === 0) return getAppData(tripId);
+      const noMoney = () => mixedText('ไม่มีเงินเหลือในกองให้คืน','No money left in the pool to refund.');
+      const changed = () => mixedText('ยอดกองหรือรายชื่อเปลี่ยนแล้ว กรุณาตรวจยอดก่อนคืนเงินอีกครั้ง',
+        'The pool balance or participants changed. Check the latest amount before refunding.');
+      if (!participants.length) return {...await getAppData(tripId),refundMessage:expected ? changed() : noMoney()};
       const baseTime = idem ? Number(idem) : uniqueTs(participants.length);
-      const date = nowStamp();
-      let nothing = false;
+      const batch = String(baseTime), date = nowStamp();
+      if (!TOPUP_BATCH_KEY.test(batch)) throw mixedStale();
+      let refundMessage = '';
       await poolLedgerTransaction(tripId, rows => {
-        nothing = false;
-        if (participants.every((_, i) => rows[String(baseTime+i)]?.type === 'Refund')) return rows;
-        const remaining = poolLeftWithout(rows, []);
-        if (remaining <= .5) { nothing = true; return rows; }
-        const perPerson = remaining / participants.length;
+        refundMessage = '';
+        const first = rows[batch];
+        // New refunds may have fewer positive payments than participants.
+        // Keep the old full-batch retry check for transactions already saved.
+        if ((first?.type === 'Refund' && first.refundBatchId === batch) ||
+            participants.every((_, i) => rows[String(baseTime+i)]?.type === 'Refund')) return rows;
+        const plan = planPoolRefund(poolLeftWithout(rows, []), participants);
+        if (!plan) { refundMessage = noMoney(); return rows; }
+        if (expected && expected !== poolRefundSignature(plan)) {
+          refundMessage = changed();return rows;
+        }
         const updates = {...rows};
-        participants.forEach((name, idx) => {
-          const key = String(baseTime+idx);
+        plan.rows.forEach(({name, cents}, idx) => {
+          if (!cents) return;
+          const key = String(baseTime+idx), amount = cents / 100;
           if (rows[key]) throw mixedStale();
           updates[key] = {
-            date, item:'คืนเงินกองคงเหลือ', category:'Refund', payer:name, amount:perPerson,
-            currency:'THB', exchangeRate:1, baseAmount:perPerson, splitDetails:'{}', note:'', type:'Refund'
+            date, item:'คืนเงินกองคงเหลือ', category:'Refund', payer:name, amount,
+            currency:'THB', exchangeRate:1, baseAmount:amount, splitDetails:'{}', note:'', type:'Refund',
+            refundBatchId:batch
           };
         });
         return updates;
       }, mixedStale);
-      if (nothing) return {...await getAppData(tripId), refundMessage:'ไม่มีเงินเหลือในกองให้คืน'};
-      return getAppData(tripId);
+      const state = await getAppData(tripId);
+      return refundMessage ? {...state,refundMessage} : state;
     }
 
     // ---------- WRITE: Trip ----------
@@ -8820,33 +8869,48 @@ function settlementRowsSignature(rows) {
     async function markLockedSettlementPaid(tripId, lockId, selection, shownRows, receiptPhoto) {
       return withSettlementLockOperation(tripId, async ({tripId,checkLease}) => {
         const state=await getAppData(tripId);
-        if (state.error || state.activeTripId!==tripId || state.settlementLock?.id!==lockId) {
-          throw Error('ชุดยอดเปลี่ยนแล้ว กรุณาเปิดหน้าเคลียร์อีกครั้ง');
-        }
+        const stale=()=>Error(mixedText('ยอดโอนเปลี่ยนแล้วหรือถูกบันทึกไปแล้ว กรุณาตรวจยอดล่าสุด',
+          'This transfer changed or was already recorded. Check the latest balance.'));
+        if (state.error || state.activeTripId!==tripId || (state.settlementLock?.id||'')!==lockId) throw stale();
         const rows=settlementRowsForScreen(state,computeSettlements);
         const row=rows.find(s=>settlementRowsSignature([s])===selection);
-        if (!row || settlementRowsSignature(rows)!==shownRows) throw Error('ยอดโอนเปลี่ยนแล้ว กรุณาตรวจอีกครั้ง');
+        if (!row || settlementRowsSignature(rows)!==shownRows) throw stale();
         if (!state.participants.includes(row.from) || !state.participants.includes(row.to)) {
           throw Error('มีคนในชุดยอดนี้ไม่อยู่ในทริปแล้ว กรุณาปิดล็อกและตรวจยอดอีกครั้ง');
         }
         const recipients=Object.fromEntries([[row.to,row.amount]]);
         const record=expenseFields({
           payer:row.from, item:REPAYMENT_ITEM, amount:row.amount, currency:'THB', exchangeRate:'1',
-          splitDetails:recipients, note:'บันทึกจากยอด'+(row.bucket==='locked'?'ที่ล็อก':'ใหม่'),type:'Repayment',receiptPhoto
+          splitDetails:recipients, note:lockId?'บันทึกจากยอด'+(row.bucket==='locked'?'ที่ล็อก':'ใหม่'):'จ่ายคืนแล้ว / Paid',
+          type:'Repayment',receiptPhoto
         },'Repayment');
         // This metadata only affects projection while this exact lock is active.
-        record.settlementLockId=lockId; record.settlementLockBucket=row.bucket;
-        if (row.bucket==='locked') record.settlementLockRow=row.key;
+        if(lockId){
+          record.settlementLockId=lockId; record.settlementLockBucket=row.bucket;
+          if (row.bucket==='locked') record.settlementLockRow=row.key;
+        }
         record.date=nowStamp();record.tz=tzName();
         await checkLease();
         const paymentId='pay_'+uniqueTs()+'_'+Math.random().toString(36).slice(2,7);
         const pushUid=ledgerPushAuthor(record,tripId);
-        const updates={['expenses/'+tripId+'/'+paymentId]:record};
-        if (row.bucket==='locked' && rows.filter(x=>x.bucket==='locked').length===1) {
-          // The final locked payment and turning the switch off are a single write.
-          updates['trips/'+tripId+'/settlementLock']=null;
+        if(!lockId){
+          // Check again in the ledger transaction: another device or an ordinary
+          // edit may change the balance after the earlier live read. Firebase
+          // reruns this callback on conflict, so stale confirms never append.
+          await poolLedgerTransaction(tripId, records=>{
+            if(records[paymentId])return records;
+            const latest=computeSettlements(computeBalances(state.participants,toRows(records)));
+            if(settlementRowsSignature(latest)!==shownRows)throw stale();
+            return {...records,[paymentId]:record};
+          },stale);
+        }else{
+          const updates={['expenses/'+tripId+'/'+paymentId]:record};
+          if (row.bucket==='locked' && rows.filter(x=>x.bucket==='locked').length===1) {
+            // The final locked payment and turning the switch off are a single write.
+            updates['trips/'+tripId+'/settlementLock']=null;
+          }
+          await write(updates);
         }
-        await write(updates);
         if(pushUid)zpushReportLedger(tripId,paymentId,pushUid);
         const res = await getAppData(tripId);
         return {...res, _newId: paymentId};
@@ -8931,7 +8995,8 @@ function settlementRowsSignature(rows) {
       } finally { busy--; scheduleCheck(); }
     }
     return { call, onRemoteChange, noteTripApplied, requestTripRefresh,
-      computeSettlements, tripChatRef, writeTripChat, readTripChatPage, isConnected: () => connected };
+      computeSettlements, tripChatRef, writeTripChat, readTripChatPage,
+      reserveRefundBatch: () => String(uniqueTs(50)), isConnected: () => connected };
   })();
 
   // เรียก backend — ใช้ชื่อ/รูปแบบเดิม (ส่วนอื่นของแอปไม่ต้องแก้)
@@ -8956,6 +9021,7 @@ function settlementRowsSignature(rows) {
 
   // ประทับ _tempId ลงใน args ก่อน queue เพื่อให้ id ตรงกันทุกที่
   function stampTempId(fnName, args) {
+    if (fnName === 'refundPool' && !args[1]) args[1] = FB.reserveRefundBatch();
     if (fnName === 'editExpense' && args[0] && !args[0]._reviewRev) args[0]._reviewRev = newTempId();
     if (fnName === 'addExpense' && args[0] && !args[0]._tempId) {
       args[0]._tempId = newTempId();
@@ -8973,11 +9039,12 @@ function settlementRowsSignature(rows) {
 
   function baseAmountFor(amt, cur, rate, before = null) {
     amt = parseFloat(amt) || 0; rate = parseFloat(rate) || 1;
-    if (cur !== 'THB' && before && (before.currency || 'THB') === cur && Number(before.amount) === amt &&
+    if (before && (before.currency || 'THB') === cur && Number(before.amount) === amt &&
         (cur === 'THB' || Number(before.exchangeRate) === rate) &&
         before.baseAmount != null && Number.isFinite(Number(before.baseAmount))) return Number(before.baseAmount);
-    if (cur === 'THB') return amt;
-    return fxLedgerType(cur) === 'divide' ? amt / rate : amt * rate;
+    const value=cur==='THB'?amt:fxLedgerType(cur)==='divide'?amt/rate:amt*rate;
+    const cents=satang(value);
+    return Number.isSafeInteger(cents)?cents/100:NaN;
   }
   const NON_SPEND = ['Repayment', 'Topup', 'Refund'];
 
@@ -9389,22 +9456,43 @@ function settlementRowsSignature(rows) {
     });
   }
 
-  // คืนเงินกองคงเหลือให้ทุกคนเท่าๆ กัน
-  function confirmRefundPool() {
-    const p = appState && appState.pool;
-    const n = appState.participants.length;
-    if (!p || p.remaining <= 0.5 || n === 0) {
-      return showToast('ไม่มีเงินเหลือในกองให้คืน');
+  // Allocate the remainder in whole satang, in stable trip roster order.
+  function planPoolRefund(remaining, participants) {
+    const cents = satang(remaining), n = participants.length;
+    if (!Number.isSafeInteger(cents) || cents <= 0 || !n) return null;
+    const low = Math.floor(cents / n), extra = cents % n;
+    return {cents, low, extra, rows:participants.map((name, i) => ({name, cents:low + (i < extra ? 1 : 0)}))};
+  }
+  function poolRefundSignature(plan) {
+    return JSON.stringify([plan.cents,plan.rows.map(row => row.name)]);
+  }
+  function poolRefundPreview(plan) {
+    const {low, extra, rows} = plan;
+    if (!extra) return mixedText(`คนละ ${baht(low / 100)}`, `${baht(low / 100)} each`);
+    if (!low) {
+      const people = rows.slice(0,extra).map(row=>participantText(row.name)).join(', ');
+      return mixedText(`คืน ${baht(.01)} ให้ ${extra} คนตามลำดับในทริป: ${people}`,
+        `Refund ${baht(.01)} to ${extra} in trip order: ${people}`);
     }
-    const per = p.remaining / n;
+    const high = baht((low + 1) / 100), base = baht(low / 100);
+    return mixedText(`คนละ ${base}–${high} (${extra} คนแรกในลำดับทริปได้ ${high})`,
+      `${base}–${high} each (first ${extra} in trip order receive ${high})`);
+  }
+  function confirmRefundPool() {
+    const tripId = appState?.activeTripId;
+    const plan = planPoolRefund(appState?.pool?.remaining,appState?.participants || []);
+    if (!tripId || !plan) return showToast(mixedText('ไม่มีเงินเหลือในกองให้คืน','No money left in the pool to refund.'));
     confirmAction(
-      'คืนเงินกองที่เหลือ?',
-      `กองคงเหลือ ${baht(p.remaining, 0)} → คืนให้ทุกคนคนละ ${baht(per, 0)}\nหลังคืน กองจะเหลือ 0 บาท`,
+      mixedText('คืนเงินกองที่เหลือ?','Refund the remaining pool?'),
+      mixedText(`คืนทั้งหมด ${baht(plan.cents / 100)}`,`Total refund: ${baht(plan.cents / 100)}`) + '\n' + poolRefundPreview(plan),
       () => {
-        callBackend('refundPool', [appState.activeTripId], res => {
+        if (appState.activeTripId !== tripId) return;
+        callBackend('refundPool', [tripId,null,poolRefundSignature(plan)], res => {
+          if (appState.activeTripId !== tripId || res?.activeTripId !== tripId || res === appState) return;
           appState = res;
           updateAllUI();
-          showToast('คืนเงินกองให้ทุกคนเรียบร้อย', 'success');
+          if (res.refundMessage) showToast(res.refundMessage,'info');
+          else showToast(mixedText('คืนเงินกองเรียบร้อย','Pool refunded.'), 'success');
         });
       }
     );
@@ -9421,8 +9509,9 @@ function settlementRowsSignature(rows) {
     }
     card.classList.remove('hidden');
 
-    const n = appState.participants.length;
-    const remainColor = p.remaining > 0.5 ? 'var(--success)' : p.remaining < -0.5 ? 'var(--danger)' : 'var(--text-3)';
+    const remainingCents = satang(p.remaining) || 0;
+    const refundable = planPoolRefund(p.remaining,appState.participants);
+    const remainColor = remainingCents > 0 ? 'var(--success)' : remainingCents < 0 ? 'var(--danger)' : 'var(--text-3)';
 
     card.innerHTML = `
       <div class="flex items-center justify-between mb-3">
@@ -9443,14 +9532,14 @@ function settlementRowsSignature(rows) {
         </div>
         <div class="text-center p-3 rounded-xl" style="background: color-mix(in srgb, ${remainColor} 12%, transparent);">
           <div class="text-[10px] uppercase tracking-wider mb-0.5" style="color: ${remainColor};">เหลือ</div>
-          <div class="font-bold text-base" style="color: ${remainColor};">${baht(p.remaining, 0)}</div>
+          <div class="font-bold text-base" style="color: ${remainColor};">${baht(remainingCents / 100)}</div>
         </div>
       </div>
       ${renderPoolSpendingList()}
-      ${p.remaining > 0.5 && n > 0 ? `
+      ${refundable ? `
         <button onclick="confirmRefundPool()" class="w-full mt-3 py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2" style="background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success);">
           <i data-lucide="undo-2" class="h-4 w-4"></i>
-          คืนกอง — คนละ ${baht(p.remaining / n, 0)}
+          ${mixedText('คืนกอง','Refund pool')} · ${baht(refundable.cents / 100)}
         </button>
       ` : ''}
     `;
@@ -10336,70 +10425,70 @@ function settlementRowsSignature(rows) {
     return Number.isFinite(base) ? base : 0;
   }
 
-  function calculateSplit() {
-    if (document.getElementById('expenseType')?.value === 'Topup') return updateTopupAllPreview();
-    const mode = document.getElementById('currentSplitMode').value;
-    const fullBase = getBaseAmount();
-    const mixed = updateMixedPoolUI();
-    const baseAmount = mixed ? (mixed.am?.personalBase || 0) : fullBase;
-
-    if (mode === 'equal') {
-      const chks = document.querySelectorAll('.involved-chk:checked');
-      const per = chks.length > 0 ? baseAmount / chks.length : 0;
-      document.querySelectorAll('.split-amount-display').forEach(el => {
-        el.innerText = '-';
-        el.classList.remove('accent-text');
-        el.classList.add('text-muted');
-      });
-      chks.forEach(c => {
-        const el = document.getElementById(`display_${c.value}`);
-        if (el) {
-          el.innerText = baht(per);
-          el.classList.add('accent-text');
-          el.classList.remove('text-muted');
-        }
-      });
-    } else if (mode === 'share') {
-      // คำนวณ totalShares (รวม multiplier ของทุกคน)
-      const totalShares = appState.participants.reduce((s, p) => s + getShareMultiplier(p), 0);
-      appState.participants.forEach(p => {
-        const mult = getShareMultiplier(p);
-        const amt = totalShares > 0 ? (baseAmount * mult / totalShares) : 0;
-        const el = document.getElementById(`shareAmt_${p}`);
-        if (el) el.innerText = baht(amt);
-      });
-    } else {
-      // custom mode: parse แต่ละช่อง (รองรับ expression)
-      const parseField = (v) => {
-        if (!v) return 0;
-        v = String(v).replace(/,/g, '');
-        if (isCalcExpr(v)) {
-          const r = safeEvalExpr(v);
-          return r !== null ? r : 0;
-        }
-        return parseFloat(v) || 0;
-      };
-      let sum = 0;
-      recordMemberControls('.custom-amount-input',e=>e.dataset.name).forEach(i => {
-        sum += parseField(i.value);
-      });
-      const diff = baseAmount - sum;
-      const ind = document.getElementById('customDiffIndicator');
-      const baseCls = 'mt-3 px-3 py-2 rounded-lg text-xs font-medium text-center';
-      if (baseAmount <= 0) {
-        ind.innerHTML = 'กรอกจำนวนเงินก่อน';
-        ind.className = `${baseCls} surface-2 text-soft`;
-      } else if (Math.abs(diff) < (mixed ? .00500001 : .5)) {
-        ind.innerHTML = `✓ ครบแล้ว: ${baht(sum, 2)}`;
-        ind.className = `${baseCls} success-bg-soft`;
-      } else if (diff > 0) {
-        ind.innerHTML = `ยังขาด ${baht(diff, 2)} (รวม ${baht(sum, 2)} จาก ${baht(baseAmount, 2)})`;
-        ind.className = `${baseCls} warning-bg-soft`;
-      } else {
-        ind.innerHTML = `เกิน ${baht(Math.abs(diff), 2)} (รวม ${baht(sum, 2)} จาก ${baht(baseAmount, 2)})`;
-        ind.className = `${baseCls} danger-bg-soft`;
-      }
+  function formShareWeights(mode, payer) {
+    const people=appState.participants||[];
+    if(payer==='__POOL__')return Object.fromEntries(people.map(name=>[name,1]));
+    if(mode==='equal')return Object.fromEntries(recordMemberControls('.involved-chk:checked',el=>el.value).map(el=>[el.value,1]));
+    return Object.fromEntries(people.map(name=>[name,getShareMultiplier(name)]));
+  }
+  function customBillShares(baseAmount, commit=false) {
+    let total=0;
+    const entries=[];
+    for(const input of recordMemberControls('.custom-amount-input',e=>e.dataset.name)){
+      const value=moneyForSubmit(input,commit);
+      if(value===null||value<0||!atSatang(value))return {error:true};
+      const cents=satang(value);
+      if(cents>0){entries.push([input.dataset.name,cents/100]);total+=cents;}
     }
+    const difference=satang(baseAmount)-total;
+    return {details:Object.fromEntries(entries),total,difference,error:!Number.isSafeInteger(total)||!Number.isSafeInteger(difference)};
+  }
+  function calculateSplit() {
+    const type=document.getElementById('expenseType')?.value;
+    if(type==='Topup')return updateTopupAllPreview();
+    const mode=document.getElementById('currentSplitMode').value;
+    const amount=moneyForSubmit(document.getElementById('amount'),false);
+    const quote=formFxQuote();
+    const fullBase=formFxBase(quote,amount);
+    paintFormFxPreview(quote,fullBase);
+    const mixed=updateMixedPoolUI();
+    const baseAmount=mixed?(mixed.am?.personalBase||0):fullBase;
+    const payer=document.getElementById('payer')?.value;
+    if(mode==='equal'||mode==='share'){
+      const editingId=document.getElementById('editingId')?.value;
+      const original=!mixed&&editingId&&formOriginalSplit?.id===String(editingId)&&
+        originalFxStillMatches(quote,amount)&&formOriginalSplit.signature===currentSplitSignature(type,payer)
+        ? formOriginalSplit.details:null;
+      const shares=original||moneyShares(formShareWeights(mode,payer),baseAmount)||{};
+      if(mode==='equal'){
+        document.querySelectorAll('.split-amount-display').forEach(el=>{
+          el.innerText='-';el.classList.remove('accent-text');el.classList.add('text-muted');
+        });
+        for(const name of Object.keys(shares)){
+          const el=document.getElementById('display_'+name);
+          if(el){el.innerText=baht(shares[name]);el.classList.add('accent-text');el.classList.remove('text-muted');}
+        }
+      }else{
+        for(const name of appState.participants){
+          const el=document.getElementById('shareAmt_'+name);
+          if(el)el.innerText=baht(Object.hasOwn(shares,name)?shares[name]:0);
+        }
+      }
+      return;
+    }
+    const result=customBillShares(baseAmount);
+    const ind=document.getElementById('customDiffIndicator');
+    const cls='mt-3 px-3 py-2 rounded-lg text-xs font-medium text-center';
+    let label,style;
+    if(!(baseAmount>0)){label=mixedText('กรอกจำนวนเงินก่อน','Enter the bill amount first.');style='surface-2 text-soft';}
+    else if(result.error){label=mixedText('ตรวจยอดหารและกรอกไม่เกิน 2 ตำแหน่งทศนิยม','Check split amounts and use at most two decimal places.');style='danger-bg-soft';}
+    else if(result.difference===0){label='✓ '+mixedText('ครบแล้ว: ','Total matches: ')+baht(result.total/100);style='success-bg-soft';}
+    else{
+      const prefix=result.difference>0?mixedText('ยังขาด ','Short by '):mixedText('เกิน ','Over by ');
+      label=prefix+baht(Math.abs(result.difference)/100)+' ('+baht(result.total/100)+' / '+baht(satang(baseAmount)/100)+')';
+      style=result.difference>0?'warning-bg-soft':'danger-bg-soft';
+    }
+    ind.textContent=label;ind.className=cls+' '+style;
   }
 
   function returnToPoolSummary(tripId) {
@@ -10696,7 +10785,7 @@ function settlementRowsSignature(rows) {
 
     const quote = formFxQuote();
     const fullBase = formFxBase(quote,amount);
-    if (!Number.isFinite(fullBase) || fullBase <= 0) return showToast(t('cur_err_rate'),'error');
+    if (!Number.isSafeInteger(satang(fullBase)) || satang(fullBase) <= 0) return showToast(t('cur_err_rate'),'error');
     const splitDetails = Object.create(null);
     const mix = isMixed ? updateMixedPoolUI() : null;
     if (isMixed && (!mix?.am || mix.am.poolBase > mix.remaining + 1e-6)) {
@@ -10716,40 +10805,23 @@ function settlementRowsSignature(rows) {
       if (!target) return showToast(getLang() === 'en' ? 'Please select who you paid back' : 'กรุณาเลือกว่าคืนเงินให้ใคร');
       if (target === payer) return showToast(getLang() === 'en' ? "Can't pay back yourself" : 'โอนเงินให้ตัวเองไม่ได้');
       splitDetails[target] = baseAmount;
-    } else if (payer === '__POOL__') {
-      // ใช้เงินจากกองกลาง — บังคับ "หารเท่าทุกคน" เสมอ
-      const all = appState.participants;
-      if (all.length === 0) return showToast('เพิ่มเพื่อนก่อน');
-      const per = baseAmount / all.length;
-      all.forEach(n => splitDetails[n] = per);
     } else {
-      // Expense ปกติ
-      const mode = document.getElementById('currentSplitMode').value;
-      if (mode === 'equal') {
-        const chks = recordMemberControls('.involved-chk:checked',e=>e.value);
-        if (chks.length === 0) return showToast('เลือกคนหารอย่างน้อย 1 คน');
-        const per = baseAmount / chks.length;
-        chks.forEach(c => splitDetails[c.value] = per);
-      } else if (mode === 'share') {
-        // ตามสัดส่วน — แต่ละคน multiplier (0 = ไม่หาร)
-        const totalShares = appState.participants.reduce((s, p) => s + getShareMultiplier(p), 0);
-        if (totalShares <= 0) return showToast('เลือกคนหารอย่างน้อย 1 คน');
-        appState.participants.forEach(p => {
-          const mult = getShareMultiplier(p);
-          if (mult > 0) splitDetails[p] = baseAmount * mult / totalShares;
-        });
-      } else {
-        // custom mode — รองรับ expression ในแต่ละช่อง
-        let sum = 0;
-        for(const i of recordMemberControls('.custom-amount-input',e=>e.dataset.name)) {
-          const v = moneyForSubmit(i);
-          if (v === null) return showToast(mixedText('ตรวจสูตรยอดหารก่อนบันทึก','Check the split formula before saving.'));
-          if (v > 0) { splitDetails[i.dataset.name] = v; sum += v; }
-        }
-        if (Math.abs(baseAmount - sum) > (isMixed ? .00500001 : .5)) {
-          return showToast(`ยอดหาร ${baht(sum, 2)} ไม่ตรงกับยอดจ่าย ${baht(baseAmount, 2)}`);
-        }
+      const mode=document.getElementById('currentSplitMode').value;
+      if(payer==='__POOL__'||mode==='equal'||mode==='share'){
+        const portions=moneyShares(formShareWeights(mode,payer),baseAmount);
+        if(!portions)return showToast(mixedText('เลือกคนหารอย่างน้อย 1 คน','Choose at least one participant.'));
+        Object.assign(splitDetails,isMixed?Object.fromEntries(Object.entries(portions).filter(([,value])=>value>0)):portions);
+      }else{
+        const result=customBillShares(baseAmount,true);
+        if(result.error)return showToast(mixedText('ตรวจยอดหารและกรอกไม่เกิน 2 ตำแหน่งทศนิยม','Check split amounts and use at most two decimal places.'));
+        if(result.difference!==0)return showToast(mixedText(
+          `ยอดหาร ${baht(result.total/100)} ไม่ตรงกับยอดจ่าย ${baht(satang(baseAmount)/100)}`,
+          `Shares of ${baht(result.total/100)} do not match the bill of ${baht(satang(baseAmount)/100)}.`));
+        Object.assign(splitDetails,result.details);
       }
+      // A positive ledger amount must have at least one positive share.
+      if(!Object.values(splitDetails).some(value=>value>0))
+        return showToast(mixedText('ยอดรวมหลังแปลงน้อยกว่า 1 สตางค์','The converted amount is less than one satang.'));
     }
 
     const defaultItem = type === 'Repayment' ? REPAYMENT_ITEM
@@ -16298,6 +16370,7 @@ function settlementRowsSignature(rows) {
     try { localStorage.setItem(meKey(), name); } catch (e) {}
     void zledgerRefresh(prior!==tripChatMember());
     renderMyBalance();
+    renderActionableMemberBalances();
     renderSettleHomeBadgePreference();
     updateHistoryUI();
     paintTripChatIdentity();
@@ -16412,6 +16485,8 @@ function settlementRowsSignature(rows) {
         </button>
       </div>
       ${groups || `<p class="my-transfer-empty">✓ ${en ? 'You have no transfers left' : 'คุณไม่มียอดต้องโอนหรือรอรับ'}</p>`}
+      <button class="member-ledger-shortcut accent-text text-xs font-semibold" type="button" onclick="openMyMemberLedger()"
+        aria-controls="settlementMemberDetails">${en ? 'See my details' : 'ดูรายละเอียดของฉัน'}</button>
     </section>`;
   }
 
@@ -18131,21 +18206,130 @@ function settlementRowsSignature(rows) {
     return map;
   }
 
-  function renderActionableMemberBalances() {
+  function openMyMemberLedger() {
+    const me = historyReviewViewer();
+    const details = document.getElementById('settlementMemberDetails');
+    if (!me || !details) return;
+    renderActionableMemberBalances(me);
+    details.open = true;
+    const summary = details.querySelector('summary');
+    summary?.focus({preventScroll:true});
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    details.scrollIntoView({block:'start',behavior:reduce?'instant':'smooth'});
+  }
+
+  function memberLedgerHistory(name, shown, en) {
+    const E = escapeHtml, tx = (th, eng) => en ? eng : th;
+    const history = appState.history || [];
+    const raw = new Map(history.map(row => [String(row.id), row]));
+    const expenses = historyBills(history).filter(row => !row.type || row.type === 'Expense');
+    const poolFor = row => row.mixedPoolAmount ? raw.get(MIXED_POOL_LEG(row.id)) : null;
+    const ownShare = (row,pool) => Number(row.details?.[name] || 0) + Number(pool?.details?.[name] || 0);
+    const paidBack = history.filter(row => row.type === 'Repayment').flatMap(row => {
+      const recipients = Object.keys(row.details || {});
+      if (recipients.length !== 1 || !row.payer || row.payer === recipients[0]) return [];
+      const to = recipients[0];
+      if (row.payer === name) return [{row, outgoing:true, peer:to}];
+      return to === name ? [{row, outgoing:false, peer:row.payer}] : [];
+    });
+    const date = row => {
+      const d = new Date(row.date);
+      return row.date && !isNaN(d.getTime()) ? d.toLocaleDateString(en?'en-GB':'th-TH',{day:'numeric',month:'short',year:'numeric'}) : '';
+    };
+    const description = (title, sub, amount) => `
+      <span class="member-ledger-entry-label">
+        <span class="block font-semibold text-main">${E(title)}</span>
+        ${sub ? `<small class="block text-soft">${E(sub)}</small>` : ''}
+      </span><strong class="member-ledger-entry-amount text-main">${E(amount)}</strong>`;
+    const part = (title, rows, empty) => `<section class="member-ledger-section">
+      <h4 class="text-xs font-semibold text-main mb-1">${title}</h4>
+      ${rows.length ? `<ul class="text-xs">${rows.join('')}</ul>` : `<p class="text-xs text-soft">${empty}</p>`}
+    </section>`;
+    const billOrPayment = (row,title,notes,amount) => {
+      const receipt = expenseReceiptEligible(row);
+      const caption = [...notes,receipt ? tx('ดูสลิป','View receipt') : ''].filter(Boolean).join(' · ');
+      const body = description(title,caption,baht(amount));
+      return `<li class="member-ledger-entry">${receipt
+        ? `<button type="button" data-hid="${E(String(row.id))}" onclick="showHistoryReceipt(event,this,true)"
+          class="member-ledger-entry history-receipt-trigger w-full">${body}</button>`
+        : body}</li>`;
+    };
+    const bills = expenses.filter(row => row.payer === name).map(row => {
+      const pool = poolFor(row);
+      const fronted = pool ? Number(raw.get(String(row.id))?.baseAmount) : Number(row.baseAmount);
+      const own = ownShare(row,pool);
+      const hasSplit = Object.keys(row.details || {}).length || Object.keys(pool?.details || {}).length;
+      const notes = [date(row)];
+      if (pool && Number.isFinite(fronted)) notes.push(tx('ออกเอง ','Fronted ')+baht(fronted));
+      if (hasSplit && Number.isFinite(own)) notes.push(tx('ส่วนที่หาร ','Own share ')+baht(own));
+      if (row._pending) notes.push(tx('รอซิงก์','Pending sync'));
+      return billOrPayment(row,expenseDisplayTitle(row,tx('รายจ่าย','Expense')),notes,row.baseAmount);
+    });
+    const shares = expenses.flatMap(row => {
+      if (row.payer === name) return [];
+      const own = ownShare(row,poolFor(row));
+      if (!Number.isFinite(own) || own <= 0) return [];
+      const payer = row.payer === '__POOL__' ? tx('กองกลาง','Shared pool') : participantText(row.payer);
+      const notes = [date(row),payer ? tx('จ่ายโดย ','Paid by ')+payer : '',row._pending ? tx('รอซิงก์','Pending sync') : ''];
+      return [billOrPayment(row,expenseDisplayTitle(row,tx('รายจ่าย','Expense')),notes,own)];
+    });
+    const sharesPanel = shares.length ? `<details class="member-ledger-section">
+      <summary class="text-xs font-semibold text-main">${tx('ส่วนที่หารจากบิลอื่น','My share of other bills')} · ${shares.length}</summary>
+      <ul class="text-xs mt-2">${shares.join('')}</ul>
+    </details>` : '';
+    const repayments = paidBack.map(({row,outgoing,peer}) => {
+      const label = row._pending
+        ? tx(outgoing?'รอซิงก์เงินโอนให้ ':'รอซิงก์เงินคืนจาก ',outgoing?'Pending payment to ':'Pending repayment from ')
+        : tx(outgoing?'จ่ายคืนให้ ':'ได้รับคืนจาก ',outgoing?'Paid back to ':'Received from ');
+      return billOrPayment(row,label+participantText(peer),[date(row)],row.baseAmount);
+    });
+    const due = shown.filter(row => row.from === name || row.to === name).map(row => {
+      const outgoing = row.from === name;
+      const peer = outgoing ? row.to : row.from;
+      const pending = settlementPaymentPending(row);
+      const sub = [row.bucket ? settlementBucketName(row.bucket,en) : '',pending ? settlementPendingLabel(pending,en) : ''].filter(Boolean).join(' · ');
+      return `<li class="member-ledger-entry">${description(tx(outgoing?'ยังต้องโอนให้ ':'ยังรอรับจาก ',outgoing?'Still owe ':'Still to receive from ')+participantText(peer),sub,baht(row.amount))}</li>`;
+    });
+    return part(tx('บิลที่ออกเงิน','Bills paid up front'),bills,tx('ยังไม่มีบิลที่ออกเงิน','No bills paid up front')) +
+      sharesPanel +
+      part(tx('จ่ายคืนแล้ว / ได้รับคืนแล้ว','Payments sent / received'),repayments,tx('ยังไม่มีรายการโอนคืน','No repayment records')) +
+      part(tx('ยอดยังต้องโอน / รอรับ','Outstanding transfers'),due,tx('ไม่มียอดต้องโอนหรือรอรับ','Nothing left to pay or receive')) +
+      `<p class="text-xs text-soft mt-2">${tx('ยอดโอนคิดรวมจากหลายบิล ไม่ใช่สถานะจ่ายรายบิล','A transfer can settle several bills. This does not mark individual bills as paid.')}</p>`;
+  }
+
+  function renderActionableMemberBalances(selected) {
     const list = document.getElementById('balanceList');
+    if (!list) return;
     const en = getLang() === 'en';
     const trip = String(appState.activeTripId || '');
     const open = list.dataset.trip === trip
       ? new Set(Array.from(list.querySelectorAll('details[open]'), node => node.dataset.member))
       : new Set();
     const details = document.getElementById('settlementMemberDetails');
-    if (details && list.dataset.trip !== trip) details.open = false;
+    const sameTrip = list.dataset.trip === trip;
+    if (details && !sameTrip) details.open = false;
     list.dataset.trip = trip;
-    if (!appState.participants.length) {
+    const people = sortedParticipantNames();
+    const me = historyReviewViewer() || '';
+    const select = document.getElementById('settlementMemberSelect');
+    const filter = document.getElementById('settlementMemberFilter');
+    if (filter) filter.hidden = !people.length;
+    if (!people.length) {
       list.innerHTML = `<div class="text-center text-sm text-muted py-2">${en ? 'No members yet' : 'ยังไม่มีข้อมูล'}</div>`;
       return;
     }
-    const actionable = actionableTransfersByMember(visibleSettlementRows());
+    const previous = sameTrip && list.dataset.me === me ? list.dataset.selected : '';
+    const nameToShow = [selected,previous,me,people[0]].find(name => people.includes(name));
+    list.dataset.me = me;
+    list.dataset.selected = nameToShow;
+    if (select) {
+      document.getElementById('settlementMemberFilterLabel').textContent = en ? 'Details for' : 'ดูรายละเอียดของ';
+      const options = people.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(participantText(p))}</option>`).join('');
+      if (select.dataset.options !== options) { select.innerHTML = options; select.dataset.options = options; }
+      select.value = nameToShow;
+    }
+    const shown = visibleSettlementRows();
+    const actionable = actionableTransfersByMember(shown);
     const ledgerCents=settlementNetCents(appState.balances);
     const status = (tone, icon, label, satang) => `<div class="balance-status balance-status-${tone}">
       <i data-lucide="${icon}" class="h-3 w-3" aria-hidden="true"></i>
@@ -18156,7 +18340,7 @@ function settlementRowsSignature(rows) {
       <i data-lucide="${icon}" aria-hidden="true"></i>${label}
       <span class="balance-pill-value">${baht(value)}</span>
     </span>`;
-    list.innerHTML = sortedParticipantNames().map(name => {
+    list.innerHTML = [nameToShow].map(name => {
       const totals = actionable.get(name) || { out: 0, in: 0 };
       const b = appState.balances?.[name] || {};
       const diffs = ledgerCents.has(name) && ledgerCents.get(name) !== totals.in - totals.out;
@@ -18184,8 +18368,10 @@ function settlementRowsSignature(rows) {
             ? 'The amount above matches the group transfer list. It can differ from the ledger if the recorded shares do not add up to the expense totals.'
             : 'ยอดด้านบนอ้างอิงรายการโอนทั้งกลุ่ม อาจต่างจากยอดในบัญชีถ้ายอดหารรวมไม่ตรงกับยอดที่จ่าย'}</p>` : ''}
         </details>` : ''}
+        ${memberLedgerHistory(name,shown,en)}
       </div>`;
     }).join('');
+    if (typeof lucide !== 'undefined') lucide.createIcons({root:list});
   }
 
   function firstSummaryTripEmoji(name) {
@@ -18428,8 +18614,9 @@ function settlementRowsSignature(rows) {
       : 'ชื่อที่เลือกเปลี่ยนไป กรุณาตรวจชื่อผู้รับก่อนกดยืนยัน');
     if (!sameReceiver()) return showReceiverChanged();
     const shown=settlementRowsSignature(rows);
-    if (lockId && !settlementLockActionReady()) {
-      return settlementLockNotice(getLang()==='en'?'Sync before marking a locked transfer paid.':'ซิงก์ยอดก่อนกดจ่ายแล้วในชุดที่ล็อก');
+    if (!settlementLockActionReady()) {
+      return settlementLockNotice(mixedText('ซิงก์ยอดทริปก่อนยืนยัน เพื่อไม่ให้บันทึกการโอนซ้ำ',
+        'Sync this trip before confirming, so the transfer cannot be recorded twice.'));
     }
     const validate=()=>{
       if(settlementLockBusy)return false;
@@ -18441,7 +18628,7 @@ function settlementRowsSignature(rows) {
       if(!sameReceiver()){showReceiverChanged();return false;}
       const held=settlementPaymentPending(s,tripId);
       if(held){settlementLockNotice(settlementPendingLabel(held));return false;}
-      if(lockId && !settlementLockActionReady()){
+      if(!settlementLockActionReady()){
         settlementLockNotice(getLang()==='en'?'Sync this trip first.':'กรุณาซิงก์ทริปก่อน');
         return false;
       }
@@ -18450,32 +18637,11 @@ function settlementRowsSignature(rows) {
     confirmAction(
       t('mark_paid_confirm'),
       (s.bucket ? settlementBucketName(s.bucket)+' · ' : '') + t('mark_paid_msg', { from: participantText(s.from), to: participantText(s.to), amount: baht(s.amount) }),
-      (photo,tempId) => {
+      (photo) => {
         if(!validate())return false;
-        if (lockId) {
-          const args=[tripId,lockId,settlementRowsSignature([s]),shown];
-          if(photo)return savePaidWithPhoto('markLockedSettlementPaid',[...args,photo],tripId,photo);
-          return runSettlementLockAction('markLockedSettlementPaid',args,tripId,t('paid_recorded'),receipt);
-        }
-        const repaymentData = {
-          tripId: appState.activeTripId,
-          type: 'Repayment',
-          payer: s.from,
-          item: REPAYMENT_ITEM,
-          category: 'Repayment',
-          amount: s.amount,
-          currency: 'THB',
-          exchangeRate: 1,
-          splitDetails: { [s.to]: parseFloat(s.amount) },
-          note: 'จ่ายคืนแล้ว / Paid'
-        };
-        if (receipt) repaymentData._receivedHere = receipt.recipient;
-        if(photo)return savePaidWithPhoto('addExpense',[{...repaymentData,receiptPhoto:photo,_tempId:tempId}],tripId,photo);
-        callBackend('addExpense', [repaymentData], res => {
-          appState = res;
-          updateAllUI();
-          showToast(t('paid_recorded'), 'success');
-        });
+        const args=[tripId,lockId,settlementRowsSignature([s]),shown];
+        if(photo)return savePaidWithPhoto('markLockedSettlementPaid',[...args,photo],tripId,photo);
+        return runSettlementLockAction('markLockedSettlementPaid',args,tripId,t('paid_recorded'),receipt);
       },
       fromMyCard && !received ? {paymentPhoto:{tripId,validate}} : undefined
     );
@@ -20347,8 +20513,10 @@ function settlementRowsSignature(rows) {
     return close;
   }
 
-  function showHistoryReceipt(event, card) {
-    if (event.defaultPrevented || !document.getElementById('view-history')?.classList.contains('active') ||
+  function showHistoryReceipt(event, card, fromMemberDetails = false) {
+    const sourceView = fromMemberDetails ? 'view-settle' : 'view-history';
+    if (event.defaultPrevented || !document.getElementById(sourceView)?.classList.contains('active') ||
+        (fromMemberDetails && !card.closest('#balanceList')) ||
         document.getElementById('historyReceipt') || !appState.activeTripId) return;
     const control = event.target.closest?.('button,a,summary,input,textarea,select,[contenteditable]');
     if (control && !control.classList.contains('history-receipt-trigger')) return;
@@ -20363,7 +20531,7 @@ function settlementRowsSignature(rows) {
     dialog.id = 'historyReceipt';
     dialog.dataset.trip = String(appState.activeTripId);
     dialog.setAttribute('aria-labelledby','historyReceiptTitle');
-    dialog.innerHTML = expenseSlipHtml(h,pool,canShowRepaymentActions(h));
+    dialog.innerHTML = expenseSlipHtml(h,pool,!fromMemberDetails && canShowRepaymentActions(h));
     let pressedBackdrop = false;
     const close = createReceiptFolder(dialog);
     dialog.addEventListener('pointerdown',event=>{ pressedBackdrop = event.target === dialog; });
@@ -20382,8 +20550,9 @@ function settlementRowsSignature(rows) {
     });
     dialog.addEventListener('close',()=>{
       dialog.remove();
-      if (card.isConnected && document.getElementById('view-history')?.classList.contains('active') &&
-          String(appState.activeTripId)===dialog.dataset.trip) card.querySelector('.history-receipt-trigger')?.focus({preventScroll:true});
+      if (card.isConnected && document.getElementById(sourceView)?.classList.contains('active') &&
+          String(appState.activeTripId)===dialog.dataset.trip)
+        (fromMemberDetails ? card : card.querySelector('.history-receipt-trigger'))?.focus({preventScroll:true});
     },{once:true});
     document.querySelector('#historySearch:focus')?.blur();
     closeHistorySwipeDrawer();
@@ -21445,6 +21614,12 @@ function settlementRowsSignature(rows) {
 
         let res, errored = false, errMsg = '';
         try {
+          if(item.fnName==='refundPool' && !item.args[1]){
+            // Older queued refunds may lack a batch ID. Save one before the
+            // network write so a lost acknowledgement cannot trigger a new batch.
+            stampTempId(item.fnName,item.args);
+            updateQueueHead(it=>{if(it.id===item.id)it.args[1]=item.args[1];});
+          }
           res = await fetchAPI(item.fnName, item.args);
           if (res && res.error) { errored = true; errMsg = res.error; }
         } catch (e) {
@@ -21453,6 +21628,7 @@ function settlementRowsSignature(rows) {
 
         if (!errored) {
           // สำเร็จ — ถ้า backend คืน _newId ให้ remap temp→real ใน queue ที่เหลือ
+          if(item.fnName==='refundPool' && res?.refundMessage)showToast(res.refundMessage,'info');
           const tempId = tempIdOfItem(item);
           const realId = res && res._newId;
           const received = item.fnName === 'addExpense' && item.args?.[0];
@@ -21766,7 +21942,7 @@ function settlementRowsSignature(rows) {
   }
   function moneyFormulaResult(draft) {
     const result=moneyFormulaValue(draft);
-    const cents=result===null?NaN:Math.round(result*100);
+    const cents=result===null?NaN:satang(result);
     return Number.isSafeInteger(cents)?cents/100:null;
   }
 
@@ -21814,15 +21990,15 @@ function settlementRowsSignature(rows) {
     return true;
   }
 
-  function moneyForSubmit(input) {
+  function moneyForSubmit(input, commit=true) {
     const state=activeMoneyFormula(input);
     const draft=state?.draft??moneyCalcDraft(input?.value);
     if(!draft)return 0;
     if(hasMoneyFormula(draft)){
       const result=moneyFormulaResult(draft);
       if(result===null)return null;
-      if(state){finishLiveMoneyFormula(input);updateCalcPreview();}
-      else input.value=String(result);
+      if(commit&&state){finishLiveMoneyFormula(input);updateCalcPreview();}
+      else if(commit&&input)input.value=String(result);
       return result;
     }
     if(!/^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(draft))return null;
