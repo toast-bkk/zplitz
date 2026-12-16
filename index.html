@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.4">
+  <meta name="zplitz-build" content="v4.70.5">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -5308,6 +5308,7 @@
         <section id="tripNotifySetting" class="settings-card surface rounded-xl p-4 shadow-soft border border-themed" aria-labelledby="tripNotifyTitle" hidden>
           <h3 id="tripNotifyTitle" class="sr-only">การแจ้งเตือนทริป</h3>
           <p id="tripNotifyHint" class="text-xs text-soft leading-snug" aria-live="polite"></p>
+            <button type="button" id="tripNotifyPinAction" onclick="handleTripNotifyPinAction()" class="btn-primary w-full mt-3 py-2.5 rounded-lg text-sm font-semibold min-h-[44px]" hidden aria-describedby="tripNotifyHint"></button>
             <button type="button" id="tripNotifyAll" onclick="enableAllTripAlerts()" class="btn-primary w-full mt-3 py-2.5 rounded-lg text-sm font-semibold min-h-[44px]" hidden>เปิดทั้งหมด</button>
             <button type="button" id="tripPushToggle" onclick="toggleTripPush()" hidden role="switch" aria-checked="false"
               aria-labelledby="tripPushLabel" aria-describedby="tripPushHint" class="settings-alert-row w-full text-left">
@@ -12275,10 +12276,10 @@ function settlementRowsSignature(rows) {
   function warmTripChatPhotoAccess(trip=tcTrip(),{force=false}={}){
     const id=String(trip?.id||''), pin=screenPinRecord(trip?.screenPin);
     if(!zphotoEndpoint || !id || id!==String(appState.activeTripId) || !isOnline() ||
-       screenPinSetup || pin?.v!==2 || !tripChatAccess(trip))return;
+       screenPinSetup || !pin || (pin.v!==2 && !tripChatTabOpen()) || !tripChatAccess(trip))return;
     const pending=zphotoAccessLoads.get(id),uid=zphotoAuthUid();
     if(!uid)return;
-    if(pending?.uid===uid && pending.marker===pin.salt)return pending.request;
+    if(pending?.uid===uid && pending.marker===(pin.v===2?pin.salt:null))return pending.request;
     return syncZPhotoAccess(id,{force});
   }
   function syncZPhotoAccess(trip,{force=false}={}){
@@ -12318,6 +12319,7 @@ function settlementRowsSignature(rows) {
       clearTimeout(timer);
       if(zphotoAccessLoads.get(trip)?.request===request){
         zphotoAccessLoads.delete(trip);
+        if(trip===String(appState.activeTripId) && sp('view-settings')?.classList.contains('active'))paintTripNotifyPinAction();
         const stored=zphotoAccess.get(trip);
         if(tripChatTabOpen() && trip===tripChatDraftId && (stored?.uid!==uid || stored.marker!==marker))paintZPhotoDraft();
       }
@@ -12823,6 +12825,7 @@ function settlementRowsSignature(rows) {
   function paintZPhotoAccess(){
     const button=tc('zphotoAccessButton'), settings=tc('screenPinDrive'), trip=tripChatDraftId;
     const uid=zphotoAuthUid(), label=zchatCopy('เชื่อม Drive ของเจ้าของ','Connect owner Drive');
+    if(sp('view-settings')?.classList.contains('active'))paintTripNotifyPinAction();
     if(settings){
       const active=zphotoAccess.get(String(appState.activeTripId));
       settings.hidden=!zphotoEndpoint || !active || active.uid!==uid || active.ownerReady || zphotoDeviceIsOwner();
@@ -14920,6 +14923,46 @@ function settlementRowsSignature(rows) {
     tc('zpushSetupLater').disabled=busy;
     tc('zpushSetupEnable').disabled=busy||denied||!(chatOff&&chat.checked||ledgerOff&&ledger.checked);
   }
+  function tripNotifyPinRoute(trip=tcTrip()){
+    if(!zphotoEndpoint || !zpushSupports() || screenPinGate || !screenUnlocked(trip) ||
+       screenPinRecord(trip?.screenPin)?.v!==1)return '';
+    if(!isOnline())return 'offline';
+    const id=String(trip.id), uid=zphotoAuthUid(), access=zphotoAccess.get(id);
+    if(zphotoDeviceIsOwner())return 'upgrade';
+    if(uid && access?.uid===uid && access.marker===null)return access.ownerReady?'other':'connect';
+    if(uid && zphotoAccessLoads.get(id)?.uid===uid)return 'checking';
+    return 'retry';
+  }
+  function paintTripNotifyPinAction(){
+    const button=tc('tripNotifyPinAction'), hint=tc('tripNotifyHint');
+    if(!button||!hint)return;
+    const route=tripNotifyPinRoute();
+    button.hidden=!['upgrade','connect','retry','checking'].includes(route);
+    button.disabled=route==='checking';
+    if(!route)return;
+    const messages={
+      upgrade:['ทริปนี้ใช้ PIN แบบล็อกหน้าจอ อัปเกรดเพื่อเปิดรูปแนบและแจ้งเตือนรายการ','Upgrade this trip’s screen-lock PIN to enable photos and trip alerts.','อัปเกรด PIN ทริป','Upgrade trip PIN'],
+      connect:['ทริปนี้ใช้ PIN แบบล็อกหน้าจอ เจ้าของต้องเชื่อม Drive ก่อนอัปเกรด','The owner needs to connect Drive before upgrading this trip’s PIN.','เชื่อม Drive ของเจ้าของ','Connect owner Drive'],
+      other:['ทริปนี้ใช้ PIN แบบล็อกหน้าจอ ให้เครื่องที่เชื่อม Drive ของเจ้าของอัปเกรด PIN ครั้งเดียว สมาชิกไม่ต้องเปลี่ยน PIN เอง','Upgrade the PIN once on the device connected to the owner’s Drive. Members do not need to change it themselves.'],
+      retry:['ทริปนี้ใช้ PIN แบบล็อกหน้าจอ ยังตรวจสิทธิ์เครื่องนี้ไม่ได้','This trip uses a screen-lock PIN. This device’s access is not verified yet.','ตรวจสิทธิ์เครื่องนี้อีกครั้ง','Check this device again'],
+      checking:['กำลังตรวจสิทธิ์เครื่องนี้…','Checking this device…','กำลังตรวจสอบ…','Checking…'],
+      offline:['ต่ออินเทอร์เน็ตเพื่อตรวจสิทธิ์ก่อนอัปเกรด PIN ทริป','Go online to check access before upgrading the trip PIN.']
+    };
+    const m=messages[route];
+    hint.textContent=zchatCopy(m[0],m[1]);
+    if(!button.hidden)button.textContent=zchatCopy(m[2],m[3]);
+  }
+  function handleTripNotifyPinAction(){
+    if(!sp('view-settings')?.classList.contains('active'))return;
+    const trip=tcTrip(), route=tripNotifyPinRoute(trip);
+    if(route==='upgrade')return openScreenPinSettings('photo');
+    if(route==='connect')return openZPhotoAccess('settings');
+    if(route==='retry'){
+      const pending=syncZPhotoAccess(String(trip.id),{force:true});
+      paintTripNotifyPinAction();
+      if(!pending)showToast(zchatCopy('ยังเชื่อมระบบไม่ได้ ลองเปิดแอปใหม่','Not connected yet. Try reopening the app.'),'info');
+    }
+  }
   function unavailableTripNoticeHint(trip){
     if(!zpushRoot)return zchatCopy('ยังไม่รองรับการแจ้งเตือนทริปในรุ่นนี้','Trip alerts are unavailable in this build.');
     if(!isStandalone())return zchatCopy('เปิด Zplitz จากไอคอนบนหน้าจอโฮมก่อนใช้การแจ้งเตือนทริป',
@@ -14944,8 +14987,10 @@ function settlementRowsSignature(rows) {
     if(!state){
       button.hidden=true;
       tc('tripNotifyHint').textContent=trip?unavailableTripNoticeHint(trip):'';
+      paintTripNotifyPinAction();
       return;
     }
+    paintTripNotifyPinAction();
     const denied=Notification.permission==='denied', missingName=!!ledger&&!ledger.memberId;
     tc('tripNotifyHint').textContent=denied?
       zchatCopy('เปิดสิทธิ์ในตั้งค่า iPhone → การแจ้งเตือน → Zplitz','Allow alerts in iPhone Settings → Notifications → Zplitz.'):
