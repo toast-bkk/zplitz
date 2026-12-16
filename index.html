@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.2">
+  <meta name="zplitz-build" content="v4.70.3">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4044,6 +4044,14 @@
     .member-ledger-entry-amount.is-credit { color:var(--success); }
     .member-ledger-origin-help { margin:2px 2px 9px; color:var(--text-2); font-size:12px; line-height:1.45; }
     .member-ledger-origin-total { border-block-start:1px solid var(--border); margin-block:1px 8px; }
+    .member-ledger-origin-filter { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
+      padding:3px; margin-block:2px 8px; border-radius:9px; background:var(--surface-2); }
+    .member-ledger-origin-filter button { min-height:44px; padding:4px 8px; border-radius:7px; font-size:12px;
+      font-weight:700; color:var(--text-2); background:transparent; }
+    .member-ledger-origin-filter button[aria-pressed="true"] {
+      background:var(--surface); color:var(--text); box-shadow:inset 0 0 0 1px var(--border);
+    }
+    .member-ledger-origin-filter button:focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
     .member-ledger-chevron { width:14px; height:14px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; }
     .member-ledger-shortcut {
       display:flex; width:100%; align-items:center; justify-content:space-between; gap:8px; color:var(--text-2);
@@ -18270,7 +18278,54 @@ function settlementRowsSignature(rows) {
     }
     return {bills,payments};
   }
-  function memberLedgerHistory(name, shown, en, openPanels) {
+  function memberOriginCurrentRound(origins,activeLock,hasLocked){
+    const events=[...origins.bills,...origins.payments];
+    if(events.some(item=>item.row._pending))return {origins,reason:'pending'};
+    const timeOf=row=>{
+      const n=Number(row.ts);
+      if(Number.isFinite(n)&&n>0)return n;
+      // Cached/server records normally have ts; never guess the timezone
+      // of a legacy wall-clock string when deciding what can be hidden.
+      return /(?:Z|[+-]\d{2}:\d{2})$/i.test(row.date||'')?Date.parse(row.date):NaN;
+    };
+    const timed=events.map(item=>({item,t:timeOf(item.row)})).sort((a,b)=>a.t-b.t);
+    if(timed.some(e=>!Number.isFinite(e.t)||e.t<=0))return {origins,reason:'unknown'};
+    const lockStart=Number(activeLock?.activatedAt);
+    if(hasLocked&&(!(lockStart>0)||timed.some(e=>e.item.row.settlementLockId===activeLock?.id&&e.t<lockStart)))
+      return {origins,reason:'locked'};
+    // A locked and a new amount may cancel in the net while both transfers
+    // still exist. Only a checkpoint strictly before that lock is safe.
+    const until=hasLocked?lockStart:Infinity;
+    let balance=0, correction=0, cutoff=null;
+    for(let i=0;i<timed.length;){
+      const t=timed[i].t;
+      if(t>=until)break;
+      // Evaluate equal timestamps as a single batch; ordering inside a
+      // second is not reliable enough to declare a balance cleared.
+      do{
+        const add=timed[i].item.change-correction;
+        const next=balance+add;
+        correction=(next-balance)-add;
+        balance=next;
+        i++;
+      }while(i<timed.length&&timed[i].t===t);
+      if(Math.abs(balance)<1e-7)cutoff=timed[i-1];
+    }
+    if(!cutoff)return {origins,reason:hasLocked?'locked':'no-checkpoint'};
+    const after=item=>timeOf(item.row)>cutoff.t;
+    return {origins:{bills:origins.bills.filter(after),payments:origins.payments.filter(after)},
+      checkpoint:cutoff.item.row,reason:hasLocked?'locked':''};
+  }
+
+  function setMemberOriginScope(scope){
+    const list=document.getElementById('balanceList');
+    if(!list||!['current','all'].includes(scope)||scope===list.dataset.originScope)return;
+    list.dataset.originScope=scope;
+    renderActionableMemberBalances();
+    list.querySelector('[data-origin-scope="'+scope+'"]')?.focus({preventScroll:true});
+  }
+
+  function memberLedgerHistory(name, shown, en, openPanels, originScope='current') {
     const E=escapeHtml, tx=(th,eng)=>en?eng:th;
     const history=appState.history||[];
     const raw=new Map(history.map(row=>[String(row.id),row]));
@@ -18296,9 +18351,9 @@ function settlementRowsSignature(rows) {
     const subsection=(title,rows,totalCents=null)=>rows.length?`<section class="member-ledger-history-group">
       <h5${totalCents===null?'':' class="has-total"'}><span>${title}</span>${totalCents===null?'':`<strong class="member-ledger-subtotal" aria-label="${E(tx('รวม ','Total ')+baht(totalCents/100))}">${E(baht(totalCents/100))}</strong>`}</h5>
       ${list(rows)}</section>`:'';
-    const panel=(key,title,count,content,empty)=>`<details class="member-ledger-section" data-ledger-panel="${key}" ${openPanels.has(key)?'open':''}>
+    const panel=(key,title,count,content,empty,showContent=false)=>`<details class="member-ledger-section" data-ledger-panel="${key}" ${openPanels.has(key)?'open':''}>
       <summary><span>${title}</span><small class="text-soft">${count} ${tx('รายการ','items')}</small>${memberLedgerChevron()}</summary>
-      ${count?content:`<p class="text-xs text-soft pb-3">${empty}</p>`}</details>`;
+      ${count||showContent?content:`<p class="text-xs text-soft pb-3">${empty}</p>`}</details>`;
     const due=shown.filter(row=>row.from===name||row.to===name).map(row=>{
       const outgoing=row.from===name;
       const peer=outgoing?row.to:row.from;
@@ -18343,7 +18398,11 @@ function settlementRowsSignature(rows) {
       (outgoing?sent:received).push(rowHtml(row,participantText(outgoing?to:row.payer),
         [date(row),row._pending?tx('รอซิงก์','Pending sync'):''],row.baseAmount));
     }
-    const origins=memberSettlementOrigins(history,name);
+    const allOrigins=memberSettlementOrigins(history,name);
+    const hasLocked=shown.some(row=>row.bucket==='locked'&&(row.from===name||row.to===name));
+    const round=memberOriginCurrentRound(allOrigins,appState.settlementLock,hasLocked);
+    const currentScope=originScope!=='all';
+    const origins=currentScope?round.origins:allOrigins;
     const signed=cents=>cents===0?baht(0):(cents>0?'+':'−')+baht(Math.abs(cents)/100);
     let rowCents=0, rawNet=0;
     const stateNote=row=>row._pending?tx('รอซิงก์','Pending sync'):'';
@@ -18367,16 +18426,33 @@ function settlementRowsSignature(rows) {
     ].filter(([,cents])=>cents!==0).map(([label,cents])=>
       `<li class="member-ledger-entry"><div class="member-ledger-line">${body(label,'',0,'',signed(cents))}</div></li>`);
     const originCount=originBills.length+originPayments.length;
-    const originPanel=panel('origins',tx('ที่มาของยอดค้าง','What makes up this balance'),originCount||adjustments.length,
-      `<p class="member-ledger-origin-help">${tx('บวก = รอรับเพิ่มหรือต้องโอนลดลง · ลบ = ต้องโอนเพิ่มหรือรอรับลดลง การโอนอาจรวมหลายบิล ไม่ใช่สถานะจ่ายของแต่ละบิล',
-        'Plus means more to receive or less to pay. Minus means more to pay or less to receive. One transfer can cover several bills.')}</p>`+
+    const button=(scope,label)=>`<button type="button" data-origin-scope="${scope}" aria-pressed="${originScope===scope}"
+      onclick="setMemberOriginScope('${scope}')">${label}</button>`;
+    let scopeHint;
+    if(!currentScope)scopeHint=tx('แสดงบิลและรายการโอนทั้งหมดที่นำมาคิดยอด','Showing all bills and repayments used for this balance.');
+    else if(round.reason==='pending')scopeHint=tx('แสดงทั้งหมดไว้ก่อน เพราะยังมีรายการรอซิงก์','Showing all items until pending changes sync.');
+    else if(round.reason==='unknown')scopeHint=tx('แสดงทั้งหมดไว้ก่อน เพราะยืนยันจุดเริ่มรอบไม่ได้','Showing all items because a clearing point could not be verified.');
+    else if(round.checkpoint)scopeHint=tx('นับจากครั้งล่าสุดที่เคลียร์ครบ','Since the last time this balance was cleared')+
+      (date(round.checkpoint)?' · '+date(round.checkpoint):'');
+    else if(hasLocked)scopeHint='';
+    else scopeHint=tx('ยังไม่พบจุดที่เคลียร์ครบ จึงแสดงตั้งแต่บิลแรก','No clearing point found, so this starts from the first bill.');
+    const lockHint=currentScope&&hasLocked?tx('ยังรวมรายการเดิม เพราะยอดล็อกยังไม่เคลียร์','Earlier items are included because a locked transfer is still open.'):'';
+    const emptyOrigin=currentScope&&round.checkpoint
+      ?tx('ยังไม่มีบิลหรือรายการโอนหลังจากเคลียร์ครบ','No bills or transfers since this balance was last cleared.')
+      :tx('ยังไม่มีบิลหรือรายการโอนที่กระทบยอด','No bills or transfers have affected this balance.');
+    const originPanel=panel('origins',tx('ที่มาของยอดค้าง','What makes up this balance'),originCount,
+      `<div class="member-ledger-origin-filter" role="group" aria-label="${tx('ช่วงรายการ','Activity range')}">
+        ${button('current',tx('รอบปัจจุบัน','Current round'))}${button('all',tx('ทั้งหมด','All time'))}</div>
+      <p class="member-ledger-origin-help">${E([scopeHint,lockHint].filter(Boolean).join(' · '))}</p>`+
+      (originCount?`<p class="member-ledger-origin-help">${tx('บวก = รอรับเพิ่มหรือต้องโอนลดลง · ลบ = ต้องโอนเพิ่มหรือรอรับลดลง',
+        'Plus means more to receive or less to pay. Minus means more to pay or less to receive.')}</p>`:'')+
       subsection(tx('บิลที่นำมาคิด','Bills included'),originBills)+
       subsection(tx('รายการโอนที่นำมาคิด','Transfers included'),originPayments)+
+      (!originCount?`<p class="member-ledger-origin-help">${emptyOrigin}</p>`:'')+
       (adjustments.length?list(adjustments):'')+
       `<div class="member-ledger-line member-ledger-origin-total">${body(
         tx(actual<0?'ยอดสุทธิที่ต้องโอน':actual>0?'ยอดสุทธิที่รอรับ':'ยอดสุทธิ',actual<0?'Net to pay':actual>0?'Net to receive':'Net balance'),
-        '',Math.abs(actual)/100,actual<0?'is-debt':actual>0?'is-credit':'')}</div>`,
-      tx('ยังไม่มีบิลหรือรายการโอนที่กระทบยอด','No bills or transfers have affected this balance.'));
+        '',Math.abs(actual)/100,actual<0?'is-debt':actual>0?'is-credit':'')}</div>`,'',true);
     return `<section class="member-ledger-now">
       <h4>${tx('ยอดค้างตอนนี้','Outstanding now')}</h4>
       ${due.length?list(due):`<p class="text-sm text-soft">${tx('ไม่มียอดต้องโอนหรือรอรับ','Nothing left to pay or receive')}</p>`}
@@ -18414,13 +18490,15 @@ function settlementRowsSignature(rows) {
     const openPanels=new Set(keepPanels?Array.from(list.querySelectorAll('[data-ledger-panel][open]'),el=>el.dataset.ledgerPanel):[]);
     list.dataset.me = me;
     list.dataset.selected = nameToShow;
+    const originScope=keepPanels&&list.dataset.originScope==='all'?'all':'current';
+    list.dataset.originScope=originScope;
     if (select) {
       document.getElementById('settlementMemberFilterLabel').textContent = en ? 'Name' : 'ชื่อ';
       const options = people.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(participantText(p))}</option>`).join('');
       if (select.dataset.options !== options) { select.innerHTML = options; select.dataset.options = options; }
       select.value = nameToShow;
     }
-    list.innerHTML=memberLedgerHistory(nameToShow,visibleSettlementRows(),en,openPanels);
+    list.innerHTML=memberLedgerHistory(nameToShow,visibleSettlementRows(),en,openPanels,originScope);
   }
 
   function firstSummaryTripEmoji(name) {
