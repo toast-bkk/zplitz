@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.42">
+  <meta name="zplitz-build" content="v4.70.43">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -33,8 +33,6 @@
   <!-- Let iOS blend the status bar with the app header instead of opting into edge-to-edge translucency. -->
   <meta name="apple-mobile-web-app-title" content="Zplitz">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#faf7f2">
   <!-- Full-bleed PNG; iOS supplies the corner mask. -->
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png?v=2">
@@ -2135,6 +2133,8 @@
     #onboarding.show { display: flex; }
     /* Match the opaque app chrome on every onboarding slide, not just the trip picker. */
     html.zp-ios-home #onboarding { background-color:var(--ios-app-chrome); }
+    /* First-run canvas matches the root and the resolved iOS theme-color, not the app header. */
+    html.zp-ios-home #onboarding:has(.ob-first-welcome) { background-color:var(--bg); }
     .ob-skip {
       position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 2;
       padding: 6px 14px; border-radius: 999px;
@@ -2255,11 +2255,16 @@
 
     .ob-footer[hidden] { display:none!important; }
     .ob-first-welcome { padding-inline:16px; padding-bottom:calc(16px + env(safe-area-inset-bottom)); }
-    .ob-welcome-prefs { width:min(100%,320px); margin-top:4px; color:var(--text-2); font-size:13px; }
-    .ob-welcome-prefs > summary { cursor:pointer; padding:10px; min-height:44px; }
-    .ob-welcome-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; text-align:start; }
-    .ob-welcome-options select { display:block; width:100%; min-height:44px; padding:4px 8px; margin-top:3px;
-      border-radius:8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); }
+    .ob-welcome-prefs { width:min(100%,320px); margin-top:7px; display:flex; justify-content:center; gap:10px; }
+    .ob-welcome-prefs button {
+      width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
+      border:1px solid var(--border); color:var(--text); background:var(--surface-2);
+      font-size:13px; font-weight:800; line-height:1;
+    }
+    .ob-welcome-prefs button:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    .ob-welcome-prefs svg { width:19px; height:19px; }
+    .ob-welcome-sun, html.dark .ob-welcome-moon { display:none; }
+    html.dark .ob-welcome-sun { display:block; }
     #zFirstTripGuide { width:min(92vw,460px); max-height:88dvh; height:auto; border:1px solid var(--border); border-radius:16px; }
     .zg-first-actions { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
     .zg-first-actions button { flex:1 1 125px; }
@@ -6955,12 +6960,11 @@
     dialog.showModal();
   }
 
-  function obWelcomePref(kind,value) {
-    if(kind==='lang'&&(value==='th'||value==='en'))obSetLang(value);
-    else if(kind==='theme'&&['system','light','dark'].includes(value))obSetTheme(value);
+  function obWelcomePref(kind) {
+    if(kind==='lang')obSetLang(getLang()==='en'?'th':'en');
+    else if(kind==='theme')obSetTheme(getResolvedTheme()==='dark'?'light':'dark');
     else return;
-    const prefs=document.querySelector('.ob-welcome-prefs');
-    if(prefs){prefs.open=true;prefs.querySelector('[data-ob-pref="'+kind+'"]')?.focus({preventScroll:true});}
+    document.querySelector('.ob-welcome-prefs [data-ob-pref="'+kind+'"]')?.focus({preventScroll:true});
   }
 
   let firstTripGuidePending=null;
@@ -7208,14 +7212,12 @@
       if (s.type === 'trip') {
         const pickExisting = s.picker || obTripOptions().length > 0 || myTripList(appState?.trash).length > 0;
         const first = s.welcome === true, en = getLang() === 'en';
-        const welcomePrefs = ()=> {
-          const options=(vals,selected)=>vals.map(([value,text])=>`<option value="${value}"${value===selected?' selected':''}>${escapeHtml(text)}</option>`).join('');
-          return `<details class="ob-welcome-prefs"><summary>${en?'Language and theme':'ภาษาและธีม'}</summary>
-            <div class="ob-welcome-options">
-              <label>${t('ob_prefs_lang')}<select data-ob-pref="lang" onchange="obWelcomePref('lang',this.value)">${options([['th','ไทย'],['en','English']],getLang())}</select></label>
-              <label>${t('ob_prefs_theme')}<select data-ob-pref="theme" onchange="obWelcomePref('theme',this.value)">${options(['system','light','dark'].map(k=>[k,t('ob_theme_'+k)]),getThemePref())}</select></label>
-            </div></details>`;
-        };
+        const welcomePrefs = ()=>`<div class="ob-welcome-prefs" role="group" aria-label="${en?'Language and theme':'ภาษาและธีม'}">
+          <button type="button" data-ob-pref="lang" onclick="obWelcomePref('lang')" aria-label="${en?'Switch to Thai':'เปลี่ยนเป็นภาษาอังกฤษ'}">${en?'EN':'TH'}</button>
+          <button type="button" data-ob-pref="theme" onclick="obWelcomePref('theme')" aria-label="${en?'Switch between light and dark mode':'สลับโหมดสว่างและมืด'}">
+            <svg class="ob-welcome-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/></svg>
+            <svg class="ob-welcome-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg>
+          </button></div>`;
         return `<div class="ob-slide${first?' ob-first-welcome':''}">
           <div class="ob-icon" aria-hidden="true">🧳</div>
           <h1 class="ob-title">${first?(en?'Welcome to Zplitz':'ยินดีต้อนรับสู่ Zplitz'):t(pickExisting?'ob_trip_picker_title':'ob_trip_title')}</h1>
@@ -7795,7 +7797,7 @@
     if (navIcon) navIcon.setAttribute('data-lucide', iconName);
     if (window.lucide) lucide.createIcons();
 
-    // Update meta theme-color (ตัวที่ไม่มี media เพื่อไม่ชนกับ media-specific)
+    // Keep the single theme-color hint in sync with the resolved app theme.
     let meta = document.querySelector('meta[name="theme-color"]:not([media])');
     if (!meta) {
       meta = document.createElement('meta');
