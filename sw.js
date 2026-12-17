@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.70.19';
+const CACHE_VERSION = 'v4.70.20';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -210,26 +210,16 @@ function staleWhileRevalidate(event) {
   function noticeBody(firstLine,body){
     return [firstLine,body].filter(Boolean).join('\n');
   }
-  async function showBodyOnly(options,fallbackTitle,fallbackBody=options.body){
-    try{
-      // iOS supplies the app attribution. Do not add a duplicate app-name title.
-      await self.registration.showNotification('',options);
-    }catch(error){
-      if(error?.name!=='TypeError'&&error?.name!=='NotSupportedError')throw error;
-      // A platform that requires a title can still deliver a visible alert.
-      await self.registration.showNotification(fallbackTitle,{...options,body:fallbackBody});
-    }
-  }
   function notice(data){
     const p=data.preview;
     const preview=p && typeof p.title==='string' && p.title.length>0 && p.title.length<=80 &&
       typeof p.body==='string' && p.body.length>0 && p.body.length<=160?p:null;
     const sender=oneLine(preview?.title);
-    const body=sender?noticeBody(sender,preview.body):
-      (data.lang==='en'?'New message in trip chat':'มีข้อความใหม่ในแชททริป');
-    return showBodyOnly({body,icon:new URL('icon-192.png',appURL).href,
-      tag:'zplitz-chat-'+data.scope,data:{kind:'zplitz-chat-v1',scope:data.scope}},
-      sender||(data.lang==='en'?'Trip chat':'แชททริป'),sender?preview.body:body);
+    const title=sender||(data.lang==='en'?'New message in trip chat':'มีข้อความใหม่ในแชททริป');
+    // Use a meaningful title so iOS need not substitute the app name.
+    return self.registration.showNotification(title,{body:sender?preview.body:'',
+      icon:new URL('icon-192.png',appURL).href,tag:'zplitz-chat-'+data.scope,
+      data:{kind:'zplitz-chat-v1',scope:data.scope}});
   }
   self.addEventListener('push',event=>{
     let data;
@@ -240,12 +230,11 @@ function staleWhileRevalidate(event) {
       // Ledger pushes may only supply an event label, not a verified sender.
       // Keep the label when there is no sender; never display it as a name.
       const sender=oneLine(data.sender), label=oneLine(data.title);
-      const detail=[label,data.body].filter(Boolean).join(' · ');
-      const body=sender?noticeBody(sender,detail):noticeBody(label,data.body);
-      const fallbackTitle=sender||label||(data.lang==='en'?'Trip activity':'รายการในทริป');
-      event.waitUntil(showBodyOnly({body,
+      const title=label||(data.lang==='en'?'Trip activity':'รายการในทริป');
+      const body=noticeBody(sender,data.body);
+      event.waitUntil(self.registration.showNotification(title,{body,
         icon:new URL('icon-192.png',appURL).href,tag:'zplitz-ledger-'+data.type+'-'+data.scope,
-        data:{kind:data.kind,scope:data.scope,id:data.id}},fallbackTitle,sender?detail:data.body));
+        data:{kind:data.kind,scope:data.scope,id:data.id}}));
       return;
     }
     if(data?.kind!=='zplitz-chat-v1'||!valid(data.scope,scopeRE)||!valid(data.id,messageRE))return;
