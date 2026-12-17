@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.29">
+  <meta name="zplitz-build" content="v4.70.30">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2344,20 +2344,23 @@
     button:active:not(:disabled) { transform: scale(0.96); }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
 
-    /* ===== History date divider ===== */
-    .date-divider {
-      font-size: 12px; font-weight: 700; color: var(--text-2);
-      letter-spacing: 0.02em;
-      padding: 22px 4px 10px;
-      border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
-      margin-top: 8px;
-    }
-    /* กลุ่มแรกไม่ต้องมีเส้นบนและระยะห่างเยอะ */
-    .date-divider:first-child {
-      border-top: none;
-      padding-top: 6px;
-      margin-top: 0;
-    }
+    /* ===== History day disclosure ===== */
+    .history-count-tools { display:flex; align-items:center; justify-content:flex-end; gap:1px; }
+    .history-count-tools #historyCount { padding-inline-end:3px; white-space:nowrap; }
+    .history-bulk-fold { flex:none; display:grid; place-items:center; width:44px; height:44px;
+      border:0; border-radius:9px; background:transparent; color:var(--text-2); }
+    .history-bulk-fold svg { width:16px; height:16px; }
+    .history-bulk-fold:focus-visible,.date-divider:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+    .history-day { min-width:0; }
+    .history-day+.history-day { border-top:1px solid color-mix(in srgb,var(--border) 65%,transparent); }
+    .date-divider { width:100%; min-height:44px; padding:7px 4px; display:flex; align-items:center; gap:7px;
+      text-align:start; color:var(--text-2); font-size:.8rem; font-weight:740; background:transparent; border:0; }
+    .date-divider .history-day-title { flex:1; min-width:0; overflow-wrap:anywhere; }
+    .date-divider .history-day-total { flex:none; font-variant-numeric:tabular-nums; font-size:.75rem; }
+    .date-divider .history-day-icon { flex:none; width:15px; height:15px; transition:transform .18s ease; }
+    .date-divider[aria-expanded=true] .history-day-icon { transform:rotate(180deg); }
+    .history-day-content { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding-bottom:3px; }
+    .history-day-content[hidden], .history-bulk-fold[hidden] { display:none!important; }
 
     /* ===== Friend chip with delete ===== */
     .category-edit-chip {
@@ -5450,7 +5453,15 @@
 <main id="view-history" class="page-view w-full max-w-md mx-auto p-4 space-y-3">
   <div class="flex justify-between items-center px-1 zp-static-control">
     <h3 class="font-bold text-main text-lg" data-i18n="history_title">ประวัติรายการ</h3>
-    <span class="text-xs text-soft" id="historyCount">0 รายการ</span>
+    <div class="history-count-tools">
+      <span class="text-xs text-soft" id="historyCount">0 รายการ</span>
+      <button type="button" id="historyCollapseAll" class="history-bulk-fold" aria-controls="historyList" title="หุบทั้งหมด" aria-label="หุบทั้งหมด" onclick="setAllHistoryDays(false)" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 4 4 4-4m-8 14 4-4 4 4"/></svg>
+      </button>
+      <button type="button" id="historyExpandAll" class="history-bulk-fold" aria-controls="historyList" title="กางทั้งหมด" aria-label="กางทั้งหมด" onclick="setAllHistoryDays(true)" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/></svg>
+      </button>
+    </div>
   </div>
 
   <div id="historyReviewSummary" class="history-review-summary zp-static-control" role="status" aria-atomic="true" hidden></div>
@@ -10839,6 +10850,7 @@ function settlementRowsSignature(rows) {
     if(previousTab==='view-settings'){finishCategoryDrag(false);if(tabId!=='view-settings')resetSettingsMenu();}
     if(tabId!=='view-summary')clearSummaryTripEmojiRain();
     if (previousTab === 'view-history' && tabId !== 'view-history') {
+      historyTemporaryDay=null;
       closeHistorySwipeDrawer();
       document.querySelector('#historyReceipt[open]')?.close();
     }
@@ -11582,6 +11594,7 @@ function settlementRowsSignature(rows) {
         const row = document.querySelector('#historyList .hist-new');
         if (!row || !sc || !document.getElementById('view-history')?.classList.contains('active') ||
             document.activeElement?.id === 'historySearch') return;
+        revealHistoryDay(row);
         const r = row.getBoundingClientRect(), v = sc.getBoundingClientRect();
         const navH = (document.querySelector('nav.glass-nav') || { offsetHeight: 80 }).offsetHeight;
         if (r.top < v.top || r.bottom > v.bottom - navH) {
@@ -11681,6 +11694,7 @@ function settlementRowsSignature(rows) {
           document.activeElement?.id === 'historySearch') return;
       const row = findRow(), scroller = document.getElementById('appContent');
       if (!row || !scroller) return;
+      revealHistoryDay(row);
       const item = row.getBoundingClientRect(), view = scroller.getBoundingClientRect();
       const top = scroller.scrollTop + item.top - view.top - Math.max(0, (scroller.clientHeight - item.height) / 2);
       scroller.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
@@ -21029,7 +21043,7 @@ function settlementRowsSignature(rows) {
     const marks = readHistoryReviewMarks(appState.activeTripId);
     const viewer = historyReviewViewer();
     // Use the same order as the full history, not just the filtered cards.
-    const ordered = Object.values(groupHistoryBillsByDate(bills)).flat();
+    const ordered = Array.from(groupHistoryBillsByDate(bills).values()).flatMap(group=>group.rows);
     let target;
     for (let i = ordered.length - 1; i >= 0; i--) {
       const bill = ordered[i];
@@ -21089,6 +21103,7 @@ function settlementRowsSignature(rows) {
   function scrollToHistoryReviewRow(row) {
     const scroller = document.getElementById('appContent');
     if (!row || !scroller) return false;
+    revealHistoryDay(row);
     if (historyReviewJumpTarget) historyReviewJumpTarget.classList.remove('history-review-target');
     clearTimeout(historyReviewJumpTimer);
     historyReviewJumpTarget = row;
@@ -21172,17 +21187,89 @@ function settlementRowsSignature(rows) {
   }
   window.addEventListener('storage', event => {
     if (appState.activeTripId && (event.key === null || event.key === meKey() ||
-        event.key === historyReviewKey(appState.activeTripId))) updateHistoryUI();
+        event.key === historyReviewKey(appState.activeTripId) || event.key === historyFoldKey(appState.activeTripId))) updateHistoryUI();
   });
 
+  const historyFoldFallback=new Map();
+  let historyTemporaryDay=null;
+  const historyDayKeyValid=key=>typeof key==='string' && /^(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|undated)$/.test(key);
+  const historyFoldKey=trip=>'zplitz_history_days_v1_'+String(trip);
+  function readHistoryFolded(trip){
+    if(!trip)return new Set();
+    const key=historyFoldKey(trip);
+    if(historyFoldFallback.has(key))return new Set(historyFoldFallback.get(key));
+    try{
+      const a=JSON.parse(localStorage.getItem(key)||'[]');
+      return new Set(Array.isArray(a)?a.filter(historyDayKeyValid):[]);
+    }catch(_){return new Set();}
+  }
+  function saveHistoryFolded(trip,folded){
+    if(!trip)return;
+    const key=historyFoldKey(trip), data=[...folded];
+    try { localStorage.setItem(key,JSON.stringify(data)); historyFoldFallback.delete(key); }
+    catch(_){historyFoldFallback.set(key,data);}
+  }
   function groupHistoryBillsByDate(bills) {
-    const groups = {};
-    const dateLocale = getLang() === 'en' ? 'en-US' : 'th-TH';
-    for (const bill of bills) {
-      const key = new Date(bill.date).toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' });
-      (groups[key] || (groups[key] = [])).push(bill);
+    const groups=new Map(), en=getLang()==='en', dateLocale=en?'en-US':'th-TH';
+    for(const bill of bills){
+      const d=new Date(bill.date), valid=Number.isFinite(d.getTime());
+      const key=valid?[String(d.getFullYear()).padStart(4,'0'),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'):'undated';
+      if(!groups.has(key)){
+        const label=valid?d.toLocaleDateString(dateLocale,{weekday:'long',day:'numeric',month:'long',year:'numeric'}):(en?'No date':'ไม่ระบุวันที่');
+        groups.set(key,{label,rows:[]});
+      }
+      groups.get(key).rows.push(bill);
     }
     return groups;
+  }
+  function setHistoryDayState(section,open){
+    const body=section?.querySelector(':scope > .history-day-content'), button=section?.querySelector(':scope > .date-divider');
+    if(!body||!button)return;
+    body.hidden=!open;button.setAttribute('aria-expanded',String(open));
+  }
+  function paintHistoryBulk(div){
+    const a=document.getElementById('historyCollapseAll'), b=document.getElementById('historyExpandAll');
+    const days=Array.from(div.querySelectorAll(':scope > [data-history-day]')), en=getLang()==='en';
+    for(const [button,label] of [[a,en?'Collapse all':'หุบทั้งหมด'],[b,en?'Expand all':'กางทั้งหมด']]){
+      button.hidden=!days.length;button.setAttribute('aria-label',label);button.title=label;
+    }
+    a.disabled=!days.some(day=>!day.querySelector(':scope > .history-day-content').hidden);
+    b.disabled=!days.some(day=>day.querySelector(':scope > .history-day-content').hidden);
+  }
+  function toggleHistoryDay(button){
+    const section=button.closest('[data-history-day]'), list=section?.parentElement, day=section?.dataset.historyDay;
+    const trip=String(appState.activeTripId??'');
+    if(list?.id!=='historyList'||list.dataset.topupBatchTrip!==trip||!historyDayKeyValid(day))return;
+    closeHistorySwipeDrawer();
+    if(historyTemporaryDay?.trip===trip&&historyTemporaryDay.key===day)historyTemporaryDay=null;
+    const open=button.getAttribute('aria-expanded')!=='true', folded=readHistoryFolded(trip);
+    if(open)folded.delete(day);else folded.add(day);
+    saveHistoryFolded(trip,folded);setHistoryDayState(section,open);paintHistoryBulk(list);
+  }
+  function setAllHistoryDays(open){
+    const list=document.getElementById('historyList'), trip=String(appState.activeTripId??'');
+    if(list?.dataset.topupBatchTrip!==trip)return;
+    closeHistorySwipeDrawer();
+    historyTemporaryDay=null;
+    const folded=readHistoryFolded(trip);
+    for(const section of list.querySelectorAll(':scope > [data-history-day]')){
+      const day=section.dataset.historyDay;
+      if(!historyDayKeyValid(day))continue;
+      if(open)folded.delete(day);else folded.add(day);
+      setHistoryDayState(section,open);
+    }
+    saveHistoryFolded(trip,folded);paintHistoryBulk(list);
+  }
+  function revealHistoryDay(row){
+    const section=row?.closest('[data-history-day]'), list=section?.parentElement, trip=String(appState.activeTripId??'');
+    if(!section||list?.id!=='historyList'||list.dataset.topupBatchTrip!==trip)return;
+    const body=section.querySelector(':scope > .history-day-content');
+    if(body?.hidden){
+      historyTemporaryDay={trip,key:section.dataset.historyDay};
+      setHistoryDayState(section,true);paintHistoryBulk(list);
+    }
+    const batch=row.closest('details[data-topup-batch]');
+    if(batch)batch.open=true;
   }
 
   function historyTopupBatchIndex(bills) {
@@ -21294,6 +21381,8 @@ function settlementRowsSignature(rows) {
     const focusedBatch = sameTrip && div.contains(document.activeElement)
       ? document.activeElement.closest('[data-topup-batch]') : null;
     const focusedPerson = focusedBatch ? document.activeElement.closest('[data-hid]')?.dataset.hid : null;
+    const focusedDay=sameTrip&&div.contains(document.activeElement)&&document.activeElement.matches('.date-divider')
+      ? document.activeElement.closest('[data-history-day]')?.dataset.historyDay:null;
     div.dataset.topupBatchTrip = trip;
 
     if (filtered.length === 0) {
@@ -21304,6 +21393,7 @@ function settlementRowsSignature(rows) {
         <i data-lucide="${query ? 'search-x' : 'inbox'}" class="h-12 w-12 mx-auto mb-2 opacity-50"></i>
         <p>${emptyMsg}</p>
       </div>`;
+      paintHistoryBulk(div);
       lucide.createIcons();
       return;
     }
@@ -21317,20 +21407,31 @@ function settlementRowsSignature(rows) {
       visibleBatches.get(batch).push(row);
     }
     let html = '';
-    for (const key in groups) {
-      const dayTotal = groups[key].reduce((s, h) => h.type === 'Repayment' ? s : s + (parseFloat(h.baseAmount) || 0), 0);
-      html += `<div class="date-divider flex justify-between items-baseline zp-static-control">
-        <span>${escapeHtml(key)}</span>
-        <span class="text-muted">${dayTotal > 0 ? baht(dayTotal) : ''}</span>
-      </div>`;
-      html += groups[key].map(h => {
-        const batch = batchIndex.get(h), rows = visibleBatches.get(batch);
-        if (!rows || rows.length < 2) return renderHistoryItem(h, marks, viewer);
-        return rows[0] === h ? renderHistoryTopupBatch(rows, batch, openedBatches.has(batch)) : '';
+    const folded=readHistoryFolded(trip);
+    for(const [key,group] of groups){
+      const dayTotal=group.rows.reduce((s,h)=>h.type==='Repayment'?s:s+(parseFloat(h.baseAmount)||0),0);
+      const open=!folded.has(key)||(historyTemporaryDay?.trip===trip&&historyTemporaryDay.key===key);
+      html+=`<section class="history-day" data-history-day="${key}">
+        <button type="button" class="date-divider zp-static-control" aria-expanded="${open}" aria-controls="history-items-${key}" onclick="toggleHistoryDay(this)">
+          <span class="history-day-title">${escapeHtml(group.label)}</span>
+          <span class="history-day-total text-muted">${dayTotal>0?baht(dayTotal):''}</span>
+          <svg class="history-day-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="history-day-content" id="history-items-${key}"${open?'':' hidden'}>`;
+      html+=group.rows.map(h=>{
+        const batch=batchIndex.get(h), rows=visibleBatches.get(batch);
+        if(!rows||rows.length<2)return renderHistoryItem(h,marks,viewer);
+        return rows[0]===h?renderHistoryTopupBatch(rows,batch,openedBatches.has(batch)):'';
       }).join('');
+      html+='</div></section>';
     }
-    div.innerHTML = html;
+    div.innerHTML=html;
+    paintHistoryBulk(div);
     lucide.createIcons();
+    if(focusedDay&&document.getElementById('view-history')?.classList.contains('active')){
+      Array.from(div.querySelectorAll(':scope > [data-history-day]')).find(node=>node.dataset.historyDay===focusedDay)
+        ?.querySelector(':scope > .date-divider')?.focus({preventScroll:true});
+    }
     if (focusedBatch && document.getElementById('view-history')?.classList.contains('active')) {
       const replacement = Array.from(div.querySelectorAll('[data-topup-batch]'))
         .find(node => node.dataset.topupBatch === focusedBatch.dataset.topupBatch);
