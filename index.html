@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.28">
+  <meta name="zplitz-build" content="v4.70.29">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -10395,23 +10395,47 @@ function settlementRowsSignature(rows) {
       closeSettingsChildren(other);
       other.open=false;
     }
-    keepSettingsSummaryVisible(group);
+    revealSettingsSection(group);
   }
   function settingsSubgroupToggled(group) {
     if(!group.open){
       if(group.id==='settings-subgroup-categories')finishCategoryDrag(false);
       return;
     }
-    if(group.closest('.settings-group')?.open)keepSettingsSummaryVisible(group);
+    if(group.closest('.settings-group')?.open)revealSettingsSection(group);
     else group.open=false;
   }
-  function keepSettingsSummaryVisible(group){
-    const scroller = document.getElementById('appContent');
-    const row = group.querySelector('summary');
-    if (!scroller || !row || !document.getElementById('view-settings')?.classList.contains('active')) return;
-    const viewport = scroller.getBoundingClientRect(), bounds = row.getBoundingClientRect();
-    if (bounds.top < viewport.top || bounds.bottom > viewport.bottom)
-      row.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  let settingsRevealFrame=0, settingsRevealTarget=null;
+  function revealSettingsSection(group){
+    // If a shortcut opens a parent and child together, reveal the child.
+    if(settingsRevealTarget?.open&&group!==settingsRevealTarget&&group.contains(settingsRevealTarget))return;
+    settingsRevealTarget=group;
+    cancelAnimationFrame(settingsRevealFrame);
+    settingsRevealFrame=requestAnimationFrame(()=>{
+      settingsRevealFrame=requestAnimationFrame(()=>{
+        const target=settingsRevealTarget;
+        settingsRevealFrame=0;settingsRevealTarget=null;
+        const scroller=document.getElementById('appContent');
+        if(!scroller||!target?.open||!target.closest('#view-settings.active')||!target.getClientRects().length)return;
+        const viewport=scroller.getBoundingClientRect(), bounds=target.getBoundingClientRect();
+        const viewTop=viewport.top+scroller.clientTop;
+        const vv=window.visualViewport;
+        const viewBottom=Math.min(viewTop+scroller.clientHeight,vv?vv.offsetTop+vv.height:window.innerHeight);
+        // Leave already visible sections exactly where they are.
+        if(bounds.top>=viewTop-1&&bounds.bottom<=viewBottom+1)return;
+        const available=viewBottom-viewTop;
+        if(available<=0)return;
+        const pad=Math.min(12,Math.max(0,(available-bounds.height)/2));
+        let change;
+        if(bounds.height>available+1)change=bounds.top-viewTop-8;
+        else if(bounds.bottom>viewBottom+1)change=bounds.bottom-viewBottom+pad;
+        else change=bounds.top-viewTop-pad;
+        if(Math.abs(change)<2)return;
+        const next=Math.min(Math.max(0,scroller.scrollHeight-scroller.clientHeight),Math.max(0,scroller.scrollTop+change));
+        if(Math.abs(next-scroller.scrollTop)<2)return;
+        scroller.scrollTo({top:next,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      });
+    });
   }
   function resetSettingsSubgroups(group,subgroupId) {
     for (const sub of group.querySelectorAll('.settings-subgroup'))
