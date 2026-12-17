@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.33">
+  <meta name="zplitz-build" content="v4.70.34">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4327,6 +4327,7 @@
     .member-ledger-now h4 { margin:0 0 2px; font-size:14px; font-weight:800; color:var(--text); }
     .member-ledger-now ul, .member-ledger-section ul { list-style:none; margin:0; padding:0; }
     .member-ledger-section { min-width:0; border-block-end:1px solid var(--border); }
+    .member-ledger-section:has(+ .member-ledger-section) { border-block-end-width:2px; }
     .member-ledger-section > summary {
       display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px;
       min-height:44px; list-style:none; cursor:pointer; color:var(--text); font-size:13px; font-weight:700; padding:5px 2px;
