@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.21">
+  <meta name="zplitz-build" content="v4.70.22">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -3640,6 +3640,40 @@
     }
 
     /* Fullscreen matrix modal */
+    /* Keep the row label visible as members scroll across the matrix. */
+    :is(#matrixContainer,#matrixFullscreenContainer) .matrix-table :is(th,td):first-child {
+      position:sticky; inset-inline-start:0; z-index:2; background:var(--surface);
+      box-shadow:2px 0 5px rgba(0,0,0,.10);
+      min-width:108px; max-width:146px;
+    }
+    :is(#matrixContainer,#matrixFullscreenContainer) .matrix-table :is(thead,tfoot) :is(th,td):first-child {
+      background:var(--surface-2);
+    }
+    :is(#matrixContainer,#matrixFullscreenContainer) .matrix-table tbody tr:nth-child(even) td:first-child {
+      background:color-mix(in srgb,var(--surface-2) 70%,var(--surface));
+    }
+    .matrix-scroll, #matrixFullscreenContainer { padding-inline:0; overscroll-behavior-x:contain; }
+    .matrix-scroll-wrap.matrix-scroll-bleed { margin-inline:0; }
+    .matrix-scroll:focus-visible,#matrixFullscreenContainer:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+    .matrix-scroll-wrap:not(.matrix-has-more) .matrix-fade-right { display:none; }
+    .matrix-scroll-hint { margin:5px 0 0; color:var(--text-2); font-size:.71rem; }
+    .matrix-item-copy { display:grid; min-width:0; gap:2px; }
+    .matrix-item-copy .matrix-item-text { display:block; white-space:normal; overflow-wrap:anywhere; line-height:1.25; }
+    .matrix-item-payer { color:var(--text-2); font-size:10px; line-height:1.25; white-space:normal; overflow-wrap:anywhere; }
+    .matrix-toolbar-btn { display:inline-flex; align-items:center; justify-content:center; min-height:44px; min-width:44px; }
+    .matrix-mode-pill { min-height:40px; }
+    #matrixFullscreenModal { position:fixed; inset:0; }
+    #matrixFullscreenModal .matrix-full-frame { display:flex; flex-direction:column; height:100%; }
+    #matrixFullscreenModal .matrix-full-toolbar { display:flex; align-items:center; justify-content:space-between; flex:none; }
+    #matrixFullscreenModal .matrix-full-actions { display:flex; align-items:center; flex:none; }
+    #matrixFullscreenContainer { min-height:0; flex:1 1 auto; }
+    #matrixFullscreenContainer .matrix-table thead th { position:sticky; top:0; z-index:3; }
+    #matrixFullscreenContainer .matrix-table thead th:first-child { z-index:4; }
+    @media(max-width:420px) {
+      #matrixFullscreenModal .matrix-full-toolbar { flex-wrap:wrap; }
+      #matrixFullscreenModal .matrix-full-actions { width:100%; justify-content:space-between; }
+      #matrixFullscreenContainer .matrix-table :is(th,td):not(:first-child) { min-width:73px; padding-inline:8px; }
+    }
     #matrixFullscreenModal {
       animation: fadeIn 0.2s ease-out;
     }
@@ -4801,32 +4835,32 @@
 </div>
 
 <!-- ===== Fullscreen Matrix Modal (อยู่ root level เพื่อ overlay เต็มจอ) ===== -->
-<div id="matrixFullscreenModal" class="fixed inset-0 hidden" style="background: var(--bg); z-index: 60;">
-  <div class="flex flex-col h-full">
-    <div class="flex items-center justify-between border-b border-themed surface shrink-0 gap-2"
+<div id="matrixFullscreenModal" class="fixed inset-0 hidden" role="dialog" aria-modal="true" aria-labelledby="matrixFullscreenTitle" onkeydown="matrixFullscreenKey(event)" style="background: var(--bg); z-index: 60;">
+  <div class="matrix-full-frame">
+    <div class="matrix-full-toolbar flex items-center justify-between border-b border-themed surface shrink-0 gap-2"
          style="padding: max(env(safe-area-inset-top, 0px), 12px) max(env(safe-area-inset-right, 0px), 12px) 12px max(env(safe-area-inset-left, 0px), 12px);">
       <h3 class="font-bold text-main flex items-center gap-2 text-sm min-w-0">
         <i data-lucide="table-2" class="h-4 w-4 accent-text shrink-0"></i>
-        <span class="truncate">ตารางค่าใช้จ่าย</span>
+        <span id="matrixFullscreenTitle" data-i18n="expense_matrix" class="truncate">ตารางค่าใช้จ่าย</span>
       </h3>
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="matrix-full-actions flex items-center gap-2 shrink-0">
         <div class="matrix-mode-row" style="margin: 0;">
           <button id="matrixModeBtn1FS" onclick="setMatrixModeFS('items')" class="matrix-mode-pill active">
             <i data-lucide="receipt" class="h-3.5 w-3.5"></i>
-            <span>รายการ</span>
+            <span data-i18n="mode_items">รายการ</span>
           </button>
           <button id="matrixModeBtn2FS" onclick="setMatrixModeFS('people')" class="matrix-mode-pill">
             <i data-lucide="users" class="h-3.5 w-3.5"></i>
-            <span>รายคน</span>
+            <span data-i18n="mode_people">รายคน</span>
           </button>
         </div>
-        <button onclick="closeMatrixFullscreen()" class="surface-2 p-2 rounded-lg" title="ปิด">
+        <button id="matrixFullscreenClose" onclick="closeMatrixFullscreen()" class="matrix-toolbar-btn surface-2 p-2 rounded-lg" title="ปิด">
           <i data-lucide="x" class="h-4 w-4"></i>
         </button>
       </div>
     </div>
-    <div id="matrixFullscreenContainer" class="flex-1 overflow-auto"
-         style="padding: 12px max(env(safe-area-inset-right, 0px), 12px) max(env(safe-area-inset-bottom, 0px), 12px) max(env(safe-area-inset-left, 0px), 12px);"></div>
+    <div id="matrixFullscreenContainer" class="flex-1 overflow-auto" tabindex="0" role="region" aria-labelledby="matrixFullscreenTitle"
+         style="padding: 0 max(env(safe-area-inset-right, 0px), 12px) max(env(safe-area-inset-bottom, 0px), 12px) max(env(safe-area-inset-left, 0px), 12px);"></div>
   </div>
 </div>
 
@@ -5174,11 +5208,11 @@
       <div class="min-w-0 flex-1">
         <h3 class="font-bold text-main flex items-center gap-2">
           <i data-lucide="table-2" class="h-4 w-4 accent-text"></i>
-          <span data-i18n="expense_matrix">ตารางค่าใช้จ่าย</span>
+          <span id="matrixTitle" data-i18n="expense_matrix">ตารางค่าใช้จ่าย</span>
         </h3>
         <p class="text-xs text-muted mt-0.5" id="matrixHint">ดูว่าแต่ละรายการ ใครจ่าย ใครหารเท่าไหร่</p>
       </div>
-      <button onclick="openMatrixFullscreen()" class="shrink-0 surface-2 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 hover:opacity-80 transition" title="ขยายเต็มจอ">
+      <button id="matrixFullscreenOpen" onclick="openMatrixFullscreen()" class="matrix-toolbar-btn shrink-0 surface-2 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 hover:opacity-80 transition" title="ขยายเต็มจอ">
         <i data-lucide="maximize-2" class="h-3.5 w-3.5"></i>
         <span class="hidden sm:inline">เต็มจอ</span>
       </button>
@@ -5195,9 +5229,10 @@
     </div>
     <input type="hidden" id="matrixMode" value="items">
     <div class="matrix-scroll-wrap matrix-scroll-bleed">
-      <div id="matrixContainer" class="matrix-scroll"></div>
+      <div id="matrixContainer" class="matrix-scroll" tabindex="0" role="region" aria-labelledby="matrixTitle"></div>
       <div class="matrix-fade-right" aria-hidden="true"></div>
     </div>
+    <p id="matrixScrollHint" class="matrix-scroll-hint" hidden></p>
   </div>
 
   <div class="bottom-spacer" style="height: 24px;"></div>
@@ -19647,116 +19682,91 @@ function settlementRowsSignature(rows) {
   // ============ MATRIX TABLE ============
   let matrixMode = 'items'; // 'items' | 'people'
 
+  let matrixScrollObserver;
+  function updateMatrixScrollHint() {
+    const cont=document.getElementById('matrixContainer'), hint=document.getElementById('matrixScrollHint');
+    if(!cont||!hint)return;
+    const extra=cont.scrollWidth-cont.clientWidth;
+    hint.hidden=cont.clientWidth===0||extra<=1;
+    hint.textContent=getLang()==='en'?'Swipe sideways to see more columns':'เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์เพิ่ม';
+    cont.parentElement.classList.toggle('matrix-has-more',!hint.hidden&&extra-cont.scrollLeft>2);
+  }
+
   function setMatrixMode(mode) {
-    matrixMode = mode;
-    document.getElementById('matrixMode').value = mode;
-    const hint = document.getElementById('matrixHint');
-    if (mode === 'items') {
-      hint.innerText = getLang() === 'en'
-        ? 'See who paid and how much each person owes per item'
-        : 'ดูว่าแต่ละรายการ ใครจ่าย ใครหารเท่าไหร่';
-    } else {
-      hint.innerText = getLang() === 'en'
-        ? "See each person's payments, shares, and balance"
-        : 'ดูยอดจ่าย ยอดหาร และยอดสุทธิของแต่ละคน';
-    }
-    setMatrixModeStyles();
+    if(mode!=='items'&&mode!=='people')return;
+    const changed=matrixMode!==mode;
+    matrixMode=mode;
+    document.getElementById('matrixMode').value=mode;
     renderMatrix();
+    if(changed){
+      document.getElementById('matrixContainer').scrollLeft=0;
+      const full=document.getElementById('matrixFullscreenContainer');
+      full.scrollTop=full.scrollLeft=0;
+      updateMatrixScrollHint();
+    }
   }
 
   function setMatrixModeStyles() {
-    const b1 = document.getElementById('matrixModeBtn1');
-    const b2 = document.getElementById('matrixModeBtn2');
-    if (!b1 || !b2) return;
-    b1.classList.toggle('active', matrixMode === 'items');
-    b2.classList.toggle('active', matrixMode === 'people');
+    for(const [id,mode] of [['matrixModeBtn1','items'],['matrixModeBtn2','people'],['matrixModeBtn1FS','items'],['matrixModeBtn2FS','people']]){
+      const b=document.getElementById(id);
+      if(b){b.classList.toggle('active',matrixMode===mode);b.setAttribute('aria-pressed',String(matrixMode===mode));}
+    }
+    const hint=document.getElementById('matrixHint'), en=getLang()==='en';
+    if(hint)hint.textContent=matrixMode==='items'
+      ? (en?'See who paid and how each expense was split':'ดูว่าใครจ่าย และแต่ละคนหารเท่าไหร่')
+      : (en?'Compare paid amounts, shares, and net balances':'เทียบยอดจ่าย ส่วนที่หาร และยอดสุทธิของแต่ละคน');
   }
 
   function renderMatrix() {
-    const cont = document.getElementById('matrixContainer');
-    if (!cont) return;
-
-    // Init button styles on first render
+    const cont=document.getElementById('matrixContainer');
+    if(!cont)return;
     setMatrixModeStyles();
-
-    const expenses = appState.history.filter(h => h.type !== 'Repayment' && h.type !== 'Topup' && h.type !== 'Refund');
-    if (expenses.length === 0 || appState.participants.length === 0) {
-      cont.innerHTML = `<div class="text-center text-sm text-muted py-8">
-        <i data-lucide="table-2" class="h-10 w-10 mx-auto mb-2 opacity-40"></i>
-        <p>${getLang() === 'en' ? 'No items in this trip yet' : 'ยังไม่มีรายการในทริปนี้'}</p>
-      </div>`;
-      lucide.createIcons();
-      return;
-    }
-
-    const matrixHTML = matrixMode === 'items' ? renderMatrixByItem(expenses) : renderMatrixByPerson(expenses);
-    cont.innerHTML = matrixHTML;
-    // Sync fullscreen ถ้าเปิดอยู่
-    const fsContainer = document.getElementById('matrixFullscreenContainer');
-    if (fsContainer && !document.getElementById('matrixFullscreenModal').classList.contains('hidden')) {
-      fsContainer.innerHTML = matrixHTML;
+    const expenses=appState.history.filter(h=>h.type!=='Repayment'&&h.type!=='Topup'&&h.type!=='Refund');
+    const html=expenses.length&&appState.participants.length
+      ? (matrixMode==='items'?renderMatrixByItem(expenses):renderMatrixByPerson(expenses))
+      : `<div class="text-center text-sm text-muted py-8">
+          <i data-lucide="table-2" class="h-10 w-10 mx-auto mb-2 opacity-40"></i>
+          <p>${getLang()==='en'?'No items in this trip yet':'ยังไม่มีรายการในทริปนี้'}</p>
+        </div>`;
+    cont.innerHTML=html;
+    const modal=document.getElementById('matrixFullscreenModal');
+    if(modal&&!modal.classList.contains('hidden'))document.getElementById('matrixFullscreenContainer').innerHTML=html;
+    if(!matrixScrollObserver&&typeof ResizeObserver==='function'){
+      matrixScrollObserver=new ResizeObserver(updateMatrixScrollHint);
+      matrixScrollObserver.observe(cont);
+      cont.addEventListener('scroll',updateMatrixScrollHint,{passive:true});
     }
     lucide.createIcons();
+    updateMatrixScrollHint();
   }
 
-  // ===== Fullscreen Matrix =====
+  let matrixPreviousOverflow='';
   function openMatrixFullscreen() {
-    const modal = document.getElementById('matrixFullscreenModal');
-    const cont = document.getElementById('matrixFullscreenContainer');
-    if (!modal || !cont) return;
-
-    // Sync mode buttons
-    const b1FS = document.getElementById('matrixModeBtn1FS');
-    const b2FS = document.getElementById('matrixModeBtn2FS');
-    if (b1FS && b2FS) {
-      b1FS.classList.toggle('active', matrixMode === 'items');
-      b2FS.classList.toggle('active', matrixMode === 'people');
-    }
-
-    const expenses = appState.history.filter(h => h.type !== 'Repayment' && h.type !== 'Topup' && h.type !== 'Refund');
-    if (expenses.length === 0 || appState.participants.length === 0) {
-      cont.innerHTML = `<div class="text-center text-sm text-muted py-12">
-        <i data-lucide="table-2" class="h-12 w-12 mx-auto mb-3 opacity-40"></i>
-        <p>${getLang() === 'en' ? 'No items yet' : 'ยังไม่มีรายการ'}</p>
-      </div>`;
-    } else {
-      cont.innerHTML = matrixMode === 'items' ? renderMatrixByItem(expenses) : renderMatrixByPerson(expenses);
-    }
-
+    const modal=document.getElementById('matrixFullscreenModal');
+    const cont=document.getElementById('matrixFullscreenContainer');
+    if(!modal||!cont||!modal.classList.contains('hidden'))return;
+    matrixPreviousOverflow=document.body.style.overflow;
     modal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-    setTimeout(() => lucide.createIcons(), 10);
-  }
-
-  function closeMatrixFullscreen() {
-    const modal = document.getElementById('matrixFullscreenModal');
-    if (modal) modal.classList.add('hidden');
-    document.body.style.overflow = '';
-  }
-
-  function setMatrixModeFS(mode) {
-    // ใช้ฟังก์ชันเดิม แล้ว open อีกที (จะ sync เอง)
-    matrixMode = mode;
-    document.getElementById('matrixMode').value = mode;
-    setMatrixModeStyles();
+    document.body.style.overflow='hidden';
     renderMatrix();
-    // Sync FS buttons
-    const b1FS = document.getElementById('matrixModeBtn1FS');
-    const b2FS = document.getElementById('matrixModeBtn2FS');
-    if (b1FS && b2FS) {
-      b1FS.classList.toggle('active', mode === 'items');
-      b2FS.classList.toggle('active', mode === 'people');
-    }
-    // Re-render fullscreen container
-    const cont = document.getElementById('matrixFullscreenContainer');
-    if (cont) {
-      const expenses = appState.history.filter(h => h.type !== 'Repayment' && h.type !== 'Topup' && h.type !== 'Refund');
-      if (expenses.length > 0 && appState.participants.length > 0) {
-        cont.innerHTML = mode === 'items' ? renderMatrixByItem(expenses) : renderMatrixByPerson(expenses);
-        lucide.createIcons();
-      }
-    }
+    cont.scrollLeft=cont.scrollTop=0;
+    document.getElementById('matrixFullscreenClose').focus({preventScroll:true});
   }
+  function closeMatrixFullscreen() {
+    const modal=document.getElementById('matrixFullscreenModal');
+    if(!modal||modal.classList.contains('hidden'))return;
+    modal.classList.add('hidden');
+    document.body.style.overflow=matrixPreviousOverflow;
+    document.getElementById('matrixFullscreenOpen')?.focus({preventScroll:true});
+  }
+  function matrixFullscreenKey(event) {
+    if(event.key==='Escape'){event.preventDefault();closeMatrixFullscreen();}
+    if(event.key!=='Tab')return;
+    const first=document.getElementById('matrixModeBtn1FS'), last=document.getElementById('matrixFullscreenContainer');
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  }
+  function setMatrixModeFS(mode) { setMatrixMode(mode); }
 
   // Avatar helper — สีต่อชื่อ (เสถียร — hash จากชื่อ)
   const AVATAR_PALETTE_LIGHT = ['#c46a2b', '#5b8a72', '#c08a2e', '#7c69b8', '#d14545', '#3e8a9e', '#a85c8a', '#8a6a45'];
@@ -19874,11 +19884,11 @@ function settlementRowsSignature(rows) {
     const people = appState.participants;
     const lang = getLang();
     let html = '<table class="matrix-table"><thead><tr>';
-    html += `<th>${lang === 'en' ? 'Item' : 'รายการ'}</th>`;
-    html += `<th class="matrix-col-total">${lang === 'en' ? 'Total' : 'รวม'}</th>`;
+    html += `<th scope="col">${lang === 'en' ? 'Item' : 'รายการ'}</th>`;
+    html += `<th scope="col" class="matrix-col-total">${lang === 'en' ? 'Total' : 'รวม'}</th>`;
     // header คอลัมน์คน — ใส่ avatar สีเล็กๆ เหนือชื่อ ให้ระบุคนง่ายและสวยขึ้น
     people.forEach(p => {
-      html += `<th><div class="matrix-th-person">${avatarHTML(p, 22)}<span class="matrix-th-name">${escapeHtml(displayName(p))}</span></div></th>`;
+      html += `<th scope="col"><div class="matrix-th-person">${avatarHTML(p, 22)}<span class="matrix-th-name">${escapeHtml(displayName(p))}</span></div></th>`;
     });
     html += '</tr></thead><tbody>';
 
@@ -19888,16 +19898,20 @@ function settlementRowsSignature(rows) {
       const icon = cat ? cat.icon : '🏷️';
       const isPoolPaid = h.payer === '__POOL__';
       html += `<tr class="${isPoolPaid ? 'matrix-row-pool' : ''}">`;
-      html += `<td>
+      const payer=isPoolPaid?(lang==='en'?'Group fund':'กองกลาง'):(h.payer?displayName(h.payer):'—');
+      html += `<td role="rowheader">
         <div class="matrix-item-label">
-          <span class="matrix-item-icon">${isPoolPaid ? '🏦' : icon}</span>
-          <span class="matrix-item-text">${escapeHtml(h.item)}${isPoolPaid ? ' <span class="text-[9px] accent-text font-bold uppercase">'+(lang === 'en' ? 'pool' : 'กอง')+'</span>' : ''}</span>
+          <span class="matrix-item-icon" aria-hidden="true">${isPoolPaid?'🏦':escapeHtml(icon)}</span>
+          <span class="matrix-item-copy">
+            <span class="matrix-item-text">${escapeHtml(h.item||(lang==='en'?'(Untitled)':'(ไม่มีชื่อ)'))}</span>
+            <span class="matrix-item-payer">${lang==='en'?'Paid by:':'ผู้จ่าย:'} ${escapeHtml(payer)}</span>
+          </span>
         </div>
       </td>`;
       // Total — คงสัญลักษณ์ ฿ ไว้เป็น anchor ของหน่วยเงิน
       html += `<td class="matrix-col-total font-bold accent-text">${baht(total)}</td>`;
       people.forEach(p => {
-        const share = parseFloat(h.details[p]) || 0;
+        const share = parseFloat(h.details?.[p]) || 0;
         const isPayer = h.payer === p;
         if (isPayer) {
           // payer cell แสดงเฉพาะตัวเลข (ไม่มี ฿) ให้แนวนอนดูสะอาด
@@ -19918,10 +19932,10 @@ function settlementRowsSignature(rows) {
 
     // Footer: column totals — ใส่ ฿ ไว้เพื่อเน้นว่าเป็นยอดรวม
     html += '</tbody><tfoot><tr>';
-    html += `<td>${lang === 'en' ? 'Each person owes' : 'รวมส่วนแต่ละคน'}</td>`;
+    html += `<td>${lang === 'en' ? 'Total shares' : 'รวมส่วนหาร'}</td>`;
     let grandTotal = 0;
     const personShares = people.map(p => {
-      const personShare = expenses.reduce((s, h) => s + (parseFloat(h.details[p]) || 0), 0);
+      const personShare = expenses.reduce((s, h) => s + (parseFloat(h.details?.[p]) || 0), 0);
       grandTotal += personShare;
       return personShare;
     });
@@ -19940,10 +19954,10 @@ function settlementRowsSignature(rows) {
     const people = appState.participants;
     const lang = getLang();
     let html = '<table class="matrix-table"><thead><tr>';
-    html += `<th>${lang === 'en' ? 'Person' : 'คน'}</th>`;
-    html += `<th>${lang === 'en' ? 'Paid' : 'จ่ายไป'}</th>`;
-    html += `<th>${lang === 'en' ? 'Share' : 'ส่วนหาร'}</th>`;
-    html += `<th class="matrix-col-net">${lang === 'en' ? 'Net' : 'ส่วนต่าง'}</th>`;
+    html += `<th scope="col">${lang === 'en' ? 'Person' : 'คน'}</th>`;
+    html += `<th scope="col">${lang === 'en' ? 'Paid' : 'จ่ายไป'}</th>`;
+    html += `<th scope="col">${lang === 'en' ? 'Share' : 'ส่วนหาร'}</th>`;
+    html += `<th scope="col" class="matrix-col-net">${lang === 'en' ? 'Net' : 'ส่วนต่าง'}</th>`;
     html += '</tr></thead><tbody>';
 
     // helper: cell ตัวเลข — ถ้าเป็น 0 ให้จางลง
@@ -19968,7 +19982,7 @@ function settlementRowsSignature(rows) {
       }
 
       html += `<tr>`;
-      html += `<td>
+      html += `<td role="rowheader">
         <div class="matrix-person-label">
           ${avatarHTML(p, 26)}
           <span class="matrix-person-name">${escapeHtml(displayName(p))}</span>
