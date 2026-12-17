@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.15">
+  <meta name="zplitz-build" content="v4.70.16">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1285,20 +1285,31 @@
     #tripNotifySetting [hidden], #tripNotifySetting[hidden], #zpushSetup [hidden] { display:none !important; }
     #zpushSetupStatus:empty { display:none; }
     .settings-page-title { margin:0; font-size:1.25rem; line-height:1.35; font-weight:800; letter-spacing:-.012em; }
-    .settings-page-hint { margin:2px 0 0; color:var(--text-2); font-size:.80rem; line-height:1.45; }
-    .settings-menu { display:grid; gap:8px; }
+    .settings-menu { display:grid; gap:14px; }
+    .settings-menu-section { min-width:0; display:grid; gap:7px; }
+    .settings-menu-heading { margin:0; padding-inline:1px; color:var(--text-2);
+      font-size:.79rem; line-height:1.35; font-weight:730; }
+    #settings-group-alerts:has(> .settings-group-content > #tripNotifySetting[hidden]) { display:none; }
     .settings-group { min-width:0; border-radius:15px; border:1px solid var(--border); background:var(--surface); }
-    .settings-invite-card { min-width:0; border:1px solid var(--border); border-radius:16px; padding:12px; background:var(--primary-soft); }
-    .settings-quick-invite { min-height:36px; display:flex; align-items:center; gap:9px; }
-    .settings-invite-actions { display:grid; grid-template-columns:minmax(0,1fr) 48px; gap:6px; }
-    .settings-invite-actions > :not([hidden]) { margin-top:7px; }
-    .settings-invite-actions button { min-height:44px; min-width:0; padding:6px 8px; }
-    .settings-invite-actions #tripInviteCopy[hidden] + #tripInviteRotate { grid-column:1/-1; }
-    .settings-invite-actions #tripInviteRotate.is-icon { font-size:24px; line-height:1; }
-    .settings-invite-actions #tripInviteCopy[hidden] + #tripInviteRotate.is-icon { width:48px; justify-self:end; }
-    .settings-invite-actions #tripInviteCopy { border-color:var(--primary); color:var(--text); }
-    #tripInviteValue { grid-column:1/-1; min-width:0; width:100%; min-height:48px; text-align:center;
-      font:750 21px ui-monospace,monospace; letter-spacing:.17em; font-variant-numeric:tabular-nums; background:var(--surface); }
+    .settings-invite-card { min-width:0; border:1px solid var(--border); border-radius:15px;
+      padding:9px 11px; background:var(--surface); }
+    .settings-quick-invite { min-height:25px; display:flex; align-items:center; gap:7px; }
+    .settings-invite-card .settings-quick-invite .settings-group-icon {
+      width:25px; height:25px; border-radius:7px; flex:none; background:var(--primary-soft);
+    }
+    .settings-invite-card .settings-quick-invite .settings-group-icon svg { width:14px; height:14px; }
+    .settings-invite-actions { display:flex; align-items:center; gap:6px; margin-top:6px; }
+    .settings-invite-actions:not(:has(> :not([hidden]))) { display:none; }
+    .settings-invite-actions button { min-height:44px; min-width:44px; padding:0 9px;
+      border:1px solid var(--border); background:var(--surface-2); color:var(--text);
+      font-size:.83rem; font-weight:650; white-space:nowrap; }
+    .settings-invite-actions #tripInviteRotate.is-icon { flex:0 0 44px; width:44px; padding:0;
+      font-size:22px; line-height:1; color:var(--text-2); }
+    .settings-invite-actions #tripInviteCopy[hidden] + #tripInviteRotate.is-icon { margin-inline-start:auto; }
+    #tripInviteValue { flex:1 1 0; min-width:0; width:0; min-height:44px; padding:0 5px; text-align:center;
+      font:750 clamp(15px,4.5vw,20px) ui-monospace,monospace; letter-spacing:.1em;
+      font-variant-numeric:tabular-nums; background:var(--surface-2); }
+    .settings-invite-actions button:focus-visible,#tripInviteValue:focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
     .invite-box-entry { position:relative; width:100%; max-width:min(340px, calc(100vw - 44px)); margin:0 auto; }
     .invite-box-slots { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto repeat(3,minmax(0,1fr));
       align-items:center; gap:clamp(3px,1.3vw,7px); pointer-events:none; }
@@ -1311,9 +1322,9 @@
       font-size:16px; opacity:.015; background:transparent; color:transparent; caret-color:transparent; cursor:text; }
     .invite-box-input[disabled] { cursor:wait; }
     .invite-box-entry:has(.invite-box-input[disabled]) .invite-box-slots { opacity:.6; }
-    #tripInviteStatus:not(:empty) { margin-top:5px; }
+    #tripInviteStatus:empty { display:none; }
+    #tripInviteStatus:not(:empty) { margin:5px 0 0; }
     #tripInviteCard[hidden], #tripInviteCard [hidden] { display:none !important; }
-    .settings-quick-invite .settings-group-icon { background:var(--surface); }
     .settings-group > summary { list-style:none; min-height:58px; display:grid;
       grid-template-columns:36px minmax(0,1fr) 18px; align-items:center; gap:11px; padding:10px 12px; cursor:pointer;
       border-radius:14px; -webkit-tap-highlight-color:transparent; }
@@ -5153,13 +5164,15 @@
 <main id="view-settings" class="page-view w-full max-w-md mx-auto p-4 space-y-3" aria-labelledby="settingsPageTitle">
   <header>
     <h2 id="settingsPageTitle" class="settings-page-title text-main" data-i18n="nav_settings">ตั้งค่า</h2>
-    <p class="settings-page-hint" data-i18n="settings_menu_hint">จัดการทริปนี้และตั้งค่าตัวแอป</p>
   </header>
   <button id="deadLetterBtn" onclick="openDeadLetterModal()" class="hidden w-full items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
     <i data-lucide="alert-triangle" class="h-4 w-4 shrink-0" style="color: var(--danger, #dc2626);"></i>
     <span class="font-medium text-main flex-1 text-left" data-i18n="settings_failed_sync">รายการที่ sync ไม่สำเร็จ</span>
     <span class="text-xs px-2 py-0.5 rounded-full font-semibold" id="deadLetterCount" style="background: var(--danger, #dc2626); color: white;">0</span>
   </button>
+  <div id="settingsMenu" class="settings-menu">
+    <section class="settings-menu-section" aria-labelledby="settingsTripSectionTitle">
+      <h3 id="settingsTripSectionTitle" class="settings-menu-heading" data-i18n="settings_section_trip">ทริปนี้</h3>
   <section id="tripInviteCard" class="settings-invite-card" aria-labelledby="tripInviteTitle" hidden>
     <div class="settings-quick-invite">
       <span class="settings-group-icon" aria-hidden="true"><i data-lucide="ticket"></i></span>
@@ -5172,13 +5185,12 @@
     </div>
     <p id="tripInviteStatus" class="settings-group-hint" role="status"></p>
   </section>
-  <div id="settingsMenu" class="settings-menu">
     <details id="settings-group-trip" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
       <summary>
         <span class="settings-group-icon" aria-hidden="true"><i data-lucide="map"></i></span>
         <span>
           <span class="settings-group-title" data-i18n="settings_group_trip">จัดการทริป</span>
-          <small class="settings-group-hint" data-i18n="settings_group_trip_hint">สมาชิก · แผน · กองกลาง · เปิดใช้แชท</small>
+          <small class="settings-group-hint" data-i18n="settings_group_trip_hint">สมาชิก · แผน · กองกลาง · แชท</small>
         </span>
         <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
       </summary>
@@ -5289,8 +5301,8 @@
       <summary>
         <span class="settings-group-icon" aria-hidden="true"><i data-lucide="wallet"></i></span>
         <span>
-          <span class="settings-group-title" data-i18n="settings_group_money">การบันทึกรายจ่าย</span>
-          <small class="settings-group-hint" data-i18n="settings_group_money_hint">หมวดของทริปนี้ · สกุลเงิน</small>
+          <span class="settings-group-title" data-i18n="settings_group_money">ตั้งค่ารายจ่าย</span>
+          <small class="settings-group-hint" data-i18n="settings_group_money_hint">หมวดรายจ่าย · สกุลเงิน</small>
         </span>
         <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
       </summary>
@@ -5331,8 +5343,8 @@
       <summary>
         <span class="settings-group-icon" aria-hidden="true"><i data-lucide="bell"></i></span>
         <span>
-          <span class="settings-group-title" data-i18n="settings_group_alerts">การแจ้งเตือน</span>
-          <small class="settings-group-hint" data-i18n="settings_group_alerts_hint">แชท · รายจ่าย · เงินคืน · เลขบนไอคอน</small>
+          <span class="settings-group-title" data-i18n="settings_group_alerts">แจ้งเตือนทริป</span>
+          <small class="settings-group-hint" data-i18n="settings_group_alerts_hint">แชท · รายจ่าย · เงินคืน</small>
         </span>
         <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
       </summary>
@@ -5373,26 +5385,17 @@
               </span>
             </button>
           </section>
-        <div class="settings-card settings-badge-row surface">
-          <button type="button" id="homeSettleBadgeToggle" onclick="toggleSettleHomeBadge()" hidden role="switch" aria-checked="false"
-            aria-labelledby="homeSettleBadgeName" aria-describedby="homeSettleBadgeHint" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-            <i data-lucide="bell" class="h-4 w-4 text-soft shrink-0" aria-hidden="true"></i>
-            <span class="home-badge-copy text-left">
-              <span id="homeSettleBadgeName" class="font-medium text-main" data-i18n="settle_home_badge">เลขยอดค้างบนไอคอนแอป</span>
-              <small id="homeSettleBadgeHint">อัปเดตตอนเปิดแอป</small>
-            </span>
-            <span class="home-badge-state text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="homeSettleBadgeState" aria-hidden="true"></span>
-          </button>
-          <button type="button" id="homeSettleBadgePermission" onclick="requestSettleHomeBadgePermission()" class="zchat-quiet-btn w-full mt-2" data-i18n="settle_home_badge_allow" hidden>อนุญาตให้แสดงเลข</button>
-        </div>
       </div>
     </details>
+    </section>
+    <section class="settings-menu-section" aria-labelledby="settingsAppSectionTitle">
+      <h3 id="settingsAppSectionTitle" class="settings-menu-heading" data-i18n="settings_section_device">แอปและเครื่องนี้</h3>
     <details id="settings-group-app" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
       <summary>
         <span class="settings-group-icon" aria-hidden="true"><i data-lucide="sliders-horizontal"></i></span>
         <span>
           <span class="settings-group-title" data-i18n="settings_group_app">ตัวแอป</span>
-          <small class="settings-group-hint" data-i18n="settings_group_app_hint">ภาษา · ธีม · แชร์ · อัปเดต</small>
+          <small class="settings-group-hint" data-i18n="settings_group_app_hint">ภาษา · ธีม · เลขบนไอคอน · อัปเดต</small>
         </span>
         <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
       </summary>
@@ -5434,8 +5437,21 @@
               </button>
             </div>
           </div>
+        <div class="settings-card settings-badge-row surface">
+          <button type="button" id="homeSettleBadgeToggle" onclick="toggleSettleHomeBadge()" hidden role="switch" aria-checked="false"
+            aria-labelledby="homeSettleBadgeName" aria-describedby="homeSettleBadgeHint" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+            <i data-lucide="bell" class="h-4 w-4 text-soft shrink-0" aria-hidden="true"></i>
+            <span class="home-badge-copy text-left">
+              <span id="homeSettleBadgeName" class="font-medium text-main" data-i18n="settle_home_badge">เลขยอดค้างบนไอคอนแอป</span>
+              <small id="homeSettleBadgeHint">อัปเดตตอนเปิดแอป</small>
+            </span>
+            <span class="home-badge-state text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="homeSettleBadgeState" aria-hidden="true"></span>
+          </button>
+          <button type="button" id="homeSettleBadgePermission" onclick="requestSettleHomeBadgePermission()" class="zchat-quiet-btn w-full mt-2" data-i18n="settle_home_badge_allow" hidden>อนุญาตให้แสดงเลข</button>
+        </div>
       </div>
     </details>
+    </section>
   </div>
   <div class="bottom-spacer" style="height: 24px;"></div>
 </main>
@@ -5589,19 +5605,20 @@
       nav_friends: 'เพื่อน',
       nav_settle: 'เคลียร์',
       nav_settings: 'ตั้งค่า',
-      settings_menu_hint: 'จัดการทริปนี้และตั้งค่าตัวแอป',
+      settings_section_trip: 'ทริปนี้',
+      settings_section_device: 'แอปและเครื่องนี้',
       settings_group_trip: 'จัดการทริป',
-      settings_group_trip_hint: 'สมาชิก · แผน · กองกลาง · เปิดใช้แชท',
-      settings_group_alerts: 'การแจ้งเตือน',
-      settings_group_alerts_hint: 'แชท · รายจ่าย · เงินคืน · เลขบนไอคอน',
-      settings_group_money: 'การบันทึกรายจ่าย',
+      settings_group_trip_hint: 'สมาชิก · แผน · กองกลาง · แชท',
+      settings_group_alerts: 'แจ้งเตือนทริป',
+      settings_group_alerts_hint: 'แชท · รายจ่าย · เงินคืน',
+      settings_group_money: 'ตั้งค่ารายจ่าย',
       trip_categories_title: 'หมวดรายจ่ายของทริปนี้',
-      settings_group_money_hint: 'หมวดของทริปนี้ · สกุลเงิน',
+      settings_group_money_hint: 'หมวดรายจ่าย · สกุลเงิน',
       settings_invite_title: 'โค้ดเชิญทริป',
       settings_invite_copy: 'คัดลอก',
       settings_connect_drive: 'เชื่อม Drive สำหรับรูปแนบ',
       settings_group_app: 'ตัวแอป',
-      settings_group_app_hint: 'ภาษา · ธีม · แชร์ · อัปเดต',
+      settings_group_app_hint: 'ภาษา · ธีม · เลขบนไอคอน · อัปเดต',
       settings_trip: 'ทริป',
       settings_app: 'แอป',
       settings_theme: 'ธีม / โหมดมืด',
@@ -5875,19 +5892,20 @@
       nav_friends: 'Friends',
       nav_settle: 'Settle',
       nav_settings: 'Settings',
-      settings_menu_hint: 'Manage this trip and app preferences',
+      settings_section_trip: 'This trip',
+      settings_section_device: 'App & this device',
       settings_group_trip: 'Manage trip',
       settings_group_trip_hint: 'Members · itinerary · pool · chat access',
-      settings_group_alerts: 'Notifications',
-      settings_group_alerts_hint: 'Chat · expenses · repayments · badges',
-      settings_group_money: 'Recording expenses',
+      settings_group_alerts: 'Trip notifications',
+      settings_group_alerts_hint: 'Chat · expenses · repayments',
+      settings_group_money: 'Expense settings',
       trip_categories_title: 'Categories for this trip',
-      settings_group_money_hint: 'This trip’s categories · currencies',
+      settings_group_money_hint: 'Categories · currencies',
       settings_invite_title: 'Trip invite code',
       settings_invite_copy: 'Copy',
       settings_connect_drive: 'Connect Drive for attachments',
       settings_group_app: 'App',
-      settings_group_app_hint: 'Language · theme · share · updates',
+      settings_group_app_hint: 'Language · theme · badge · updates',
       settings_trip: 'Trip',
       settings_app: 'App',
       settings_theme: 'Theme / Dark mode',
@@ -9981,8 +9999,8 @@ function settlementRowsSignature(rows) {
       return;
     }
     const menu = document.getElementById('settingsMenu');
-    if (!menu || group.parentElement !== menu) return;
-    for (const other of menu.children) if (other !== group && other.open) other.open = false;
+    if (!menu?.contains(group)) return;
+    for (const other of menu.querySelectorAll('.settings-group[open]')) if (other !== group) other.open = false;
     const scroller = document.getElementById('appContent');
     const row = group.querySelector('summary');
     if (!scroller || !row || !document.getElementById('view-settings')?.classList.contains('active')) return;
@@ -9993,7 +10011,7 @@ function settlementRowsSignature(rows) {
   function resetSettingsMenu(groupId) {
     const menu = document.getElementById('settingsMenu');
     if (!menu) return;
-    for (const group of menu.children) group.open = group.id === 'settings-group-' + groupId;
+    for (const group of menu.querySelectorAll('.settings-group')) group.open = group.id === 'settings-group-' + groupId;
   }
 
   // Convenience shortcut only. The destination must still enforce its own Google account access.
