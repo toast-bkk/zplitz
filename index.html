@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.49">
+  <meta name="zplitz-build" content="v4.70.50">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -277,7 +277,7 @@
 
         // เมื่อ SW ใหม่เข้าควบคุมแล้ว → reload หน้าครั้งเดียวเพื่อโหลดโค้ดใหม่
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-          if (window.__swReloading) return;
+          if (window.__swReloading || window.__zplitzHasUnsentPhoto?.()) return;
           window.__swReloading = true;
           window.location.reload();
         });
@@ -4816,6 +4816,7 @@
           <div><dt>รูปที่เก็บ</dt><dd id="ownerInlinePhotos">—</dd></div>
           <div><dt>พื้นที่ที่รูปใช้</dt><dd id="ownerInlinePhotoBytes">—</dd></div>
         </dl>
+        <p class="owner-inline-soft">รูปใน Google Drive ยังใช้พื้นที่แม้ลบทริปถาวรแล้ว</p>
         <section id="ownerInlineInvite" aria-label="โค้ดเชิญทริป">
           <p>โค้ดเชิญทริป</p>
           <div class="owner-inline-invite">
@@ -4840,6 +4841,7 @@
     </div>
   </section>
   <p id="ownerInlineStatus" class="owner-inline-soft" role="status"></p>
+  <div class="owner-inline-actions"><button type="button" id="ownerInlineRetryList" hidden>โหลดรายชื่ออีกครั้ง</button></div>
  </div>
  <div id="ownerInlineLoading" role="status" aria-live="polite" aria-atomic="true" hidden>
    <div class="owner-inline-loader-box">
@@ -5020,7 +5022,6 @@
     <p class="text-soft text-sm mb-3" data-i18n="failed_sync_desc">รายการเหล่านี้บันทึกออฟไลน์ไว้แต่ส่งขึ้นเซิร์ฟเวอร์ไม่สำเร็จ คุณสามารถลองส่งใหม่หรือลบทิ้งได้</p>
     <div id="deadLetterList" class="mb-4 max-h-64 overflow-y-auto"></div>
     <div class="flex gap-3">
-      <button onclick="clearDeadLetter()" class="flex-1 py-2.5 rounded-xl font-medium text-white" style="background: var(--danger);" data-i18n="failed_sync_clear">ลบทิ้งทั้งหมด</button>
       <button onclick="retryDeadLetter()" class="flex-1 py-2.5 rounded-xl font-medium btn-primary" data-i18n="failed_sync_retry">ลองส่งใหม่ทั้งหมด</button>
     </div>
     <button onclick="closeModal('deadLetterModal')" class="w-full mt-3 py-2 text-sm text-soft" data-i18n="cancel">ยกเลิก</button>
@@ -5607,6 +5608,9 @@
         <i data-lucide="plus" class="h-4 w-4"></i><span data-i18n="plan_add">เพิ่มจุด</span>
       </button>
     </div>
+  </div>
+  <div class="px-1 flex justify-end">
+    <button type="button" id="planZoneButton" onclick="openPlanZone()" class="min-h-[44px] px-3 rounded-full surface-2 text-soft text-xs">เวลาแผน: ตามเครื่อง</button>
   </div>
   <div id="planTimeline"></div>
 </main>
@@ -7425,6 +7429,7 @@
         <div class="flex-1 min-w-0 text-left">
           <div class="font-medium text-main truncate text-sm">${escapeHtml(String(x.name))}</div>
           <div class="text-[11px] text-soft">${x.expenseCount} ${isEnP ? 'items' : 'รายการ'} · ${isEnP ? x.daysLeft + ' days left' : 'เหลือ ' + x.daysLeft + ' วัน'}</div>
+          ${deletedTripDate(x.deletedAt,isEnP)?`<div class="text-[11px] text-soft">${isEnP?'Deleted':'ลบเมื่อ'} ${escapeHtml(deletedTripDate(x.deletedAt,isEnP))}</div>`:''}
         </div>
         <button onclick="restoreTrashedTrip('${x.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${isEnP ? 'Restore' : 'กู้คืน'}</button>
         <button onclick="purgeTrashedTrip('${x.id}')" aria-label="${isEnP ? 'Delete permanently' : 'ลบถาวร'}" class="p-2 rounded-lg danger-bg-soft shrink-0"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button>
@@ -7436,7 +7441,7 @@
       <button onclick="obCreateTrip()" class="w-full flex items-center justify-center gap-2 p-3 rounded-xl accent-bg-soft border border-themed border-dashed font-semibold text-main">
         <i data-lucide="plus-circle" class="h-4 w-4 accent-text"></i> ${t('ob_trip_new')}
       </button>` + (trash.length ? `
-      <div class="pt-3 mt-1 border-t border-themed space-y-2">
+      <div id="obDeletedTrips" class="pt-3 mt-1 border-t border-themed space-y-2">
         <div class="text-[11px] font-semibold text-soft uppercase tracking-wider text-left">${isEnP ? 'Deleted trips · kept 7 days' : 'ทริปที่ลบแล้ว · เก็บไว้ 7 วัน'}</div>
         ${trashRows}
       </div>` : '');
@@ -7577,7 +7582,7 @@
       if (!obTripOptions().length) { openTripInvite(); return; }
       const selected = obSelectedTrip();
       if (!selected) { showToast(t('sp_choose_first'), 'info'); return; }
-      loadInitialData(selected.id, {pickedScreenTrip:true});
+      openTripAfterDraftCheck(selected.id,{pickedScreenTrip:true});
       return;
     }
     _obIndex++;
@@ -8309,8 +8314,8 @@
 
   // Write operations ที่ queue ได้ตอน offline
   // บันทึก/แก้/ลบรายการ: อัปเดตจอทันที แล้ว sync ขึ้น Firebase เบื้องหลัง (ผู้ใช้ไม่ต้องรอ)
-  const FAST_WRITE = new Set(['addExpense', 'editExpense', 'deleteExpense']);
-  const OFFLINE_WRITABLE = new Set(['addExpense', 'editExpense', 'deleteExpense', 'addParticipant', 'addTrip', 'renameTrip', 'addCategory', 'setTripPool', 'addTopupAll', 'refundPool', 'setTripBudget', 'addPlanItem', 'editPlanItem', 'deletePlanItem', 'setTripPlan']);
+  const FAST_WRITE = new Set(['addExpense', 'editExpense']);
+  const OFFLINE_WRITABLE = new Set(['addExpense', 'editExpense', 'addParticipant', 'addTrip', 'renameTrip', 'addCategory', 'setTripPool', 'addTopupAll', 'refundPool', 'setTripBudget', 'addPlanItem', 'editPlanItem', 'deletePlanItem', 'setTripPlan', 'setTripPlanZone']);
 
   // Helper: cache key สำหรับ getAppData ต่อ trip
   function cacheKeyFor(fnName, args) {
@@ -8594,6 +8599,7 @@ function settlementRowsSignature(rows) {
       if (typeof firebase.auth === 'function') {
         firebase.auth().onAuthStateChanged?.(user=>{
           zpicRememberIdentity(user?.uid);
+          if(user?.uid)for(const [trip,draft] of zphotoDrafts)if(draft.uid!==user.uid)dropZPhotoDraft(trip,draft);
           refreshSettingsInvite(true);
           if(user?.uid)queueMicrotask(()=>{
             if(zphotoAuthUid()!==user.uid)return;
@@ -8994,7 +9000,7 @@ function settlementRowsSignature(rows) {
         const trips = Object.keys(tripsObj || {}).filter(id=>known.has(id)).sort(byKey).map(id => {
           const t = tripsObj[id] || {};
           return { id: String(id), name: String(t.name == null ? '' : t.name), createdAt: t.createdAt || null,
-                   hasPool: t.hasPool === true || t.hasPool === 'true', budget: Number(t.budget) || 0, hasPlan: t.hasPlan === true, hasChat: t.hasChat === true, screenPin: firebaseInviteRecord(t) };
+                   hasPool: t.hasPool === true || t.hasPool === 'true', budget: Number(t.budget) || 0, hasPlan: t.hasPlan === true, hasChat: t.hasChat === true, planZone: planZoneValid(t.planZone), screenPin: firebaseInviteRecord(t) };
         });
         if (trips.length === 0) {
           // ไม่มีทริปเลย (เช่น ลบหมดแล้ว) → คืนสถานะว่าง ให้แอปขึ้นหน้าสร้างทริป
@@ -9078,6 +9084,17 @@ function settlementRowsSignature(rows) {
       return computePoolSummary(toRows(rows).filter(row => !ignore.includes(String(row.id))), []).remaining;
     }
 
+    function preservePoolFloor(before,after){
+      const asCents=value=>Math.sign(value)*settlementLockCents(Math.abs(value));
+      const a=asCents(poolLeftWithout(before,[])), b=asCents(poolLeftWithout(after,[]));
+      if(b<0 && b<a)throw Error(mixedText('รายการนี้จะทำให้กองกลางติดลบ กรุณาตรวจรายการเติมและใช้เงินก่อน','This change would make the pool negative. Review its top-ups and spending first.'));
+      return after;
+    }
+    const recordKeyOk=id=>typeof id==='string'&&id.length>0&&id.length<=100&&!/[.#$\[\]\/\x00-\x1f\x7f]/.test(id);
+    async function ledgerChangeResult(tripId,fields={}){
+      const data=await getAppData(tripId);
+      return data?.error||data?.activeTripId!==tripId ? {...fields,_needsLedgerRefresh:true} : Object.assign(data,fields);
+    }
     // Mark only the initial, server-acknowledged record. No attachment, bank
     // details or receipt note are sent to the push relay.
     function ledgerPushAuthor(record,tripId){
@@ -9136,14 +9153,18 @@ function settlementRowsSignature(rows) {
       id = String(id || ''); tripId = String(tripId || '');
       if (!/^mix_[a-zA-Z0-9_-]{1,96}$/.test(id) || !/^[a-zA-Z0-9_-]{1,100}$/.test(tripId)) throw mixedStale();
       const poolId = MIXED_POOL_LEG(id);
+      let removed=null;
       await poolLedgerTransaction(tripId, rows => {
+        removed=null;
         if (!rows[id] && !rows[poolId]) return rows;
         if (!mixedPair(rows[id], rows[poolId], id) || rows[id].mixedRev !== expectedRev) throw mixedStale();
         const next = {...rows};
         delete next[id]; delete next[poolId];
+        preservePoolFloor(rows,next);
+        removed={tripId,id,records:{[id]:rows[id],[poolId]:rows[poolId]}};
         return next;
       }, mixedStale);
-      return getAppData(tripId);
+      return ledgerChangeResult(tripId,{_deletedLedgerRecord:removed});
     }
 
 
@@ -9203,17 +9224,17 @@ function settlementRowsSignature(rows) {
         const updates = {};
         Object.keys(f).forEach(k => updates[path + '/' + k] = f[k]);
         if (validDay(data.date)) updates[path + '/date'] = stampFor(data.date, old.date);
-        if (old.payer === POOL_PAYER || f.payer === POOL_PAYER) {
+        if (['Topup','Refund'].includes(old.type) || ['Topup','Refund'].includes(f.type) || old.payer === POOL_PAYER || f.payer === POOL_PAYER) {
           const id = String(data.id);
           await poolLedgerTransaction(data.tripId, rows => {
             if (!rows[id] || rows[id].mixedBillId ||
                 Number(rows[id].baseAmount) !== Number(old.baseAmount) ||
-                rows[id].payer !== old.payer || rows[id].type !== old.type) throw mixedStale();
+                rows[id].payer !== old.payer || rows[id].type !== old.type || rows[id].reviewRev!==old.reviewRev) throw mixedStale();
             if (f.payer === POOL_PAYER && f.type === 'Expense' &&
                 poolLeftWithout(rows,[id]) + 1e-6 < f.baseAmount) throw poolTooLow();
             const next = {...rows[id], ...f};
             if (validDay(data.date)) next.date = stampFor(data.date, rows[id].date);
-            return {...rows,[id]:next};
+            return preservePoolFloor(rows,{...rows,[id]:next});
           }, poolTooLow);
         } else {
           await write(updates);
@@ -9221,30 +9242,53 @@ function settlementRowsSignature(rows) {
       }
       return getAppData(data.tripId);
     }
-    async function deleteExpense(id, tripId) {
-      await online();
-      const path = 'expenses/' + tripId + '/' + id;
-      if ((await read(path))?.mixedBillId) throw mixedStale();
-      await write({ [path]: null });
-      return getAppData(tripId);
+    async function deleteExpense(id,tripId){
+      await online(); id=String(id||''); tripId=String(tripId||'');
+      if(!recordKeyOk(id)||!recordKeyOk(tripId))throw mixedStale();
+      let removed=null;
+      await poolLedgerTransaction(tripId,rows=>{
+        removed=null;
+        if(!Object.hasOwn(rows,id))return rows;
+        if(rows[id]?.mixedBillId)throw mixedStale();
+        const next={...rows}; delete next[id]; preservePoolFloor(rows,next);
+        removed={tripId,id,records:{[id]:rows[id]}};
+        return next;
+      },mixedStale);
+      return ledgerChangeResult(tripId,{_deletedLedgerRecord:removed});
     }
-    async function addTopupAll(tripId, perPerson, currency, exchangeRate, note, idem) {
+    async function restoreExpenseRecord(ticket){
       await online();
-      const participants = await participantsOf(tripId);
-      const per = parseFloat(perPerson) || 0;
-      if (per <= 0 || participants.length === 0) return getAppData(tripId);
-      const baseAmount = computeBaseAmount(per, currency || 'THB', exchangeRate || 1);
-      const baseTime = idem ? Number(idem) : uniqueTs(participants.length);
-      const date = nowStamp();
-      const updates = {};
-      participants.forEach((name, idx) => {
-        updates['expenses/' + tripId + '/' + (baseTime + idx)] = {
-          date, item: 'เติมเงินกองกลาง', category: 'Topup', payer: name, amount: per,
-          currency: currency || 'THB', exchangeRate: parseFloat(exchangeRate) || 1, baseAmount,
-          splitDetails: '{}', note: note || '', type: 'Topup', topupBatchId: String(baseTime)
-        };
-      });
-      await write(updates);
+      const {tripId,id,records}=ticket||{};
+      const valid=recordKeyOk(tripId)&&recordKeyOk(id)&&records&&Object.hasOwn(records,id)&&records[id]&&typeof records[id]==='object';
+      if(!valid)throw mixedStale();
+      const restored=Object.entries(records);
+      if(records[id].mixedBillId ? restored.length!==2||!mixedPair(records[id],records[MIXED_POOL_LEG(id)],id) : restored.length!==1)throw mixedStale();
+      await poolLedgerTransaction(tripId,rows=>{
+        if(restored.some(([key])=>!recordKeyOk(key)||Object.hasOwn(rows,key)))throw Error(mixedText('รายการนี้ถูกกู้คืนหรือแก้ไปแล้ว กรุณาตรวจประวัติ','The record was already restored or changed. Check history.'));
+        return preservePoolFloor(rows,{...rows,...Object.fromEntries(restored)});
+      },mixedStale);
+      return ledgerChangeResult(tripId);
+    }
+    async function addTopupAll(tripId, perPerson, currency, exchangeRate, note, idem, expectedRoster) {
+      await online();
+      const [participants, trip] = await Promise.all([participantsOf(tripId),read('trips/'+tripId)]);
+      const per=Number(perPerson), baseAmount=computeBaseAmount(per,currency || 'THB',exchangeRate || 1);
+      const batch=String(idem || ''), baseTime=Number(batch), date=nowStamp();
+      const stale=()=>Object.assign(Error(mixedText('รายชื่อหรือกองกลางเปลี่ยนแล้ว กรุณาตรวจยอดและบันทึกการเติมใหม่','The members or pool changed. Review and submit the top-up again.')),{code:'zplitz-topup-review'});
+      if(!TOPUP_BATCH_KEY.test(batch)||!Number.isFinite(per)||per<=0||settlementLockCents(baseAmount)<=0)throw stale();
+      await poolLedgerTransaction(tripId, rows=>{
+        if(Object.values(rows).some(r=>r?.type==='Topup'&&r.topupBatchId===batch))return rows;
+        // Old queued writes did not save a roster. Do not guess who should be charged.
+        if(!trip||!(trip.hasPool===true||trip.hasPool==='true')||!Array.isArray(expectedRoster)||!participants.length||new Set(participants).size!==participants.length||
+            JSON.stringify(participants)!==JSON.stringify(expectedRoster))throw stale();
+        const next={...rows};
+        participants.forEach((name,idx)=>{
+          const id=String(baseTime+idx);
+          if(Object.hasOwn(rows,id))throw stale();
+          next[id]={date,item:'เติมเงินกองกลาง',category:'Topup',payer:name,amount:per,currency:currency||'THB',exchangeRate:Number(exchangeRate)||1,baseAmount,splitDetails:'{}',note:note||'',type:'Topup',topupBatchId:batch};
+        });
+        return next;
+      },stale);
       return getAppData(tripId);
     }
     async function refundPool(tripId, idem, expected) {
@@ -9288,7 +9332,7 @@ function settlementRowsSignature(rows) {
     }
 
     // ---------- WRITE: Trip ----------
-    async function addTrip(tripName, idem, discardTrashIds, template) {
+    async function addTrip(tripName, idem, _legacyDiscardTrashIds, template) {
       await online();
       const creation = idem ? String(idem) : String(uniqueTs());
       // A retry from an older client may already have created the original row.
@@ -9313,8 +9357,8 @@ function settlementRowsSignature(rows) {
           categoryCatalog:{v:1,items:itemsForNewTrip(template?.categories)},
           ...(Object.keys(profiles).length?{participantProfiles:profiles}:{}) },
           ...(members.length?{['participants/'+tripId]:participants}:{}) };
-        // สร้างทริปใหม่แทนทริปเดิมในถังขยะ → ลบของเก่าถาวรไปพร้อมกัน
-        if (Array.isArray(discardTrashIds)) discardTrashIds.forEach(id => { updates['trash/' + id] = null; updates['trashData/' + id] = null; });
+        // Keep the legacy argument slot for older pending creates. A new
+        // trip never alters archived trips, even when replaying that queue.
         await write(updates);
         // Provision only on first successful creation. A queued replay or an
         // existing trip must not generate (and possibly revoke) a code.
@@ -9388,6 +9432,14 @@ function settlementRowsSignature(rows) {
     async function setTripPlan(tripId, enabled) {
       await online();
       if (await read('trips/' + tripId)) await write({ ['trips/' + tripId + '/hasPlan']: (enabled === true || enabled === 'true') ? true : null });
+      return getAppData(tripId);
+    }
+    async function setTripPlanZone(tripId, timezone) {
+      await online();
+      const checked=planZoneValid(timezone);
+      if(timezone&&!checked)throw Error(zchatCopy('เขตเวลาไม่ถูกต้อง','Invalid time zone'));
+      if(!await read('trips/'+tripId))throw Error(zchatCopy('ไม่พบทริป','Trip not found'));
+      await write({['trips/'+tripId+'/planZone']:checked||null});
       return getAppData(tripId);
     }
     async function setTripPool(tripId, enabled) {
@@ -9763,24 +9815,15 @@ function settlementRowsSignature(rows) {
         await checkLease();
         const paymentId='pay_'+uniqueTs()+'_'+Math.random().toString(36).slice(2,7);
         const pushUid=ledgerPushAuthor(record,tripId);
-        if(!lockId){
-          // Check again in the ledger transaction: another device or an ordinary
-          // edit may change the balance after the earlier live read. Firebase
-          // reruns this callback on conflict, so stale confirms never append.
-          await poolLedgerTransaction(tripId, records=>{
-            if(records[paymentId])return records;
-            const latest=computeSettlements(computeBalances(state.participants,toRows(records)));
-            if(settlementRowsSignature(latest)!==shownRows)throw stale();
-            return {...records,[paymentId]:record};
-          },stale);
-        }else{
-          const updates={['expenses/'+tripId+'/'+paymentId]:record};
-          if (row.bucket==='locked' && rows.filter(x=>x.bucket==='locked').length===1) {
-            // The final locked payment and turning the switch off are a single write.
-            updates['trips/'+tripId+'/settlementLock']=null;
-          }
-          await write(updates);
-        }
+        // Revalidate both buckets against the ledger snapshot that commits the repayment.
+        await poolLedgerTransaction(tripId, records=>{
+          if(records[paymentId])return records;
+          const rows=toRows(records), balances=computeBalances(state.participants,rows);
+          const snapshot={...state,balances,settlements:computeSettlements(balances),
+            history:rows.map(r=>({...r,details:r.splitDetails,ts:instantOf(r.date)}))};
+          if(settlementRowsSignature(settlementRowsForScreen(snapshot,computeSettlements))!==shownRows)throw stale();
+          return {...records,[paymentId]:record};
+        },stale);
         if(pushUid)zpushReportLedger(tripId,paymentId,pushUid);
         const res = await getAppData(tripId);
         return {...res, _newId: paymentId};
@@ -9829,10 +9872,10 @@ function settlementRowsSignature(rows) {
     const writeTripChat = (ref,data) => withTimeout(ref.set(data),IO_TIMEOUT);
     const readTripChatPage = (ref,before,count) => withTimeout(ref.orderByKey().endAt(before).limitToLast(count).once('value'),IO_TIMEOUT);
     // ---------- dispatcher (whitelist เหมือน ALLOWED_FUNCTIONS เดิม) ----------
-    const API = { getAppData, addExpense, editExpense, deleteExpense, addTopupAll, refundPool,
+    const API = { getAppData, addExpense, editExpense, deleteExpense, restoreExpenseRecord, addTopupAll, refundPool,
                   addConfirmedPoolExpense:addExpense, editConfirmedPoolExpense:editExpense, saveMixedPoolExpense, deleteMixedPoolExpense,
                   addTrip, renameTrip, deleteTrip, setTripPool, addParticipant, editParticipant, deleteParticipant,
-                  addCategory, editCategory, deleteCategory, reorderTripCategories, getNewTripTemplate, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan,
+                  addCategory, editCategory, deleteCategory, reorderTripCategories, getNewTripTemplate, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan, setTripPlanZone,
                   setSettlementLock, markLockedSettlementPaid, closeCompletedSettlementLock, setTripChat };
     // ตำแหน่ง arg ที่ใช้เก็บ idempotency key — stamp ลง array เดิม (ตัวเดียวกับที่แอป queue) เพื่อให้ retry ใช้ id เดิม
     const IDEM_POS = { addTopupAll: 5, refundPool: 1, addTrip: 1 };
@@ -9871,6 +9914,9 @@ function settlementRowsSignature(rows) {
     renderSettlementLockControl();
   }
   async function fetchAPI(fnName, args) {
+    const target={fnName,args};
+    if(queueDraftId(queueTripOf(target))||queueDraftId(queueRecordOf(target)))
+      throw Object.assign(Error('Trip is still local'),{code:'dependency'});
     const res = await FB.call(fnName, args || []);
     if (FB.isConnected() && res?.activeTripId && Array.isArray(res.history) &&
         Array.isArray(res.settlements)) verifiedTripEnd.add(res);
@@ -9885,6 +9931,7 @@ function settlementRowsSignature(rows) {
   // ประทับ _tempId ลงใน args ก่อน queue เพื่อให้ id ตรงกันทุกที่
   function stampTempId(fnName, args) {
     if (fnName === 'refundPool' && !args[1]) args[1] = FB.reserveRefundBatch();
+    if (fnName === 'addTopupAll' && !args[5]) args[5] = FB.reserveRefundBatch();
     if (fnName === 'addTrip' && !args[1]) args[1] = FB.reserveTripCreation();
     if (fnName === 'editExpense' && args[0] && !args[0]._reviewRev) args[0]._reviewRev = newTempId();
     if (fnName === 'addExpense' && args[0] && !args[0]._tempId) {
@@ -10029,6 +10076,9 @@ function settlementRowsSignature(rows) {
       const tr = (appState.trips || []).find(x => String(x.id) === String(tripId));
       if (tr) tr.hasPlan = on;
       if (String(tripId) === String(active)) appState.hasPlan = on;
+    } else if (fnName === 'setTripPlanZone') {
+      const tr=(appState.trips||[]).find(x=>String(x.id)===String(args[0]));
+      if(tr)tr.planZone=planZoneValid(args[1]);
     } else if (fnName === 'setTripBudget') {
       const tripId = args[0], v = Number(args[1]) || 0;
       const tr = (appState.trips || []).find(x => String(x.id) === String(tripId));
@@ -10041,6 +10091,14 @@ function settlementRowsSignature(rows) {
   }
 
   function callBackend(fnName, args, onSuccess, onUnavailable) {
+    const target={fnName,args}, lane=queueTripOf(target);
+    const localTarget=queueDraftId(lane)||queueDraftId(queueRecordOf(target));
+    const waiting=lane&&fnName!=='addTrip'&&[...getOfflineQueue(),...getDeadLetter()].some(row=>queueTripOf(row)===lane);
+    if((localTarget||waiting)&&!OFFLINE_WRITABLE.has(fnName)) {
+      resetSubmitButton();
+      showToast(zchatCopy('ซิงก์ทริปให้เรียบร้อยก่อนทำรายการนี้','Sync this trip before making this change.'),'info');
+      return;
+    }
     // Fast path (ออนไลน์): optimistic + คิว แล้ว sync เงียบๆ — ฟอร์มเคลียร์ทันที ไม่ค้างรอเซิร์ฟเวอร์
     if (isOnline() && FAST_WRITE.has(fnName)) {
       stampTempId(fnName, args);
@@ -10053,7 +10111,7 @@ function settlementRowsSignature(rows) {
       return;
     }
     // ถ้า offline และเป็น write operation: queue ไว้และ optimistic update
-    if (!isOnline() && OFFLINE_WRITABLE.has(fnName)) {
+    if ((!isOnline()||localTarget||waiting) && OFFLINE_WRITABLE.has(fnName)) {
       stampTempId(fnName, args);
       pushOfflineQueue(fnName, args);
       // optimistic update: อัปเดต appState ในเครื่องทันที เพื่อให้รายการแสดงเลย ไม่ "หาย"
@@ -10063,6 +10121,7 @@ function settlementRowsSignature(rows) {
       showToast(t('saved_short'), 'success');
       resetSubmitButton();
       try { onSuccess(appState); } catch (e) { console.error(e); }
+      if(isOnline())void syncOfflineQueue({silent:true});
       return;
     }
 
@@ -10105,6 +10164,9 @@ function settlementRowsSignature(rows) {
         if (fnName === 'getAppData') invalidateTripEndState();
         // A background refresh failure must not overwrite pending or newer state.
         if(liveRead)return;
+        if(fnName==='addTopupAll'&&err?.code==='zplitz-topup-review'){
+          showToast(err.message,'error');resetSubmitButton();return;
+        }
         if (OFFLINE_WRITABLE.has(fnName)) {
           stampTempId(fnName, args);
           pushOfflineQueue(fnName, args);
@@ -10156,7 +10218,7 @@ function settlementRowsSignature(rows) {
     loadInitialData(tripLoadRecoveryTarget,{showLoading:true,firstScreenTrip:true});
   }
   function loadInitialData(requestedTripId = null, opts = {}) {
-    const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false, firstScreenTrip=false, pickedScreenTrip=false, liveMode } = opts;
+    const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false, firstScreenTrip=false, pickedScreenTrip=false, requireTargetTrip=false, liveMode } = opts;
     const picking = OB_SLIDES[_obIndex]?.type === 'trip' && document.getElementById('onboarding')?.classList.contains('show');
     if((screenPinGate || screenPinSetup || screenPickerTrips || picking) && !fromScreenPin && !pickedScreenTrip && silent) return;
     const request=++screenTripRequest, pickRevision=obTripPickRevision;
@@ -10192,8 +10254,10 @@ function settlementRowsSignature(rows) {
     const missing=()=>{
       if(!requestCurrent())return;
       if(zpushNavigate===String(targetTrip))zpushNavigate=null;
+      if(zledgerNavigate?.trip===String(targetTrip))zledgerNavigate=null;
       hideAppLoading();
-      if(hasExistingData || pickedScreenTrip || fromScreenPin){
+      if(hasExistingData || pickedScreenTrip || requireTargetTrip || fromScreenPin){
+        restoreTripSelector();
         hideSplashScreen();
         if(!silent)showToast(zchatCopy('ยังเปิดทริปนี้ไม่ได้ ลองอีกครั้งเมื่อออนไลน์','This trip isn’t available. Try again online.'),'info');
         return;
@@ -10201,9 +10265,13 @@ function settlementRowsSignature(rows) {
       hideSplashScreen(false);showTripLoadRecovery(targetTrip);
     };
     return callBackend('getAppData', liveMode ? [targetTrip,liveMode] : [targetTrip], res => {
-      if(!requestCurrent() || (liveMode && (_syncing || getOfflineQueue().length>0 || userBusyEditing())))return;
+      if(!requestCurrent() || (liveMode && (_syncing || tripHasQueuedChanges(targetTrip) || userBusyEditing())))return;
       document.getElementById('tripLoadRecovery').hidden=true;
-      if(pickedScreenTrip && (!res || String(res.activeTripId)!==String(targetTrip) || !screenTrip(res,targetTrip))){
+      if((pickedScreenTrip || requireTargetTrip) && (!res || String(res.activeTripId)!==String(targetTrip) || !screenTrip(res,targetTrip))){
+        if(zpushNavigate===String(targetTrip))zpushNavigate=null;
+        if(zledgerNavigate?.trip===String(targetTrip))zledgerNavigate=null;
+        if(showLoading)hideAppLoading();
+        restoreTripSelector();
         showToast(t('ob_trip_open_error'),'error');
         return;
       }
@@ -10229,11 +10297,11 @@ function settlementRowsSignature(rows) {
       }
       const apply=()=>{
       if(!requestCurrent())return;
-      if(liveMode && (_syncing || getOfflineQueue().length>0 || userBusyEditing()))return;
+      if(liveMode && (_syncing || tripHasQueuedChanges(targetTrip) || userBusyEditing()))return;
       if(liveMode)writeTripCache(cacheKeyFor('getAppData',[targetTrip]),res);
       const wasPicking=pickedScreenTrip || !!screenPickerTrips && fromScreenPin;
       if(screenPinGate)closeScreenPinGate();
-      if (wasPicking && appState.activeTripId && String(appState.activeTripId)!==String(res.activeTripId)) resetTripFormBeforeSwitch();
+      if (appState.activeTripId && String(appState.activeTripId)!==String(res.activeTripId)) resetTripFormBeforeSwitch();
       if(wasPicking)screenPickerTrips=null;
       appState = res;
       if (res.activeTripId) {
@@ -10564,12 +10632,49 @@ function settlementRowsSignature(rows) {
   }
 
   function resetTripFormBeforeSwitch() {
-    if (_prefilledDraftTripId) {
-      _prefilledDraftTripId = null;
-      for (const id of ['amount', 'item', 'noteInput', 'exchangeRate', 'expenseDate']) document.getElementById(id).value = '';
-      setSplitMode('equal');
+    cancelEdit(true);
+    _prefilledDraftTripId=null;
+    for(const id of ['amount','item','noteInput','topupPerPerson','exchangeRate','tipPercent','payer','repaymentTarget']){
+      const field=document.getElementById(id);
+      if(field)field.value='';
     }
-    cancelEdit();
+    const date=document.getElementById('expenseDate');
+    if(date)date.value=planYMD(new Date());
+    _shareMultipliers={};
+    setExpenseType('Expense');
+    setSplitMode('equal');
+  }
+
+  function restoreTripSelector(){
+    const selector=document.getElementById('tripSelector');
+    if(selector)selector.value=appState.activeTripId||'';
+  }
+
+  function openTripAfterDraftCheck(tripId, options={}, beforeOpen){
+    const source=String(appState.activeTripId||''), target=String(tripId||'');
+    if(!target)return;
+    if(source!==target&&document.getElementById('btnSubmit')?.disabled){
+      showToast(zchatCopy('รอให้บันทึกรายการเสร็จก่อนเปลี่ยนทริป','Wait for the current save before switching trips.'),'info');
+      return;
+    }
+    const open=()=>{
+      if(String(appState.activeTripId||'')!==source)return;
+      if(beforeOpen)beforeOpen();
+      loadInitialData(target,{...options,requireTargetTrip:true});
+    };
+    if(source&&source!==target&&(hasRecordDraft()||document.getElementById('editingId')?.value)){
+      askChoice({
+        icon:'📋',
+        title:zchatCopy('เปลี่ยนทริปโดยไม่บันทึกร่างนี้?','Switch trips without saving this draft?'),
+        msg:zchatCopy('ถ้าเปิดทริปใหม่สำเร็จ รายการที่กรอกค้างไว้จะถูกล้าง','If the other trip opens, this unfinished form will be cleared.'),
+        buttons:[
+          {label:zchatCopy('เปลี่ยนทริป','Switch trip'),kind:'primary',onClick:open},
+          {label:zchatCopy('เก็บร่างไว้','Keep draft')}
+        ]
+      });
+      return;
+    }
+    open();
   }
 
   function switchTrip() {
@@ -10586,8 +10691,8 @@ function settlementRowsSignature(rows) {
         openScreenTripPicker(appState.trips,newTripId);
         return;
       }
-      resetTripFormBeforeSwitch();
-      loadInitialData(newTripId, { showLoading: true });
+      restoreTripSelector();
+      openTripAfterDraftCheck(newTripId,{showLoading:true});
     }
   }
 
@@ -10994,11 +11099,12 @@ function settlementRowsSignature(rows) {
   }
   function zOwnerButtons(state){
     const locked=state.busy||!!state.confirm;
-    for(const id of ['ownerInlineActive','ownerInlineTrash','ownerInlinePairStart','ownerInlineCheck',
+    for(const id of ['ownerInlineActive','ownerInlineTrash','ownerInlinePairStart','ownerInlineCheck','ownerInlineRetryList',
         'ownerInlineCopy','ownerInlineRotate','ownerInlineMove','ownerInlinePurge'])zOwnerEl(id).disabled=locked;
     for(const button of zOwnerEl('ownerInlineTripList').querySelectorAll('button'))button.disabled=locked;
   }
   function zOwnerShowPair(state){
+    zOwnerEl('ownerInlineRetryList').hidden=true;
     state.linked=false;state.lists={active:[],trash:[]};state.confirm=null;
     zOwnerShowDetail(state,null);zOwnerEl('ownerInlineTripList').replaceChildren();
     zOwnerEl('ownerInlineActiveCount').textContent=zOwnerEl('ownerInlineTrashCount').textContent='';
@@ -11060,11 +11166,26 @@ function settlementRowsSignature(rows) {
     state.lists={active:rows(result.active),trash:rows(result.trash)};zOwnerRenderList(state,id);
   }
   async function zOwnerCheck(state){
+    zOwnerEl('ownerInlineRetryList').hidden=true;
     const result=await zOwnerRequest(state,'status');
     if(result.linked!==true){zOwnerShowPair(state);zOwnerSay(state.pairExpires?'รอการยืนยันจาก Google':'เครื่องนี้ยังไม่ได้เชื่อม');return;}
     state.linked=true;zOwnerPairCode(state,null);zOwnerEl('ownerInlinePair').hidden=true;
-    await zOwnerList(state);
+    try{await zOwnerList(state);}catch(e){if(zOwnerCurrent(state))zOwnerEl('ownerInlineRetryList').hidden=false;throw e;}
     zOwnerEl('ownerInlineContent').hidden=false;zOwnerSay('');
+  }
+  async function zOwnerRefreshAfterCommit(state,id,message){
+    zOwnerShowDetail(state,null);
+    try{
+      await zOwnerList(state,id);
+      if(zOwnerCurrent(state))zOwnerSay(message);
+      return true;
+    }catch{
+      if(zOwnerCurrent(state)){
+        zOwnerEl('ownerInlineRetryList').hidden=false;zOwnerEl('ownerInlineContent').hidden=true;
+        zOwnerSay(message+' แต่ยังโหลดรายชื่อใหม่ไม่ได้');
+      }
+      return false;
+    }
   }
   async function zOwnerRun(fn,silent=false){
     const state=zOwnerUi;
@@ -11105,6 +11226,7 @@ function settlementRowsSignature(rows) {
     zOwnerEl('ownerInlineConfirm').hidden=false;zOwnerButtons(state);zOwnerEl('ownerInlineCancel').focus();
   }
   function zOwnerClear(){
+    zOwnerEl('ownerInlineRetryList').hidden=true;
     const state=zOwnerUi;zOwnerUi=null;
     state?.controller.abort();state?.unsubscribe?.();
     zOwnerPairCode(state,null);
@@ -11139,6 +11261,7 @@ function settlementRowsSignature(rows) {
     addEventListener('focus',onReturn);
     document.addEventListener('visibilitychange',onReturn);
     zOwnerEl('ownerInlineCheck').onclick=()=>void zOwnerRun(zOwnerCheck);
+    zOwnerEl('ownerInlineRetryList').onclick=()=>void zOwnerRun(zOwnerCheck);
     zOwnerEl('ownerInlinePairStart').onclick=()=>void zOwnerRun(async state=>{
       if(state.linked)return;
       const pair=await zOwnerRequest(state,'pairStart');
@@ -11177,8 +11300,9 @@ function settlementRowsSignature(rows) {
         toTrash?'ย้ายลงถังขยะ':'กู้คืนทริป',async()=>{
           const {detail}=await zOwnerRequest(state,'move',{id:row.id,expectedRevision:row.revision,toTrash});
           if(detail?.id!==row.id||!!detail.inTrash!==toTrash)throw zOwnerError('unavailable');
-          state.scope=toTrash?'trash':'active';await zOwnerList(state,row.id);
-          zOwnerShowDetail(state,{...detail,media:row.media});zOwnerSay(toTrash?'ย้ายทริปลงถังขยะแล้ว':'กู้คืนทริปแล้ว');
+          state.scope=toTrash?'trash':'active';
+          if(await zOwnerRefreshAfterCommit(state,row.id,toTrash?'ย้ายลงถังขยะแล้ว':'กู้คืนทริปแล้ว')&&zOwnerCurrent(state))
+            zOwnerShowDetail(state,{...detail,media:row.media});
         });
     };
     zOwnerEl('ownerInlinePurge').onclick=()=>{
@@ -11188,10 +11312,8 @@ function settlementRowsSignature(rows) {
         'ยืนยันลบถาวร',async()=>{
           const {id}=await zOwnerRequest(state,'purge',{id:row.id,expectedRevision:row.revision,confirmation:'PERMANENT_TRIP_DELETE'});
           if(id!==row.id)throw zOwnerError('unavailable');
-          zOwnerShowDetail(state,null);
-          await zOwnerList(state);
-          zOwnerEl('ownerInlineTripListTitle').focus();
-          zOwnerSay('ลบทริปถาวรแล้ว');
+          if(await zOwnerRefreshAfterCommit(state,'','ลบทริปถาวรแล้ว')&&zOwnerCurrent(state))
+            zOwnerEl('ownerInlineTripListTitle').focus();
         },true);
     };
     const cancel=(restore=true)=>{
@@ -11850,7 +11972,7 @@ function settlementRowsSignature(rows) {
     lucide.createIcons();
 
     const tripId = appState.activeTripId;
-    callBackend('addTopupAll', [tripId, perPerson, currency, exchangeRate, note], res => {
+    callBackend('addTopupAll', [tripId, perPerson, currency, exchangeRate, note, null, [...appState.participants]], res => {
       btn.disabled = false;
       btn.innerHTML = oldHTML;
       lucide.createIcons();
@@ -12680,20 +12802,34 @@ function settlementRowsSignature(rows) {
     });
   }
 
-  // สร้างทริปชื่อเดียวกับที่เพิ่งลบ → ให้เลือก กู้คืนของเดิม หรือ สร้างใหม่ (ลบของเก่าถาวร)
+  function deletedTripDate(at,en){
+    if(!Number.isFinite(Number(at))||Number(at)<=0)return '';
+    const date=new Date(Number(at));
+    if(!Number.isFinite(date.getTime()))return '';
+    return date.toLocaleString(en?'en-US':'th-TH',{dateStyle:'medium',timeStyle:'short'});
+  }
+
+  // A matching name is not destructive: create separately, or restore a
+  // specific trip through the existing trash list when several match.
   function askTrashMatch(val, matches, template) {
-    const isEn = getLang() === 'en';
-    const latest = matches.slice().sort((a, b) => b.deletedAt - a.deletedAt)[0];
+    const en = getLang() === 'en', count=matches.length;
+    const one = count===1 ? matches[0] : null;
+    const openTrash=()=>{
+      openTripPicker();
+      requestAnimationFrame(()=>document.getElementById('obDeletedTrips')?.scrollIntoView({block:'nearest'}));
+    };
     askChoice({
       icon: '♻️',
-      title: isEn ? 'A deleted trip has this name' : 'มีทริปชื่อนี้ที่เพิ่งลบไป',
-      msg: '"' + latest.name + '" · ' + latest.expenseCount + (isEn ? ' items · ' : ' รายการ · ') +
-           (isEn ? latest.daysLeft + ' days left to restore' : 'กู้คืนได้อีก ' + latest.daysLeft + ' วัน'),
+      title: en ? (one?'A trip in trash has this name':count+' trips in trash have this name')
+        : (one?'มีทริปชื่อนี้ในถังขยะ':'มีทริปชื่อนี้ในถังขยะ '+count+' ทริป'),
+      msg: en
+        ? (one?'Restore the old trip or create a separate new trip.':'Select the trip to restore in Trash, or create a separate new trip.')+' Creating a new trip keeps all trips in Trash.'
+        : (one?'กู้คืนทริปเดิมหรือสร้างทริปใหม่แยกกันได้':'เลือกทริปที่ต้องการกู้คืนในถังขยะ หรือสร้างทริปใหม่แยกกันได้')+' การสร้างใหม่จะไม่ลบอะไรจากถังขยะ',
       buttons: [
-        { label: isEn ? 'Restore the old trip' : 'กู้คืนทริปเดิม', kind: 'primary', onClick: () => restoreTrashedTrip(latest.id) },
-        { label: isEn ? 'Create new (delete old for good)' : 'สร้างใหม่ (ลบอันเก่าถาวร)', kind: 'danger',
-          onClick: () => createTripNow(val, matches.map(m => m.id), template) },
-        { label: isEn ? 'Cancel' : 'ยกเลิก', kind: 'plain' }
+        { label: en?'Create new and keep trash':'สร้างใหม่และเก็บทริปเดิมไว้', kind:'primary', onClick:()=>createTripNow(val,template) },
+        { label: en?(one?'Restore the old trip':'Open Trash'):(one?'กู้คืนทริปเดิม':'เปิดถังขยะ'), kind:'plain',
+          onClick:()=>one?restoreTrashedTrip(one.id):openTrash() },
+        { label: en?'Cancel':'ยกเลิก', kind:'plain' }
       ]
     });
   }
@@ -12769,7 +12905,7 @@ function settlementRowsSignature(rows) {
       closeModal('inputModal');
       const trashMatch=myTripList(appState?.trash).filter(x=>normalName(x.name)===normalName(val));
       if(trashMatch.length){askTrashMatch(val,trashMatch,template);return;}
-      createTripNow(val,null,template);
+      createTripNow(val,template);
     };
     submit.disabled=false;
     submit.onclick=save;
@@ -12778,7 +12914,7 @@ function settlementRowsSignature(rows) {
   }
 
   let creatingTripNow=false;
-  function createTripNow(val, discardTrashIds, template) {
+  function createTripNow(val, template) {
     if(creatingTripNow)return;
     creatingTripNow=true;
     const fromOnboarding = (() => {
@@ -12790,7 +12926,7 @@ function settlementRowsSignature(rows) {
     const MIN_LOADING_MS = 1000;   // โชว์หน้าโหลดอย่างน้อย ~1 วินาที แม้โหลดเสร็จเร็ว (กันกะพริบ ให้รู้สึกว่ากำลังเตรียมทริปจริง)
     const startedAt = window._appLoadingShownAt || Date.now();
     let entered=false;
-    const creating=callBackend('addTrip', [val, null, discardTrashIds || null, template??null], res => {
+    const creating=callBackend('addTrip', [val, null, null, template??null], res => {
       // Invalidate old boot/refresh reads before entering the newly created trip.
       screenTripRequest++;
       appState = res;
@@ -13152,6 +13288,17 @@ function settlementRowsSignature(rows) {
     const normalized=String(raw||'').trim().toUpperCase().replace(/[\s-]/g,'');
     return /^[A-Z]{6}$/.test(normalized)?{id:null,secret:normalized.slice(0,3)+'-'+normalized.slice(3)}:null;
   }
+  function inviteJoinErrorText(error, alreadyKnown=false){
+    const msg=zchatCopy;
+    if(error?.code==='rate')return msg('ลองหลายครั้งเกินไป รอสักครู่','Too many attempts. Try again shortly.');
+    if(error?.code==='invite')return alreadyKnown
+      ?msg('โค้ดนี้ใช้เปิดทริปนี้ไม่ได้','This code cannot open this trip.')
+      :msg('โค้ดไม่ถูกต้องหรือใช้ไม่ได้แล้ว','This invite code is invalid or no longer works.');
+    if(error?.code==='limit')return msg('ทริปนี้มีสมาชิกเต็มแล้ว','This trip has reached its member limit.');
+    if(error?.code==='auth')return msg('ยังยืนยันเครื่องนี้ไม่ได้ ลองใหม่อีกครั้ง','Could not verify this device. Try again.');
+    if(!isOnline()||error?.code==='offline')return msg('ต่ออินเทอร์เน็ตแล้วลองโค้ดเดิมอีกครั้ง','Connect to the internet and retry the same code.');
+    return msg('ยังเปิดทริปไม่ได้ ลองโค้ดเดิมอีกครั้ง','Could not open the trip yet. Try the same code again.');
+  }
   function openTripInvite(create=false){
     const row=create?screenTrip(appState):null, openId=row?.id;
     const msg=(th,en)=>zchatCopy(th,en);
@@ -13221,9 +13368,9 @@ function settlementRowsSignature(rows) {
         if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
         cacheTripInvite(target.id,uid,grant.version,entered.secret);
         rememberMyTrip(target.id);
-        closeModal('inputModal');resetTripFormBeforeSwitch();
-        loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true});
-      }catch(e){if(live())status.textContent=e?.code==='rate'?msg('ลองหลายครั้งเกินไป รอสักครู่','Too many attempts. Try again shortly.'):create?msg('ยังสร้างโค้ดไม่ได้','Could not create invite.'):msg('โค้ดไม่ถูกต้องหรือใช้ไม่ได้แล้ว','This invite code is invalid or no longer works.');}
+        closeModal('inputModal');
+        openTripAfterDraftCheck(target.id,{pickedScreenTrip:true,showLoading:true});
+      }catch(e){if(live())status.textContent=create?msg('ยังสร้างโค้ดไม่ได้','Could not create invite.'):inviteJoinErrorText(e);}
       finally {if(live())submit.disabled=!owner;}
     }
     submit.textContent=create?msg('สร้างโค้ดใหม่','Generate new code'):msg('เข้าทริป','Join trip');
@@ -13318,9 +13465,7 @@ function settlementRowsSignature(rows) {
       closeScreenPinGate();
       loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true});
     }catch(e){
-      if(screenPinGate===gate)error.textContent=e?.code==='rate'
-        ?zchatCopy('ลองหลายครั้งเกินไป รอสักครู่','Too many attempts. Try again shortly.')
-        :zchatCopy('โค้ดนี้ใช้เปิดทริปนี้ไม่ได้','This code cannot open this trip.');
+      if(screenPinGate===gate)error.textContent=inviteJoinErrorText(e,true);
     }finally{inviteGateBusy(gate,false);}
   }
   async function enableKnownInviteTrip(){
@@ -13522,6 +13667,11 @@ function settlementRowsSignature(rows) {
   // Only the configured, trip-authorized provider may serve private photo bytes.
   // A chat row carries dimensions and an opaque reference, never a URL or file bytes.
   const zphotoDrafts=new Map(), zphotoPicking=new Set();
+  window.__zplitzHasUnsentPhoto=()=>zphotoDrafts.size>0||zphotoPicking.size>0;
+  window.addEventListener('beforeunload',event=>{
+    if(!window.__zplitzHasUnsentPhoto())return;
+    event.preventDefault();event.returnValue='';
+  });
   const zphotoLimit=420*1024;
   let zphotoRender=null, zphotoViewerUrl=null, zphotoChooseScope=null;
   function zphotoMedia(value) {
@@ -13536,17 +13686,28 @@ function settlementRowsSignature(rows) {
     try { return p?.available(trip)===true && typeof p.upload==='function' && typeof p.read==='function' ? p : null; }
     catch { return null; }
   }
+  function zphotoDraftScope(trip){
+    const uid=zphotoAuthUid(), pin=screenPinRecord(screenTrip(appState,trip)?.screenPin);
+    return uid&&pin?.v===2?JSON.stringify([String(trip),uid,pin.salt]):null;
+  }
+  function zphotoDraftForTrip(trip){
+    const draft=zphotoDrafts.get(trip),scope=zphotoDraftScope(trip);
+    if(!draft||!scope||String(trip)!==String(appState.activeTripId)||!tripChatAccess())return null;
+    if(draft.scope!==scope){dropZPhotoDraft(trip,draft);return null;}
+    return draft;
+  }
   function paintZPhotoDraft() {
     const trip=tripChatDraftId, p=trip && zphotoProvider(trip);
     const button=tc('zphotoChoose'), file=tc('zphotoFile'), holder=tc('zphotoDraft');
     if(!button || !file || !holder)return;
-    const d=zphotoDrafts.get(trip), busy=!!tripChatWatch?.busy;
+    let d=zphotoDraftForTrip(trip);const busy=!!tripChatWatch?.busy;
     const uid=zphotoAuthUid(),pin=screenPinRecord(screenTrip(appState,trip)?.screenPin);
     const marker=pin?.v===2?pin.salt:null;
     const scope=uid && marker && trip===String(appState.activeTripId) && tripChatAccess()
       ? JSON.stringify([trip,uid,marker]) : null;
     const access=zphotoAccess.get(trip), pending=zphotoAccessLoads.get(trip);
     const denied=!!access && access.uid===uid && access.marker===marker && (access.allowed!==true || access.version!==marker);
+    if(denied&&d){dropZPhotoDraft(trip,d);d=null;}
     if(!scope || denied)zphotoChooseScope=null;
     else if(p)zphotoChooseScope=scope;
     else if(zphotoChooseScope!==scope)zphotoChooseScope=null;
@@ -13567,7 +13728,7 @@ function settlementRowsSignature(rows) {
       image.src=d.url;
       const state=tripChatEl('span','zphoto-draft-label',d.uploading
         ? zchatCopy('กำลังอัปโหลดรูป…','Uploading photo…')
-        : zchatCopy('พร้อมส่งรูป','Photo ready'));
+        : zchatCopy('ยังไม่ส่ง · อย่าเพิ่งปิดแอป','Not yet sent · keep the app open'));
       state.setAttribute('role','status');
       const x=tripChatEl('button','zphoto-remove','×');x.type='button';x.disabled=busy;
       x.ariaLabel=zchatCopy('เอารูปออก','Remove photo');
@@ -13604,18 +13765,20 @@ function settlementRowsSignature(rows) {
     const choose=tc('zphotoChoose'),input=tc('zphotoFile');
     choose?.addEventListener('click',()=>{
       if(choose.disabled || !tripChatAccess() || !zphotoProvider(tripChatDraftId))return;
+      if(!zphotoDrafts.has(tripChatDraftId)&&zphotoDrafts.size>=3)
+        return showToast(zchatCopy('มีรูปค้างส่ง 3 ทริปแล้ว ส่งหรือเอารูปเดิมออกก่อน','There are photos waiting in three trips. Send or remove one first.'),'info');
       input.dataset.trip=tripChatDraftId;
       input.click();
     });
     input?.addEventListener('change',async()=>{
-      const trip=input.dataset.trip, [file]=input.files;
-      if(!file || !tripChatAccess() || trip!==tripChatDraftId || !zphotoProvider(trip) || zphotoPicking.has(trip))return;
+      const trip=input.dataset.trip, [file]=input.files,scope=zphotoDraftScope(trip),uid=zphotoAuthUid();
+      if(!file || !scope || !tripChatAccess() || trip!==tripChatDraftId || !zphotoProvider(trip) || zphotoPicking.has(trip))return;
       zphotoPicking.add(trip);paintTripChatIdentity();
       try {
         const d=await prepareZPhoto(file);
-        if(trip!==tripChatDraftId || !tripChatTabOpen() || !tripChatAccess() || !zphotoProvider(trip))return;
+        if(zphotoDraftScope(trip)!==scope || (trip===tripChatDraftId && !tripChatAccess()))return;
         if(zphotoDrafts.has(trip))dropZPhotoDraft(trip,zphotoDrafts.get(trip));
-        zphotoDrafts.set(trip,{...d,url:URL.createObjectURL(d.blob),uploading:false,key:crypto.randomUUID()});
+        zphotoDrafts.set(trip,{...d,scope,uid,url:URL.createObjectURL(d.blob),uploading:false,key:crypto.randomUUID()});
       } catch {
         if(trip===tripChatDraftId && tripChatTabOpen())showToast(zchatCopy(
           'เปิดรูปนี้ไม่ได้ ลองเลือกรูป JPEG ที่เล็กลง','Could not open this image. Try a smaller JPEG.'),'info');
@@ -14540,7 +14703,7 @@ function settlementRowsSignature(rows) {
     if(!btn)return;
     btn.hidden=!!who;
     const card=tripChatCardDrafts.get(tripChatDraftId);
-    const photo=zphotoDrafts.get(tripChatDraftId);
+    const photo=zphotoDraftForTrip(tripChatDraftId);
     const needReplyText=card?.kind==='reply' && !tc('zchatDraft')?.value.trim() && !photo;
     tc('zchatSend').disabled=!who || !!tripChatPhase || !tripChatWatch?.ref || !!tripChatWatch?.busy || needReplyText ||
       zphotoPicking.has(tripChatDraftId) || (!!photo && !zphotoProvider(tripChatDraftId));
@@ -14606,7 +14769,6 @@ function settlementRowsSignature(rows) {
     clearZPhotoViews();
     const photoSetup=tc('zphotoAccess');
     if(photoSetup?.open && (photoSetup.dataset.source!=='settings' || !zphotoSetupEntry(photoSetup.dataset.trip,'settings')))photoSetup.close();
-    if(w && String(appState.activeTripId)!==w.id && zphotoDrafts.has(w.id))dropZPhotoDraft(w.id,zphotoDrafts.get(w.id));
     if(w?.query && w.cb)w.query.off('value',w.cb);
     if(w?.noticeTimer)clearTimeout(w.noticeTimer);
     if(w?.noticeToast)dismissToast(w.noticeToast);
@@ -16000,7 +16162,7 @@ function settlementRowsSignature(rows) {
     if(!isOnline() || !w?.ref || w.busy || tripChatPhase || typed.length>1000 || !tripChatTabOpen() || !tripChatAccess() ||
         w.id!==String(appState.activeTripId) || w.id!==tripChatDraftId)return;
     const card=tripChatCardDrafts.get(w.id);
-    const picture=zphotoDrafts.get(w.id), provider=picture && zphotoProvider(w.id);
+    const picture=zphotoDraftForTrip(w.id), provider=picture && zphotoProvider(w.id);
     if(zphotoPicking.has(w.id) || (picture && !provider))return;
     if(!typed && !picture && (!card || card.kind==='reply'))return;
     const member=tripChatMember();
@@ -16747,14 +16909,9 @@ function settlementRowsSignature(rows) {
     }catch(error){if([401,403].includes(error.status))zpushPersist(state,{enabled:false});}
     finally{zpushInFlight.delete(state.key);zpushPaint();}
   }
-  const zpushDelay=ms=>new Promise(r=>setTimeout(r,ms));
   function zpushReportMessage(w,id){
-    if(!zpushRoot||!w?.id||!w.uid||!/^[\w-]{20}$/.test(id||''))return;
-    if(screenPinRecord(screenTrip(appState,w.id)?.screenPin)?.v!==2)return;
-    if(zpushPending.has(id)||zpushPending.size>=12)return;
-    const pending={id,trip:w.id,uid:w.uid,expires:Date.now()+95000,running:false,next:0,attempts:0};
-    zpushPending.set(id,pending);
-    void zpushFlush();
+    if(!zpushRoot||!w?.id||!w.uid||!/^[\w-]{20}$/.test(id||'')||screenPinRecord(screenTrip(appState,w.id)?.screenPin)?.v!==2)return;
+    zpushQueueEvent(w.id,id,w.uid,false);
   }
   const zledgerIdRE=/^(?:\d{13}_[A-Za-z0-9]{1,12}|(?:mix|pay)_[A-Za-z0-9_-]{1,92})$/;
   const zledgerMemberRE=/^[A-Za-z0-9_-]{1,100}$/;
@@ -16765,10 +16922,7 @@ function settlementRowsSignature(rows) {
   }
   function zpushReportLedger(trip,id,uid){
     if(!zledgerSource(trip)||!uid||!zledgerIdRE.test(id)||id.endsWith('_pool'))return;
-    const key='ledger:'+id;
-    if(zpushPending.has(key)||zpushPending.size>=12)return;
-    zpushPending.set(key,{key,id,trip:String(trip),uid,ledger:true,expires:Date.now()+95000,running:false,next:0,attempts:0});
-    void zpushFlush();
+    zpushQueueEvent(trip,id,uid,true);
   }
   function zledgerState(){
     const trip=tcTrip();
@@ -16925,27 +17079,73 @@ function settlementRowsSignature(rows) {
       if(zledgerMatches(state,false)&&!zledgerMatches(state)&&zledgerState()?.local)void zledgerRefresh(true);
     }
   }
+  const zpushOutboxPrefix='zplitz_notice_job_v1:', zpushOutboxLimit=48, zpushOutboxTTL=95000;
+  function zpushQueueKey(trip,id,uid,ledger){return zpushOutboxPrefix+[uid,trip,ledger?'l':'c',id].join(':');}
+  function zpushValidJob(job,uid,now=Date.now()){
+    return job?.uid===uid && /^[A-Za-z0-9_-]{1,128}$/.test(uid||'') && /^[A-Za-z0-9_-]{1,100}$/.test(job.trip||'') &&
+      (job.ledger===true?zledgerIdRE.test(job.id)&&!job.id.endsWith('_pool'):job.ledger===false&&/^[\w-]{20}$/.test(job.id||'')) &&
+      Number.isSafeInteger(job.expires)&&job.expires>now&&job.expires<=now+zpushOutboxTTL&&
+      Number.isSafeInteger(job.next)&&job.next>=0&&job.next<=job.expires&&Number.isInteger(job.attempts)&&job.attempts>=0&&job.attempts<=3;
+  }
+  function zpushSaveJob(job){
+    const {uid,trip,id,ledger,expires,next,attempts}=job;
+    try{localStorage.setItem(job.key,JSON.stringify({uid,trip,id,ledger,expires,next,attempts}));}catch{}
+  }
+  function zpushForgetJob(job){zpushPending.delete(job.key);try{localStorage.removeItem(job.key);}catch{}}
+  function zpushRestoreJobs(uid){
+    const now=Date.now(), keys=[];
+    for(const job of zpushPending.values())if(job.expires<=now)zpushForgetJob(job);else if(job.uid!==uid)zpushPending.delete(job.key);
+    try{
+      for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith(zpushOutboxPrefix))keys.push(key);}
+      for(const key of keys){
+        let job;try{job=JSON.parse(localStorage.getItem(key));}catch{}
+        if(!job||!Number.isSafeInteger(job.expires)||job.expires<=now||job.expires>now+zpushOutboxTTL){localStorage.removeItem(key);continue;}
+        if(job.uid!==uid)continue;
+        if(!zpushValidJob(job,uid,now)||key!==zpushQueueKey(job.trip,job.id,uid,job.ledger)){localStorage.removeItem(key);continue;}
+        if(!zpushPending.has(key))zpushPending.set(key,{...job,key,running:false});
+      }
+    }catch{}
+    const overflow=zpushPending.size-zpushOutboxLimit;
+    if(overflow>0)Array.from(zpushPending.values()).filter(j=>!j.running).sort((a,b)=>a.expires-b.expires).slice(0,overflow).forEach(zpushForgetJob);
+  }
+  function zpushQueueEvent(trip,id,uid,ledger){
+    if(zphotoAuthUid()!==uid)return;
+    zpushRestoreJobs(uid);
+    const key=zpushQueueKey(String(trip),id,uid,ledger);
+    if(zpushPending.has(key)||zpushPending.size>=zpushOutboxLimit)return;
+    const job={key,id,trip:String(trip),uid,ledger,expires:Date.now()+zpushOutboxTTL,running:false,next:0,attempts:0};
+    if(!zpushValidJob(job,uid))return;
+    zpushPending.set(key,job);zpushSaveJob(job);void zpushFlush();
+  }
+  let zpushNextRetryTimer;
   async function zpushSendEvent(job){
-    const key=job.key||job.id;
-    if(job.running||job.next>Date.now())return;
-    if(job.expires<=Date.now()){zpushPending.delete(key);return;}
-    if(!isOnline())return;
+    if(job.running||job.next>Date.now()||!isOnline())return;
     const user=firebase.auth().currentUser;
-    if(!user||user.uid!==job.uid){zpushPending.delete(key);return;}
-    job.running=true;job.attempts++;
+    if(!user||user.uid!==job.uid||!zpushValidJob(job,user.uid)||!screenTrip(appState,job.trip))return;
+    job.running=true;
     try{
       const token=await user.getIdToken();
-      if(firebase.auth().currentUser?.uid!==job.uid){zpushPending.delete(key);return;}
+      if(zphotoAuthUid()!==job.uid||job.expires<=Date.now())return;
       await zpushFetch(job.ledger?'/v1/ledger-event':'/v1/chat-event','POST',{trip:job.trip,id:job.id,token},true);
-      zpushPending.delete(key);
+      zpushForgetJob(job);
     }catch(e){
-      if([400,401,403,404,409,422].includes(e.status)||job.attempts>=3){zpushPending.delete(key);return;}
-      const delay=job.attempts===1?7500:19000;
-      job.next=Date.now()+delay;
-      void zpushDelay(delay).then(zpushFlush);
+      job.attempts++;
+      if([400,401,403,404,409,422].includes(e.status)||job.attempts>=3||job.expires<=Date.now()){zpushForgetJob(job);return;}
+      job.next=Math.min(job.expires,Date.now()+(job.attempts===1?7500:19000));zpushSaveJob(job);
     }finally{job.running=false;}
   }
-  function zpushFlush(){return Promise.all(Array.from(zpushPending.values(),zpushSendEvent));}
+  async function zpushFlush(){
+    const uid=zphotoAuthUid();if(!uid||!zpushRoot)return;
+    zpushRestoreJobs(uid);
+    const now=Date.now(), jobs=Array.from(zpushPending.values()), ready=jobs.filter(j=>!j.running&&j.next<=now&&screenTrip(appState,j.trip));
+    const slots=Math.max(0,6-jobs.filter(j=>j.running).length);
+    await Promise.all(ready.slice(0,slots).map(zpushSendEvent));
+    clearTimeout(zpushNextRetryTimer);
+    const end=Date.now(), remaining=Array.from(zpushPending.values()).filter(j=>!j.running&&screenTrip(appState,j.trip));
+    const next=Math.min(...remaining.filter(j=>j.next>end).map(j=>j.next));
+    if(isOnline()&&slots>0&&remaining.some(j=>j.next<=end))zpushNextRetryTimer=setTimeout(zpushFlush,100);
+    else if(Number.isFinite(next))zpushNextRetryTimer=setTimeout(zpushFlush,next-end+10);
+  }
   function zpushScope(id){
     if(!zpushHashes.has(id)){
       if(zpushHashes.size>64)zpushHashes.clear();
@@ -16982,9 +17182,7 @@ function settlementRowsSignature(rows) {
     if(!trip||!tripChatEnabled(trip))return;
     const id=String(trip.id);
     if(id===String(appState.activeTripId)&&tripChatAccess(trip)){openTripChatFromNav();return;}
-    zpushNavigate=id;
-    resetTripFormBeforeSwitch();
-    loadInitialData(id,{showLoading:true});
+    openTripAfterDraftCheck(id,{showLoading:true},()=>{zpushNavigate=id;});
   }
   function zledgerHistory(target){
     if(target.trip!==String(appState.activeTripId)||!screenUnlocked(tcTrip())||screenPinGate||screenPinSetup)return false;
@@ -17011,11 +17209,10 @@ function settlementRowsSignature(rows) {
     if(fromHash)history.replaceState(history.state,'',location.pathname+location.search);
     const target={trip:String(trip.id),id:data.id};
     if(zledgerHistory(target))return;
-    zledgerNavigate=target;
-    resetTripFormBeforeSwitch();
-    loadInitialData(target.trip,{showLoading:true});
+    openTripAfterDraftCheck(target.trip,{showLoading:true},()=>{zledgerNavigate=target;});
   }
   function zpushAfterTripLoad(){
+    void zpushFlush();
     if(zledgerNavigate&&zledgerHistory(zledgerNavigate))zledgerNavigate=null;
     else if(!zledgerNavigate&&location.hash.startsWith('#zledger-'))void zledgerOpenNotice().catch(()=>{});
     void zledgerRefresh();
@@ -17141,6 +17338,64 @@ function settlementRowsSignature(rows) {
   const planYMD = d => d.getFullYear() + '-' + planPad(d.getMonth() + 1) + '-' + planPad(d.getDate());
   const planDate = ymd => { const p = String(ymd).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); };
   const planIdSafe = id => String(id == null ? '' : id).replace(/[^A-Za-z0-9_-]/g, '');
+  const planZoneFormats=new Map();
+  function planZoneValid(zone){
+    if(typeof zone!=='string'||zone.length>80||!(/^(?:UTC|[A-Za-z][A-Za-z0-9_+.-]*(?:\/[A-Za-z0-9_+.-]+)+)$/.test(zone)))return '';
+    if(!planZoneFormats.has(zone)){
+      try{
+        const f=new Intl.DateTimeFormat('en-GB-u-ca-gregory-nu-latn',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',
+          hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+        if(planZoneFormats.size>=80)planZoneFormats.clear();
+        planZoneFormats.set(zone,f);
+      }catch{return '';}
+    }
+    return zone;
+  }
+  function planClockWall(now=new Date(),zone=screenTrip(appState)?.planZone){
+    const checked=planZoneValid(zone);
+    if(checked){
+      const fields=Object.fromEntries(planZoneFormats.get(checked).formatToParts(now).map(p=>[p.type,p.value]));
+      const hour=Number(fields.hour)%24, minutes=Number(fields.minute), second=Number(fields.second);
+      return {day:fields.year+'-'+fields.month+'-'+fields.day,hm:planPad(hour)+':'+fields.minute,minutes:hour*60+minutes+second/60};
+    }
+    return {day:planYMD(now),hm:planPad(now.getHours())+':'+planPad(now.getMinutes()),minutes:now.getHours()*60+now.getMinutes()+now.getSeconds()/60};
+  }
+  function paintPlanZone(){
+    const button=document.getElementById('planZoneButton');
+    if(!button)return;
+    const zone=planZoneValid(screenTrip(appState)?.planZone);
+    button.textContent=zchatCopy('เวลาแผน: ','Plan time: ')+(zone||zchatCopy('ตามเครื่อง','Device time'));
+  }
+  function openPlanZone(){
+    const trip=screenTrip(appState);
+    if(!trip||!appState.hasPlan)return;
+    const id=String(trip.id), current=planZoneValid(trip.planZone);
+    const fallback=['UTC','Asia/Bangkok','Asia/Tokyo','Asia/Seoul','Asia/Singapore','Asia/Hong_Kong','Asia/Taipei','Asia/Ho_Chi_Minh',
+      'Australia/Sydney','Pacific/Auckland','Europe/London','Europe/Paris','America/Los_Angeles','America/New_York'];
+    const zones=[...new Set([current,Intl.DateTimeFormat().resolvedOptions().timeZone,...fallback,...(Intl.supportedValuesOf?.('timeZone')||[])])]
+      .filter(z=>planZoneValid(z)).sort();
+    document.getElementById('inputModalTitle').textContent=zchatCopy('เขตเวลาของแผน','Itinerary time zone');
+    document.getElementById('inputModalBody').innerHTML=`<label for="planZoneSelect" class="text-sm text-main">${zchatCopy('เลือกเขตเวลา','Choose a time zone')}</label>
+      <select id="planZoneSelect" class="w-full py-2 px-3 input-themed rounded-lg">
+        <option value="">${zchatCopy('ตามเวลาของเครื่อง','Use device time')}</option>
+        ${zones.map(z=>`<option value="${escapeHtml(z)}">${escapeHtml(z.replaceAll('_',' '))}</option>`).join('')}
+      </select><p class="text-xs text-soft">${zchatCopy('ใช้กำหนดจุดบอกเวลาปัจจุบัน เวลาในรายการเดิมไม่เปลี่ยน','Sets the current-time marker. Existing stop times stay the same.')}</p>`;
+    const select=document.getElementById('planZoneSelect'), save=document.getElementById('inputModalSubmit');
+    select.value=current;
+    save.textContent=zchatCopy('บันทึก','Save');
+    save.disabled=false;
+    save.onclick=()=>{
+      if(String(appState.activeTripId)!==id)return;
+      const zone=planZoneValid(select.value);
+      closeModal('inputModal');
+      if(zone===current)return;
+      callBackend('setTripPlanZone',[id,zone],res=>{
+        if(String(appState.activeTripId)!==id||String(res?.activeTripId)!==id)return;
+        appState=res;updateAllUI();
+      });
+    };
+    toggleModal('inputModal',true);
+  }
   function sortPlan(list) {
     return (list || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) ||
       ((a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0) || (String(a.id) < String(b.id) ? -1 : 1));
@@ -17295,12 +17550,13 @@ function settlementRowsSignature(rows) {
   }
   function refreshPlanClock(now=new Date(),snap=false){
     if(!planViewIsActive()||document.hidden)return;
-    const dayKey=planYMD(now), box=document.getElementById('planTimeline');
+    const clock=planClockWall(now);
+    const dayKey=clock.day, box=document.getElementById('planTimeline');
     if(!box)return;
     if(planClockRenderedDay&&planClockRenderedDay!==dayKey){renderPlan();return;}
     const day=box.querySelector('.plan-day.today');
     if(!day||day.dataset.date!==dayKey)return;
-    const hm=planPad(now.getHours())+':'+planPad(now.getMinutes());
+    const hm=clock.hm;
     const rows=Array.from(day.querySelectorAll('.plan-item'));
     const anchors=rows.filter(row=>planClockTimeRE.test(row.dataset.planTime||'')).map(row=>{
       const [h,m]=row.dataset.planTime.split(':').map(Number);
@@ -17308,7 +17564,7 @@ function settlementRowsSignature(rows) {
     });
     const marker=day.querySelector('.plan-now-marker'), label=day.querySelector('.plan-now-label');
     if(!marker||!label)return;
-    const at=timeOnPlanRail(anchors,now.getHours()*60+now.getMinutes()+now.getSeconds()/60);
+    const at=timeOnPlanRail(anchors,clock.minutes);
     // The clock badge can wrap the actions onto another line. Settle that layout before reading the rail.
     if(at){
       const en=getLang()==='en';
@@ -17365,7 +17621,9 @@ function settlementRowsSignature(rows) {
     if (!box) return;
     const en = getLang() === 'en', locale = en ? 'en-US' : 'th-TH';
     const items = sortPlan((appState && appState.plan) || []);
-    planClockRenderedDay=planYMD(new Date());planClockMinute='';
+    const clock=planClockWall();
+    paintPlanZone();
+    planClockRenderedDay=clock.day;planClockMinute='';
     if (!items.length) {
       stopPlanClock();
       box.innerHTML = `<div class="text-center py-12 px-6 surface rounded-2xl border border-themed">
@@ -17375,7 +17633,7 @@ function settlementRowsSignature(rows) {
         <button onclick="openPlanModal()" class="px-4 py-2 rounded-full text-sm font-semibold" style="background: var(--primary); color: var(--primary-text);">${en ? '+ Add first stop' : '+ เพิ่มจุดแรก'}</button></div>`;
       return;
     }
-    const now = new Date(), today = planYMD(now), nowHM = planPad(now.getHours()) + ':' + planPad(now.getMinutes());
+    const today=clock.day, nowHM=clock.hm;
     const checked = readPlanCheckIns(appState.activeTripId);
     const nextItem = items.find(it => !checked.has(String(it.id)) &&
       (it.date > today || (it.date === today && (!it.time || it.time >= nowHM))));
@@ -17926,7 +18184,7 @@ function settlementRowsSignature(rows) {
     const en = getLang() === 'en';
     const cur = id ? ((appState.plan || []).find(p => String(p.id) === String(id))) : null;
     const items = sortPlan(appState.plan || []);
-    const defDate = cur ? cur.date : (presetDate || (items.length ? items[items.length - 1].date : planYMD(new Date())));
+    const defDate = cur ? cur.date : (presetDate || (items.length ? items[items.length - 1].date : planClockWall().day));
     const v = x => escapeHtml(x == null ? '' : String(x));
     document.getElementById('inputModalTitle').innerText = cur ? (en ? 'Edit stop' : 'แก้ไขจุดหมาย') : (en ? 'Add stop' : 'เพิ่มจุดหมาย');
     document.getElementById('inputModalBody').innerHTML = `
@@ -18580,92 +18838,45 @@ function settlementRowsSignature(rows) {
   }
 
   function deleteRecord(id) {
-    const rec = findHistoryBill(id);
-    if (rec?.brokenMixed) return;
-    // Display-level guard against deleting the wrong repayment, not a database permission.
-    if (!canShowRepaymentActions(rec)) return;
-    if (rec?.mixedBillId && (!isOnline() || getOfflineQueue().length)) {
-      return showToast(mixedText('ต่ออินเทอร์เน็ตและรอซิงก์ก่อนลบบิลที่จ่ายร่วม','Connect and wait for syncing before deleting this bill.'));
-    }
-    const tripId = appState.activeTripId;
-    confirmAction(
-      'ลบรายการนี้?',
-      rec?.type === 'Repayment'
-        ? mixedText(`"${expenseDisplayTitle(rec)}" จะถูกลบและคำนวณยอดใหม่`,
-          `"${expenseDisplayTitle(rec)}" will be deleted and balances recalculated`)
-        : rec ? `"${rec.item}" จะถูกลบและคำนวณยอดใหม่` : 'รายการนี้จะถูกลบ',
-      () => {
-        if (appState.activeTripId !== tripId) return;
-        if (rec?.type === 'Repayment') {
-          const current = findHistoryBill(id);
-          if (current?.type !== 'Repayment' || !canShowRepaymentActions(current)) return;
-        }
-        const args = rec?.mixedBillId ? [rec.id, tripId, rec.mixedRev] : [id, tripId];
-        callBackend(rec?.mixedBillId ? 'deleteMixedPoolExpense' : 'deleteExpense', args, res => {
-          if (appState.activeTripId !== tripId) return;
-          appState = res;
-          updateAllUI();
-          // เสนอ "เลิกทำ" — เพิ่มรายการกลับด้วยข้อมูลเดิมที่เก็บไว้
-          if (rec) {
-            const en = getLang() === 'en';
-            showToastWithAction(
-              en ? 'Deleted' : 'ลบแล้ว',
-              en ? 'Undo' : 'เลิกทำ',
-              () => { if (appState.activeTripId === tripId) restoreDeletedRecord(rec); },
-              'info',{key:'undo-record:'+id,valid:()=>appState.activeTripId===tripId}
-            );
-          } else {
-            showToast('ลบสำเร็จ', 'success');
-          }
+    const rec=findHistoryBill(id), tripId=appState.activeTripId;
+    if(!rec||rec.brokenMixed||!canShowRepaymentActions(rec))return;
+    const ready=()=>isOnline()&&!tripHasQueuedChanges(tripId)&&!_syncing;
+    const notReady=()=>showToast(mixedText('ต่ออินเทอร์เน็ตและรอซิงก์ก่อนลบรายการ','Connect and finish syncing before deleting.'),'info');
+    if(!ready())return notReady();
+    confirmAction(mixedText('ลบรายการนี้?','Delete this record?'),
+      mixedText(`"${expenseDisplayTitle(rec)}" จะถูกลบและคำนวณยอดใหม่`,`"${expenseDisplayTitle(rec)}" will be deleted and balances recalculated`),()=>{
+        const current=findHistoryBill(id);
+        if(appState.activeTripId!==tripId||!current||!canShowRepaymentActions(current))return;
+        if(!ready())return notReady();
+        const args=rec.mixedBillId?[rec.id,tripId,rec.mixedRev]:[id,tripId];
+        callBackend(rec.mixedBillId?'deleteMixedPoolExpense':'deleteExpense',args,result=>{
+          if(appState.activeTripId!==tripId)return;
+          const ticket=result._deletedLedgerRecord;
+          applyLedgerChangeResult(tripId,result);
+          if(!ticket)return showToast(mixedText('ไม่พบรายการนี้ในประวัติแล้ว','This record is no longer in history.'),'info');
+          showToastWithAction(mixedText('ลบแล้ว','Deleted'),mixedText('เลิกทำ','Undo'),()=>restoreDeletedRecord(ticket),
+            'info',{key:'undo-record:'+id,valid:()=>appState.activeTripId===tripId});
         });
-      }
-    );
+      });
   }
-
-  // เพิ่มรายการที่เพิ่งลบกลับเข้าไป (undo)
-  function restoreDeletedRecord(rec) {
-    // แปลงวันที่เป็น local date (YYYY-MM-DD) ไม่ใช่ slice ISO ตรงๆ
-    // เพราะ ISO เป็น UTC จะทำให้วันที่เพี้ยน 1 วันในไทย (+7)
-    let localDate;
-    if (rec.date) {
-      const d = new Date(rec.date);
-      if (!isNaN(d.getTime())) {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const da = String(d.getDate()).padStart(2, '0');
-        localDate = `${y}-${m}-${da}`;
-      }
+  function applyLedgerChangeResult(tripId,result){
+    if(result._needsLedgerRefresh){void loadInitialData(tripId,{skipSkeletons:true,silent:true});return;}
+    delete result._deletedLedgerRecord;
+    appState=result;updateAllUI();
+  }
+  function restoreDeletedRecord(ticket){
+    const tripId=ticket?.tripId;
+    if(!tripId||appState.activeTripId!==tripId)return;
+    if(!isOnline()||tripHasQueuedChanges(tripId)||_syncing){
+      showToastWithAction(mixedText('ต่ออินเทอร์เน็ตและรอซิงก์ก่อนกู้รายการ','Connect and finish syncing before restoring.'),
+        mixedText('ลองอีกครั้ง','Retry'),()=>restoreDeletedRecord(ticket),'info',{valid:()=>appState.activeTripId===tripId});return;
     }
-    const data = {
-      tripId: appState.activeTripId,
-      type: rec.type || 'Expense',
-      payer: rec.payer,
-      item: rec.item || '',
-      category: rec.category,
-      amount: rec.amount,
-      currency: rec.currency || 'THB',
-      exchangeRate: rec.exchangeRate || 1,
-      splitDetails: rec.details || {},
-      note: rec.note || '',
-      date: localDate
-    };
-    if (data.type === 'Expense' && rec.recordedBy) data.recordedBy = rec.recordedBy;
-    if (rec.mixedBillId) {
-      if (!isOnline() || getOfflineQueue().length) return showToast(mixedText('ต่ออินเทอร์เน็ตและรอซิงก์ก่อนกู้บิล','Connect and sync before restoring.'));
-      data.id = rec.id;
-      data.prepaid = !!rec.prepaid;
-      data.mixedPoolAmount = rec.mixedPoolAmount;
-      data.mixedRateType = rec.mixedRateType;
-      data.mixedRev = newTempId();
-    }
-    callBackend(rec.mixedBillId ? 'saveMixedPoolExpense' : 'addExpense', [data], res => {
-      if (appState.activeTripId !== data.tripId) return;
-      appState = res;
-      updateAllUI();
-      showToast(getLang() === 'en' ? 'Restored' : 'กู้คืนแล้ว', 'success');
+    callBackend('restoreExpenseRecord',[ticket],result=>{
+      if(appState.activeTripId!==tripId)return;
+      applyLedgerChangeResult(tripId,result);
+      showToast(mixedText('กู้คืนแล้ว','Restored'),'success');
     });
   }
-
   function refreshParticipantDisplay() {
     for(const id of ['payer','mixedAdvancePayer','repaymentTarget']){
       const select=document.getElementById(id);
@@ -21791,8 +22002,11 @@ function settlementRowsSignature(rows) {
     closeHistorySwipeDrawer();
     if(historyTemporaryDay?.trip===trip&&historyTemporaryDay.key===day)historyTemporaryDay=null;
     const open=button.getAttribute('aria-expanded')!=='true', folded=readHistoryFolded(trip);
-    if(open)folded.delete(day);else folded.add(day);
-    saveHistoryFolded(trip,folded);setHistoryDayState(section,open);paintHistoryBulk(list);
+    if(!historySearchActive()){
+      if(open)folded.delete(day);else folded.add(day);
+      saveHistoryFolded(trip,folded);
+    }
+    setHistoryDayState(section,open);paintHistoryBulk(list);
   }
   function setAllHistoryDays(open){
     const list=document.getElementById('historyList'), trip=String(appState.activeTripId??'');
@@ -21806,7 +22020,8 @@ function settlementRowsSignature(rows) {
       if(open)folded.delete(day);else folded.add(day);
       setHistoryDayState(section,open);
     }
-    saveHistoryFolded(trip,folded);paintHistoryBulk(list);
+    if(!historySearchActive())saveHistoryFolded(trip,folded);
+    paintHistoryBulk(list);
   }
   function revealHistoryDay(row){
     const section=row?.closest('[data-history-day]'), list=section?.parentElement, trip=String(appState.activeTripId??'');
@@ -21884,6 +22099,9 @@ function settlementRowsSignature(rows) {
     </details>`;
   }
 
+  function historySearchActive(){
+    return !!document.getElementById('historySearch')?.value.trim();
+  }
   function updateHistoryUI() {
     const receipt = document.querySelector('#historyReceipt[open]');
     if (receipt && receipt.dataset.trip !== String(appState.activeTripId)) receipt.close();
@@ -21958,7 +22176,7 @@ function settlementRowsSignature(rows) {
     const folded=readHistoryFolded(trip);
     for(const [key,group] of groups){
       const dayTotal=group.rows.reduce((s,h)=>h.type==='Repayment'?s:s+(parseFloat(h.baseAmount)||0),0);
-      const open=!folded.has(key)||(historyTemporaryDay?.trip===trip&&historyTemporaryDay.key===key);
+      const open=!!query||!folded.has(key)||(historyTemporaryDay?.trip===trip&&historyTemporaryDay.key===key);
       html+=`<section class="history-day" data-history-day="${key}">
         <button type="button" class="date-divider zp-static-control" aria-expanded="${open}" aria-controls="history-items-${key}" onclick="toggleHistoryDay(this)">
           <span class="history-day-title">${escapeHtml(group.label)}</span>
@@ -23157,11 +23375,10 @@ function settlementRowsSignature(rows) {
     updateOfflineUI();
   }
 
-  // อัปเดต item แรกใน queue (เช่น เพิ่ม retries) โดยไม่เปลี่ยนลำดับ
-  function updateQueueHead(mutator) {
-    const queue = getOfflineQueue();
-    if (queue.length === 0) return;
-    mutator(queue[0]);
+  function updateQueueItem(id, mutator) {
+    const queue = getOfflineQueue(), item=queue.find(row=>row.id===id);
+    if(!item)return;
+    mutator(item);
     localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
   }
 
@@ -23209,37 +23426,89 @@ function settlementRowsSignature(rows) {
     return null;
   }
 
-  // แทนที่ทุกที่ใน queue ที่อ้าง tempId ให้เป็น realId
-  function remapQueueIds(queue, tempId, realId) {
-    if (!tempId || !realId) return;
-    const tid = String(tempId), rid = String(realId);
-    queue.forEach(item => {
-      const a = item.args || [];
-      // editExpense / addExpense: id อยู่ใน object arg แรก
-      if (item.fnName === 'editExpense' && a[0] && String(a[0].id) === tid) a[0].id = rid;
-      if (item.fnName === 'editExpense' && a[0] && String(a[0].tripId) === tid) a[0].tripId = rid;
-      // deleteExpense: [id, tripId]
-      if (item.fnName === 'deleteExpense' && String(a[0]) === tid) a[0] = rid;
-      if (item.fnName === 'deleteExpense' && String(a[1]) === tid) a[1] = rid;
-      // operations ที่อ้าง tripId เป็น arg (เมื่อ tempId เป็น trip id)
-      ['deleteTrip', 'renameTrip', 'setTripPool', 'addParticipant', 'deleteParticipant',
-       'addCategory', 'deleteCategory', 'addTopupAll', 'refundPool', 'setTripBudget', 'addPlanItem', 'editPlanItem', 'deletePlanItem', 'setTripPlan'].forEach(fn => {
-        if (item.fnName !== fn) return;
-        // tripId อยู่ตำแหน่งต่างกันแล้วแต่ฟังก์ชัน — แทนทุก element ที่ตรง tempId
-        for (let i = 0; i < a.length; i++) {
-          if (String(a[i]) === tid) a[i] = rid;
-          if (a[i] && typeof a[i] === 'object' && String(a[i].tripId) === tid) a[i].tripId = rid;
-        }
-      });
-      // addExpense ที่ตามมา อาจอ้าง tripId เดิม
-      if (item.fnName === 'addExpense' && a[0] && String(a[0].tripId) === tid) a[0].tripId = rid;
+  const queueTripArguments={
+    deleteExpense:1, deleteTrip:0, renameTrip:0, setTripPool:0, addParticipant:1,deleteParticipant:1,
+    addCategory:2, deleteCategory:1, addTopupAll:0, refundPool:0, setTripBudget:0,
+    addPlanItem:0, editPlanItem:0, deletePlanItem:0, setTripPlan:0, setTripPlanZone:0, restoreTrip:0, purgeTrash:0,
+    deleteMixedPoolExpense:1, editParticipant:0, editCategory:5, reorderTripCategories:0,
+    setSettlementLock:0, markLockedSettlementPaid:0, closeCompletedSettlementLock:0, setTripChat:0
+  };
+  const queueDraftId = value => typeof value==='string' && value.startsWith('off_');
+  function queueTripOf(item) {
+    const a=item.args||[];
+    if(item.fnName==='addTrip')return tempIdOfItem(item)||'create:'+item.id;
+    const raw=['addExpense','editExpense','saveMixedPoolExpense','addConfirmedPoolExpense','editConfirmedPoolExpense','restoreExpenseRecord'].includes(item.fnName)?a[0]?.tripId:a[queueTripArguments[item.fnName]];
+    return raw==null?null:String(raw);
+  }
+  function tripHasQueuedChanges(id=appState?.activeTripId){
+    return getOfflineQueue().some(item=>{
+      const trip=queueTripOf(item);
+      return !trip||String(id??'')===trip;
     });
-    // remap appState/cache ที่ค้างอยู่ด้วย (รายการ optimistic ที่ id ยังเป็น temp)
-    try {
-      if (appState && appState.history) {
-        appState.history.forEach(h => { if (String(h.id) === tid) h.id = rid; });
+  }
+  function queueRecordOf(item){
+    const a=item.args||[];
+    if(['editExpense','saveMixedPoolExpense','editConfirmedPoolExpense','restoreExpenseRecord'].includes(item.fnName))return a[0]?.id;
+    if(['deleteExpense','deleteMixedPoolExpense'].includes(item.fnName))return a[0];
+    return null;
+  }
+  function queueDependsOn(item, id) {
+    return !!id&&item.fnName!=='addTrip'&&(queueTripOf(item)===id||String(queueRecordOf(item))===id);
+  }
+  function remapQueueIds(queue, tempId, realId) {
+    const tid=String(tempId), rid=String(realId);
+    for(const item of queue){
+      const a=item.args||[];
+      if(queueTripOf(item)===tid&&item.fnName!=='addTrip'){
+        if(['addExpense','editExpense','saveMixedPoolExpense','addConfirmedPoolExpense','editConfirmedPoolExpense'].includes(item.fnName))a[0].tripId=rid;
+        else a[queueTripArguments[item.fnName]]=rid;
       }
-    } catch (e) {}
+      if(String(queueRecordOf(item))===tid){
+        if(['editExpense','saveMixedPoolExpense','editConfirmedPoolExpense'].includes(item.fnName))a[0].id=rid;
+        else if(item.fnName==='deleteExpense')a[0]=rid;
+      }
+    }
+  }
+  function queueReplayChoice(queue, dead, skipped, now=Date.now()){
+    const blocked=new Set(dead.map(queueTripOf)), laneSeen=new Set(), creations=new Set(
+      [...dead,...queue].map(tempIdOfItem).filter(Boolean));
+    let nextAt=Infinity;
+    for(const item of queue){
+      const lane=queueTripOf(item)||'invalid:'+item.id;
+      if(item.fnName!=='addTrip'&&queueDraftId(lane)&&creations.has(lane))continue;
+      if(laneSeen.has(lane))continue;
+      laneSeen.add(lane);
+      if(blocked.has(lane)||skipped.has(lane))continue;
+      const retryAt=Number(item.retryAt)||0;
+      if(retryAt>now){nextAt=Math.min(retryAt,nextAt);continue;}
+      if(item.fnName!=='addTrip'){
+        const trip=queueTripOf(item), refs=[trip,queueRecordOf(item)].filter(queueDraftId);
+        if(!trip || refs.some(id=>!creations.has(id)))return {item,lane,orphan:true,nextAt};
+        if(refs.length)continue; // Queue never sends off-device targets.
+      }
+      return {item,lane,nextAt};
+    }
+    return {nextAt};
+  }
+  function queueFailureReason(error){
+    const code=String(error?.tripCreateReason||error?.code||'').toLowerCase();
+    if(code==='zplitz-topup-review')return 'topup-review';
+    const msg=String(error?.message||'').toLowerCase();
+    if(['auth','permission-denied','permission_denied','forbidden','unauthenticated'].includes(code)||
+      /permission.denied|unauthorized|forbidden|\bhttp[^0-9]*40[13]\b/.test(msg))return 'auth';
+    if(['rate','limit','resource-exhausted','too-many-requests'].includes(code)||
+      /\bhttp[^0-9]*429\b|too many requests|quota/.test(msg))return 'limit';
+    if(['network','unavailable','timeout','deadline-exceeded','disconnected'].includes(code)||
+      /failed to fetch|network|timed? ?out|disconnect|\bhttp[^0-9]*5[0-9]{2}\b/.test(msg))return 'network';
+    return 'unknown';
+  }
+  function queueFailureText(reason){
+    if(reason==='topup-review')return zchatCopy('ตรวจรายชื่อก่อนบันทึกเติมกองกลางใหม่','Review the member list before entering a new top-up.');
+    if(reason==='auth')return zchatCopy('ยังไม่ได้รับอนุญาตให้ซิงก์ทริปนี้','This device is not authorized to sync this trip.');
+    if(reason==='network')return zchatCopy('ยังติดต่อเซิร์ฟเวอร์ไม่ได้ ข้อมูลยังอยู่ในเครื่อง','The server is unavailable. Your changes are still on this device.');
+    if(reason==='limit')return zchatCopy('ถึงขีดจำกัดชั่วคราว ข้อมูลยังอยู่ในเครื่อง','Temporarily rate limited. Your changes are still on this device.');
+    if(reason==='dependency')return zchatCopy('ต้องกู้รายการต้นทางก่อนส่งขึ้นเซิร์ฟเวอร์','Recover the original local item before syncing this change.');
+    return zchatCopy('ยังซิงก์ไม่สำเร็จ ข้อมูลยังอยู่ในเครื่อง','Could not sync. Your changes are still on this device.');
   }
 
   // Local UI only: use fixed labels, not service payloads, tokens, or raw errors.
@@ -23258,27 +23527,42 @@ function settlementRowsSignature(rows) {
     if(!failed&&!queued)return null;
     return {reason:failed?.tripCreateReason||queued?.tripCreateReason||(failed?'unknown':'')};
   }
+  function requeueDeadLetters(ids){
+    const dead=getDeadLetter(), queue=getOfflineQueue(), queued=new Set(queue.map(row=>row.id));
+    const restored=dead.filter(row=>ids.has(row.id));
+    const retries=restored.filter(row=>!queued.has(row.id)).map(({deadReason,deadAt,syncReason,tripCreateReason,retryAt,...row})=>({...row,retries:0}));
+    // Keep original per-trip order, with restored original writes before later
+    // queued writes even when both have the same millisecond timestamp.
+    const next=[...retries,...queue].sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0));
+    // Older pending rows may be missing a timestamp. Their known creator still goes first.
+    for(const creator of retries){
+      const draft=tempIdOfItem(creator);
+      if(!draft)continue;
+      const first=next.findIndex(row=>queueDependsOn(row,draft)), at=next.indexOf(creator);
+      if(first>=0&&first<at)next.splice(first,0,next.splice(at,1)[0]);
+    }
+    localStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify(next));
+    localStorage.setItem(DEAD_LETTER_KEY,JSON.stringify(dead.filter(row=>!ids.has(row.id))));
+    updateDeadLetterUI();
+  }
   async function retryTripCreation(id){
     if(!isOnline()||_syncing)return;
-    const dead=getDeadLetter(), queue=getOfflineQueue();
-    const match=it=>it.fnName==='addTrip' && tempIdOfItem(it)===id;
-    const failed=dead.find(match);
-    if(failed&&!queue.some(match)){
-      localStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify([{...failed,retries:0,tripCreateReason:null},...queue]));
-      localStorage.setItem(DEAD_LETTER_KEY,JSON.stringify(dead.filter(it=>it!==failed)));
-      updateDeadLetterUI();
-    }
+    const ids=new Set(getDeadLetter().filter(it=>it.fnName==='addTrip'&&tempIdOfItem(it)===id).map(it=>it.id));
+    try{if(ids.size)requeueDeadLetters(ids);}catch(_){return showToast(queueFailureText('unknown'),'error');}
+    const pending=getOfflineQueue().find(it=>it.fnName==='addTrip'&&tempIdOfItem(it)===id);
+    if(pending)updateQueueItem(pending.id,row=>{ if(row.syncReason!=='limit')row.retryAt=0; });
     _silentRetries=0;
     await syncOfflineQueue();
   }
 
   function pushDeadLetter(item, reason) {
     try {
-      const dead = JSON.parse(localStorage.getItem(DEAD_LETTER_KEY) || '[]');
-      dead.push({ ...item, deadReason: reason, deadAt: Date.now() });
+      const dead = getDeadLetter().filter(row=>row.id!==item.id);
+      dead.push({ ...item, deadReason:reason, deadAt:Date.now() });
       localStorage.setItem(DEAD_LETTER_KEY, JSON.stringify(dead));
-    } catch (e) {}
+    } catch (_) { return false; }
     updateDeadLetterUI();
+    return true;
   }
 
   function getDeadLetter() {
@@ -23348,43 +23632,79 @@ function settlementRowsSignature(rows) {
             <i data-lucide="file-warning" class="h-4 w-4 shrink-0 mt-0.5" style="color: var(--danger, #dc2626);"></i>
             <div class="flex-1 min-w-0">
               <div class="text-sm font-medium text-main break-words">${escapeHtml(deadLetterLabel(it))}</div>
-              <div class="text-xs text-soft mt-0.5">${escapeHtml(it.fnName==='addTrip'?tripSyncReasonText(it.tripCreateReason||'unknown'):when)}</div>
+              <div class="text-xs text-soft mt-0.5">${escapeHtml(queueFailureText(it.syncReason||it.tripCreateReason||it.deadReason))}${when?' · '+escapeHtml(when):''}</div>
+              <div class="flex flex-wrap gap-2 mt-2">
+                <button type="button" class="btn-secondary rounded-lg min-h-[44px] px-2" data-dead-retry="${i}">${zchatCopy('ลองส่งใหม่','Retry')}</button>
+                <button type="button" class="btn-secondary rounded-lg min-h-[44px] px-2" data-dead-discard="${i}">${zchatCopy('เอาออกจากเครื่อง','Discard locally')}</button>
+              </div>
             </div>
           </div>`;
         }).join('');
+        box.querySelectorAll('[data-dead-retry]').forEach(btn=>btn.onclick=()=>void retryDeadLetter(dead[Number(btn.dataset.deadRetry)]?.id));
+        box.querySelectorAll('[data-dead-discard]').forEach(btn=>btn.onclick=()=>confirmDiscardDeadLetter(dead[Number(btn.dataset.deadDiscard)]?.id));
       }
     }
     toggleModal('deadLetterModal', true);
     if (window.lucide) lucide.createIcons();
   }
 
-  // ลองส่งรายการที่ค้างทั้งหมดกลับเข้า queue หลักแล้ว sync ใหม่
-  async function retryDeadLetter() {
-    const dead = getDeadLetter();
-    if (dead.length === 0) { toggleModal('deadLetterModal', false); return; }
-    if (!isOnline()) { showToast(t('offline_banner'), 'info'); return; }
-    // ย้ายกลับเข้า queue หลัก (รีเซ็ต retries) แล้วล้าง dead-letter
-    if(_syncing)return;
-    const queue = getOfflineQueue(), creations=[];
-    dead.forEach(it => {
-      const retry={...it,retries:0,tripCreateReason:null};
-      if(it.fnName==='addTrip'&&tempIdOfItem(it)){
-        if(!queue.some(q=>q.fnName==='addTrip'&&tempIdOfItem(q)===tempIdOfItem(it)))creations.push(retry);
-      }else queue.push(retry);
-    });
-    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify([...creations,...queue]));
-    localStorage.removeItem(DEAD_LETTER_KEY);
-    updateDeadLetterUI();
-    toggleModal('deadLetterModal', false);
-    showToast(t('failed_sync_retrying'), 'info');
+  async function retryDeadLetter(id) {
+    const ids=new Set(getDeadLetter().filter(it=>id==null||it.id===id).map(it=>it.id));
+    if(!ids.size)return;
+    if(!isOnline())return showToast(t('offline_banner'),'info');
+    if(_syncing)return showToast(zchatCopy('รอให้การซิงก์รอบนี้เสร็จก่อน','Wait for this sync pass to finish.'),'info');
+    try{requeueDeadLetters(ids);}catch(_){return showToast(queueFailureText('unknown'),'error');}
+    _silentRetries=0;
+    toggleModal('deadLetterModal',false);
     await syncOfflineQueue();
   }
-
-  function clearDeadLetter() {
-    localStorage.removeItem(DEAD_LETTER_KEY);
-    updateDeadLetterUI();
-    toggleModal('deadLetterModal', false);
-    showToast(t('failed_sync_cleared'), 'success');
+  function confirmDiscardDeadLetter(id){
+    if(_syncing||!id)return;
+    const item=getDeadLetter().find(row=>row.id===id);
+    if(!item)return;
+    const draft=tempIdOfItem(item);
+    const related=row=>row.id===id||queueDependsOn(row,draft);
+    const selected=[...getOfflineQueue(),...getDeadLetter()].filter(related).map(row=>row.id).sort().join(',');
+    const count=selected.split(',').length;
+    confirmAction(zchatCopy('เอารายการออกจากเครื่อง?','Discard the local change?'),
+      count>1?zchatCopy(`จะเอา ${count} รายการรวมรายการที่พึ่งพากันออกจากเครื่อง ไม่ลบข้อมูลบนเซิร์ฟเวอร์`,
+        `This removes ${count} related local changes. It does not delete server data.`):
+        zchatCopy('จะเอาเฉพาะรายการที่เลือกออกจากเครื่อง ไม่ลบข้อมูลบนเซิร์ฟเวอร์','Only this local change is removed. Server data is not deleted.'),
+      ()=>{
+        if(_syncing)return showToast(zchatCopy('รอให้การซิงก์รอบนี้เสร็จก่อน','Wait for this sync pass to finish.'),'info');
+        const queue=getOfflineQueue(),dead=getDeadLetter();
+        if(!dead.some(row=>row.id===id)||[...queue,...dead].filter(related).map(row=>row.id).sort().join(',')!==selected)
+          return showToast(zchatCopy('รายการเปลี่ยนแล้ว เปิดตรวจอีกครั้ง','The pending changes have changed. Review them again.'),'info');
+        try{
+          localStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify(queue.filter(row=>!related(row))));
+          localStorage.setItem(DEAD_LETTER_KEY,JSON.stringify(dead.filter(row=>!related(row))));
+        }catch(_){return showToast(queueFailureText('unknown'),'error');}
+        if(item.fnName==='addTrip'&&queueDraftId(draft)){
+          try {
+            localStorage.removeItem(cacheKeyFor('getAppData',[draft]));
+            if(localStorage.getItem('trip_last_id')===draft)localStorage.removeItem('trip_last_id');
+            const fallback=JSON.parse(localStorage.getItem(cacheKeyFor('getAppData',[]))||'null');
+            if(fallback?.activeTripId===draft)localStorage.removeItem(cacheKeyFor('getAppData',[]));
+            localStorage.removeItem(tripMeKey(draft));
+            if(savedCreateGuideId()===draft)saveCreateGuideId(null);
+          }catch(_){}
+          if(firstTripGuidePending?.id===draft)firstTripGuidePending=null;
+          const trips=(appState.trips||[]).filter(row=>row.id!==draft);
+          if(String(appState.activeTripId)===draft){
+            screenTripRequest++;
+            appState={...appState,trips,activeTripId:null,history:[],participants:[],participantProfiles:[],
+              categories:[],settlements:[],balances:{},settlementLock:null,totalSpent:0,plan:[],hasPool:false,
+              budget:0,pool:{contributed:0,used:0,refunded:0,remaining:0,contributors:{}}};
+            updateAllUI();
+            const next=trips.at(-1)?.id;
+            if(next||isOnline())loadInitialData(next||null,{skipSkeletons:true,silent:true});
+          }else{appState.trips=trips;updateAllUI();}
+        }else if(item.fnName==='addExpense'&&queueDraftId(draft)&&queueTripOf(item)===String(appState.activeTripId)){
+          applyOptimistic('deleteExpense',[draft,appState.activeTripId]);persistActiveCache();updateAllUI();
+        }
+        if(isOnline()&&!getOfflineQueue().length)setTimeout(()=>refreshWhenIdle(0),0);
+        updateDeadLetterUI();updateOfflineUI();openDeadLetterModal();
+      },{confirmLabel:zchatCopy('เอาออกจากเครื่อง','Discard locally'),aboveCategoryEditor:true});
   }
 
   // กันการ sync ซ้อน (re-entrancy) — เช่น online event + visibility event ยิงพร้อมกัน
@@ -23413,10 +23733,12 @@ function settlementRowsSignature(rows) {
 
   // ผู้ใช้กด "อัปเดตเลย" — สั่ง SW ใหม่ให้ activate แล้ว controllerchange จะ reload ให้เอง
   function applyUpdate() {
+    if(window.__zplitzHasUnsentPhoto?.())
+      return showToast(zchatCopy('ส่งหรือเอารูปที่ค้างออกก่อนอัปเดต','Send or remove unsent photos before updating.'),'info');
     const waiting = window.__swWaiting;
     if (waiting) {
       // กันค้างกรณี controllerchange ไม่ยิง (บางเบราว์เซอร์) — reload สำรองหลัง 3 วิ
-      setTimeout(() => { if (!window.__swReloading) { window.__swReloading = true; location.reload(); } }, 3000);
+      setTimeout(() => { if (!window.__swReloading && !window.__zplitzHasUnsentPhoto?.()) { window.__swReloading = true; location.reload(); } }, 3000);
       waiting.postMessage({ type: 'SKIP_WAITING' });
       dismissUpdateBanner();
     } else {
@@ -23553,7 +23875,7 @@ function settlementRowsSignature(rows) {
   function refreshWhenIdle(n) {
     n = n || 0;
     if (userBusyEditing() && n < 20) { setTimeout(() => refreshWhenIdle(n + 1), 1500); return; }
-    if (getOfflineQueue().length > 0 || _syncing) return;   // ยังมีของค้าง → รอรอบ sync ถัดไปแล้วค่อย refresh
+    if (tripHasQueuedChanges() || _syncing) return;
     loadInitialData(appState && appState.activeTripId, { skipSkeletons: true, silent: true });
   }
 
@@ -23576,37 +23898,39 @@ function settlementRowsSignature(rows) {
       if (!silent) showSyncBanner();
       let synced = 0;
 
-      // ประมวลผลทีละตัวตามลำดับ — หยุดทันทีเมื่อตัวหนึ่ง fail (รักษาลำดับ replay)
-      while (true) {
-        queue = getOfflineQueue();
-        if (queue.length === 0) break;
-        const item = queue[0];
-        // Never send a write addressed to an off-device draft ID after its
-        // dependent creation has moved to the failed list.
-        if(item.fnName!=='addTrip' && getDeadLetter().some(it=>{
-          const id=it.fnName==='addTrip'&&tempIdOfItem(it);
-          if(!id)return false;
-          const args=JSON.stringify(item.args||[]);
-          return args.includes(JSON.stringify(id));
-        }))break;
-
-        let res, errored = false, errMsg = '', createReason;
-        try {
-          if(['refundPool','addTrip'].includes(item.fnName) && !item.args[1]){
-            // Persist the idempotency key before retrying older queued writes.
-            stampTempId(item.fnName,item.args);
-            updateQueueHead(it=>{if(it.id===item.id)it.args[1]=item.args[1];});
-          }
-          res = await fetchAPI(item.fnName, item.args);
-          if (res && res.error) { errored = true; errMsg = res.error; }
-        } catch (e) {
-          errored = true; errMsg = (e && e.message) || 'network';
-          if(item.fnName==='addTrip')createReason=e?.tripCreateReason||
-            (/permission.denied/i.test(e?.code||errMsg)?'auth':
-              /HTTP|Failed to fetch|network|NetworkError/i.test(errMsg)?'network':'unknown');
+      // Run FIFO within each trip. A failed lane never blocks a separate trip.
+      const skipped=new Set();
+      let failure='unknown', nextAt=Infinity;
+      while (isOnline()) {
+        queue=getOfflineQueue();
+        const choice=queueReplayChoice(queue,getDeadLetter(),skipped);
+        const {item,lane}=choice;
+        if(!item){nextAt=Math.min(nextAt,choice.nextAt);break;}
+        if(choice.orphan){
+          item.syncReason='dependency';
+          if(pushDeadLetter(item,'dependency')){popOfflineQueueItem(item.id);processed++;_sp(processed,total);}
+          skipped.add(lane);failure='dependency';continue;
         }
+        let res, error=null;
+        try {
+          const idemPos=item.fnName==='addTopupAll'?5:['refundPool','addTrip'].includes(item.fnName)?1:null;
+          if(item.fnName==='addExpense'&&!item.args[0]?._tempId){
+            stampTempId(item.fnName,item.args);
+            updateQueueItem(item.id,row=>{row.args[0]._tempId=item.args[0]._tempId;});
+          }
+          if(idemPos!==null&&!item.args[idemPos]){
+            stampTempId(item.fnName,item.args);
+            updateQueueItem(item.id,row=>{row.args[idemPos]=item.args[idemPos];});
+          }
+          res=await fetchAPI(item.fnName,item.args);
+          if(res?.error)throw Object.assign(Error(String(res.error)),{code:res.code});
+          // Without a real acknowledged replacement, retain the creating row
+          // and its idempotency key; do not orphan dependent local edits.
+          if(tempIdOfItem(item)&&(!res?._newId||queueDraftId(String(res._newId))))
+            throw Object.assign(Error('Missing server ID'),{code:'unavailable'});
+        }catch(e){error=e;}
 
-        if (!errored) {
+        if (!error) {
           // สำเร็จ — ถ้า backend คืน _newId ให้ remap temp→real ใน queue ที่เหลือ
           if(item.fnName==='refundPool' && res?.refundMessage)showToast(res.refundMessage,'info');
           const tempId = tempIdOfItem(item);
@@ -23636,10 +23960,12 @@ function settlementRowsSignature(rows) {
             }
           }
           if (tempId && realId) {
-            const rest = getOfflineQueue().slice(1); // ตัวที่เหลือ (ยังไม่ pop)
-            remapQueueIds(rest, tempId, realId);
-            // เขียน queue กลับพร้อม remap (head จะถูก pop ด้านล่าง)
-            localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify([queue[0], ...rest]));
+            const rest=getOfflineQueue(), failed=getDeadLetter();
+            remapQueueIds(rest.filter(row=>row.id!==item.id),tempId,realId);
+            remapQueueIds(failed,tempId,realId);
+            localStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify(rest));
+            if(failed.length)localStorage.setItem(DEAD_LETTER_KEY,JSON.stringify(failed));
+            for(const row of appState.history||[])if(String(row.id)===String(tempId))row.id=String(realId);
           }
           synced++;
           popOfflineQueueItem(item.id);
@@ -23648,35 +23974,25 @@ function settlementRowsSignature(rows) {
           continue;
         }
 
-        // fail — เพิ่ม retry; ถ้าเกินเพดาน ย้ายไป dead-letter เพื่อไม่ให้ค้างถาวร
-        // ถ้าเป็น network error (offline กลางคัน) → หยุด ปล่อยไว้ sync รอบหน้า ไม่นับ retry
-        if(createReason){
-          item.tripCreateReason=createReason;
-          updateQueueHead(it=>{if(it.id===item.id)it.tripCreateReason=createReason;});
-        }
-        const isNetwork = createReason==='network'||/HTTP|Failed to fetch|network|NetworkError/i.test(errMsg);
-        if (isNetwork) {
-          break; // เน็ต/การเชื่อมต่อมีปัญหา — เก็บ queue ไว้ ไม่นับ retry ไม่ dead-letter
-        }
-        let dead = false;
-        updateQueueHead(it => {
-          it.retries = (it.retries || 0) + 1;
-          if (it.retries >= MAX_QUEUE_RETRIES) dead = true;
-        });
-        if (dead) {
-          pushDeadLetter(item, errMsg);
-          popOfflineQueueItem(item.id);
-          processed++;
-          _sp(processed, total);
-          if(item.fnName==='addTrip'){
-            showToast(tripSyncReasonText(createReason||'unknown'),'error');
-            break;
+        const reason=queueFailureReason(error);
+        const latest={...item,syncReason:reason};
+        if(item.fnName==='addTrip')latest.tripCreateReason=reason;
+        if(reason==='network'||reason==='limit'){
+          latest.retryAt=Date.now()+(reason==='limit'?60000:8000);
+          nextAt=Math.min(nextAt,latest.retryAt);
+        }else{
+          latest.retries=(item.retries||0)+1;
+          if(reason==='auth'||reason==='topup-review'||latest.retries>=MAX_QUEUE_RETRIES){
+            if(pushDeadLetter(latest,reason)){
+              popOfflineQueueItem(item.id);processed++;_sp(processed,total);
+            }
+          }else{
+            latest.retryAt=Date.now()+8000;
+            nextAt=Math.min(nextAt,latest.retryAt);
           }
-          showToast('ข้ามรายการที่ sync ไม่สำเร็จ: ' + item.fnName, 'error');
-          continue; // ข้ามตัวนี้ ทำตัวถัดไป
         }
-        // ยัง retry ได้ แต่หยุดรอบนี้ไว้ก่อน (กันยิงรัวๆ) — รอบหน้าค่อยลองใหม่
-        break;
+        updateQueueItem(item.id,row=>Object.assign(row,latest));
+        skipped.add(lane);failure=reason;
       }
 
       const remaining = getOfflineQueue().length;
@@ -23686,9 +24002,11 @@ function settlementRowsSignature(rows) {
         // refresh ข้อมูลจริงจาก backend (ล้าง optimistic state) — รอจนผู้ใช้กรอกฟอร์มเสร็จก่อน
         setTimeout(() => refreshWhenIdle(0), 0);
       }
-      if (remaining > 0) {
-        showToast('ยังค้าง ' + remaining + ' รายการ — จะลองใหม่', 'info');
-        if (isOnline() && _silentRetries < 6) { _silentRetries++; setTimeout(() => syncOfflineQueue({ silent: true }), 8000); }
+      if(remaining>0&&!silent)showToast(Number.isFinite(nextAt)?queueFailureText(failure):
+        zchatCopy('บางรายการค้างอยู่ ดูได้ในตั้งค่า → รายการซิงก์ไม่สำเร็จ',
+          'Some changes need attention. Open Settings → Failed sync.'),'info');
+      if(remaining>0&&isOnline()&&Number.isFinite(nextAt)&&_silentRetries<6){
+        _silentRetries++;setTimeout(()=>syncOfflineQueue({silent:true}),Math.max(1000,nextAt-Date.now()));
       }
       updateOfflineUI();
     } finally {
@@ -25007,7 +25325,7 @@ function settlementRowsSignature(rows) {
     // Live refresh never re-renders a form or overtakes a queued write.
     FB.onRemoteChange((id,incremental) => {
       if (document.visibilityState !== 'visible' || !isOnline() || _syncing ||
-          getOfflineQueue().length || String(appState?.activeTripId??'')!==String(id??''))return;
+          tripHasQueuedChanges(id) || String(appState?.activeTripId??'')!==String(id??''))return;
       if (screenPinGate || screenPinSetup || screenPickerTrips || userBusyEditing())return false;
       invalidateTripEndState();
       return loadInitialData(id,{skipSkeletons:true,silent:true,liveMode:incremental?'live-delta':'live-verify'});
