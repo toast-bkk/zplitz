@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.16">
+  <meta name="zplitz-build" content="v4.70.17">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1345,6 +1345,27 @@
     #view-settings .settings-group-content > .settings-card { background:transparent; border:0; border-radius:0;
       box-shadow:none; padding:13px 0; }
     .settings-group-content > .settings-card:not([hidden]) ~ .settings-card:not([hidden]) { border-top:1px solid var(--border) !important; }
+    .settings-subgroup { min-width:0; }
+    .settings-subgroup + .settings-subgroup { border-top:1px solid var(--border); }
+    .settings-subgroup > summary { list-style:none; min-height:51px; display:grid;
+      grid-template-columns:24px minmax(0,1fr) auto 15px; align-items:center; gap:7px; padding:7px 3px;
+      cursor:pointer; -webkit-tap-highlight-color:transparent; }
+    .settings-subgroup > summary::-webkit-details-marker { display:none; }
+    .settings-subgroup > summary::marker { content:''; }
+    .settings-subgroup > summary:focus-visible { outline:2px solid var(--primary); outline-offset:-1px; border-radius:7px; }
+    .settings-subgroup-icon { width:24px; height:24px; display:grid; place-items:center; color:var(--primary); }
+    .settings-subgroup-icon svg, .settings-subgroup-arrow svg { width:15px; height:15px; }
+    .settings-subgroup-title, .settings-subgroup-hint { display:block; overflow-wrap:anywhere; }
+    .settings-subgroup-title { color:var(--text); font-weight:740; font-size:.84rem; line-height:1.3; }
+    .settings-subgroup-hint { color:var(--text-2); font-size:.71rem; line-height:1.35; margin-top:2px; }
+    .settings-subgroup-count { min-width:22px; padding:2px 5px; border-radius:12px; background:var(--surface-2);
+      color:var(--text-2); text-align:center; font-size:.69rem; line-height:1.3; font-variant-numeric:tabular-nums; }
+    .settings-subgroup-arrow { display:grid; place-items:center; color:var(--text-3); transition:transform .18s ease; }
+    .settings-subgroup[open] > summary .settings-subgroup-arrow { transform:rotate(180deg); }
+    .settings-subgroup-body { border-top:1px solid var(--border); padding:0 3px; }
+    #view-settings .settings-subgroup-body > .settings-card { background:transparent; border:0; border-radius:0;
+      box-shadow:none; padding:10px 0; }
+    #view-settings .settings-subgroup-body > .settings-card + .settings-card { border-top:1px solid var(--border); }
     #view-settings .settings-badge-row:has(> #homeSettleBadgeToggle[hidden]) { display:none; }
     #view-settings .settings-alert-row { min-height:44px; display:block; padding:9px 2px; }
     #view-settings .settings-alert-row:focus-visible { outline:2px solid var(--primary); outline-offset:1px; border-radius:8px; }
@@ -5195,12 +5216,19 @@
         <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
       </summary>
       <div class="settings-group-content">
+        <details id="settings-subgroup-info" class="settings-subgroup" ontoggle="settingsSubgroupToggled(this)">
+          <summary>
+            <span class="settings-subgroup-icon" aria-hidden="true"><i data-lucide="info"></i></span>
+            <span>
+              <span class="settings-subgroup-title" data-i18n="settings_sub_info">ข้อมูลทริป</span>
+              <small class="settings-subgroup-hint" data-i18n="settings_sub_info_hint">เลือกทริป · เปลี่ยนชื่อ · ลบ</small>
+            </span>
+            <span aria-hidden="true"></span>
+            <span class="settings-subgroup-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+          </summary>
+          <div class="settings-subgroup-body">
         <!-- Trip management -->
           <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
-            <h3 class="font-bold text-main mb-3 flex items-center gap-2 text-sm">
-              <i data-lucide="map" class="h-4 w-4 accent-text"></i>
-              <span data-i18n="settings_trip">ทริป</span>
-            </h3>
             <div class="space-y-1.5">
               <button onclick="openTripPicker()" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
                 <i data-lucide="arrow-left-right" class="h-4 w-4 text-soft shrink-0"></i>
@@ -5234,20 +5262,39 @@
               </button>
             </div>
           </div>
+          </div>
+        </details>
+        <details id="settings-subgroup-members" class="settings-subgroup" ontoggle="settingsSubgroupToggled(this)">
+          <summary>
+            <span class="settings-subgroup-icon" aria-hidden="true"><i data-lucide="users"></i></span>
+            <span>
+              <span class="settings-subgroup-title" data-i18n="settings_sub_members">สมาชิก</span>
+              <small class="settings-subgroup-hint" data-i18n="settings_sub_members_hint">ดูรายชื่อ · เพิ่มเพื่อน</small>
+            </span>
+            <span class="settings-subgroup-count" id="friendsCount">0</span>
+            <span class="settings-subgroup-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+          </summary>
+          <div class="settings-subgroup-body">
         <!-- Friends -->
           <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
-            <div class="flex justify-between items-center mb-3">
-              <h3 class="font-bold text-main flex items-center gap-2 text-sm">
-                <i data-lucide="users" class="h-4 w-4 accent-text"></i>
-                <span data-i18n="friends_title">รายชื่อเพื่อน</span>
-              </h3>
-              <span class="text-[11px] text-muted" id="friendsCount">0</span>
-            </div>
             <button onclick="openNewFriendModal()" class="w-full accent-bg-soft border border-themed border-dashed px-3 py-2 rounded-lg text-sm font-medium mb-3 flex items-center justify-center gap-2">
               <i data-lucide="user-plus" class="h-4 w-4"></i> <span data-i18n="add_friend">เพิ่มเพื่อนร่วมทริป</span>
             </button>
             <div id="friendsListDisplay" class="flex flex-wrap gap-1.5"></div>
           </div>
+          </div>
+        </details>
+        <details id="settings-subgroup-features" class="settings-subgroup" ontoggle="settingsSubgroupToggled(this)">
+          <summary>
+            <span class="settings-subgroup-icon" aria-hidden="true"><i data-lucide="sliders-horizontal"></i></span>
+            <span>
+              <span class="settings-subgroup-title" data-i18n="settings_sub_features">ฟีเจอร์ทริป</span>
+              <small class="settings-subgroup-hint" data-i18n="settings_sub_features_hint">แผน · กองกลาง · แชท</small>
+            </span>
+            <span aria-hidden="true"></span>
+            <span class="settings-subgroup-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+          </summary>
+          <div class="settings-subgroup-body">
         <!-- Plan toggle (แผนการเดินทาง) -->
           <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
             <div class="flex items-center justify-between gap-3">
@@ -5295,6 +5342,8 @@
               </label>
             </div>
           </section>
+          </div>
+        </details>
       </div>
     </details>
     <details id="settings-group-money" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
@@ -5307,15 +5356,19 @@
         <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
       </summary>
       <div class="settings-group-content">
+        <details id="settings-subgroup-categories" class="settings-subgroup" ontoggle="settingsSubgroupToggled(this)">
+          <summary>
+            <span class="settings-subgroup-icon" aria-hidden="true"><i data-lucide="tag"></i></span>
+            <span>
+              <span class="settings-subgroup-title" data-i18n="settings_sub_categories">หมวดรายจ่าย</span>
+              <small class="settings-subgroup-hint" data-i18n="settings_sub_categories_hint">เพิ่ม · แก้ไข · จัดลำดับ</small>
+            </span>
+            <span class="settings-subgroup-count" id="categoriesCount">0</span>
+            <span class="settings-subgroup-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+          </summary>
+          <div class="settings-subgroup-body">
         <!-- Categories -->
           <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
-            <div class="flex justify-between items-center mb-3">
-              <h3 class="font-bold text-main flex items-center gap-2 text-sm">
-                <i data-lucide="tag" class="h-4 w-4 accent-text"></i>
-                <span data-i18n="trip_categories_title">หมวดรายจ่ายของทริปนี้</span>
-              </h3>
-              <span class="text-[11px] text-muted" id="categoriesCount">0</span>
-            </div>
             <button onclick="openNewCategoryModal()" class="w-full surface-2 text-soft border border-themed border-dashed px-3 py-2 rounded-lg text-sm font-medium mb-3 flex items-center justify-center gap-2">
               <i data-lucide="plus" class="h-4 w-4"></i> <span data-i18n="add_category">เพิ่มหมวดหมู่</span>
             </button>
@@ -5323,20 +5376,28 @@
             <div id="categoriesListDisplay" class="category-order-list"></div>
             <span id="categoryOrderStatus" class="sr-only" role="status" aria-live="polite"></span>
           </div>
+          </div>
+        </details>
+        <details id="settings-subgroup-currencies" class="settings-subgroup" ontoggle="settingsSubgroupToggled(this)">
+          <summary>
+            <span class="settings-subgroup-icon" aria-hidden="true"><i data-lucide="dollar-sign"></i></span>
+            <span>
+              <span class="settings-subgroup-title" data-i18n="settings_sub_currencies">สกุลเงิน</span>
+              <small class="settings-subgroup-hint" data-i18n="settings_sub_currencies_hint">เพิ่มหรือแก้ไขสกุลเงิน</small>
+            </span>
+            <span class="settings-subgroup-count" id="currenciesCount">0</span>
+            <span class="settings-subgroup-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+          </summary>
+          <div class="settings-subgroup-body">
         <!-- Currencies -->
           <div class="settings-card surface rounded-xl p-4 shadow-soft border border-themed">
-            <div class="flex justify-between items-center mb-3">
-              <h3 class="font-bold text-main flex items-center gap-2 text-sm">
-                <i data-lucide="dollar-sign" class="h-4 w-4 accent-text"></i>
-                <span data-i18n="currencies_title">สกุลเงิน</span>
-              </h3>
-              <span class="text-[11px] text-muted" id="currenciesCount">0</span>
-            </div>
             <button onclick="openNewCurrencyModal()" class="w-full surface-2 text-soft border border-themed border-dashed px-3 py-2 rounded-lg text-sm font-medium mb-3 flex items-center justify-center gap-2">
               <i data-lucide="plus" class="h-4 w-4"></i> <span data-i18n="add_currency">เพิ่มสกุลเงิน</span>
             </button>
             <div id="currenciesListDisplay" class="flex flex-wrap gap-1.5"></div>
           </div>
+          </div>
+        </details>
       </div>
     </details>
     <details id="settings-group-alerts" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
@@ -5608,6 +5669,16 @@
       settings_section_trip: 'ทริปนี้',
       settings_section_device: 'แอปและเครื่องนี้',
       settings_group_trip: 'จัดการทริป',
+      settings_sub_info: 'ข้อมูลทริป',
+      settings_sub_info_hint: 'เลือกทริป · เปลี่ยนชื่อ · ลบ',
+      settings_sub_members: 'สมาชิก',
+      settings_sub_members_hint: 'ดูรายชื่อ · เพิ่มเพื่อน',
+      settings_sub_features: 'ฟีเจอร์ทริป',
+      settings_sub_features_hint: 'แผน · กองกลาง · แชท',
+      settings_sub_categories: 'หมวดรายจ่าย',
+      settings_sub_categories_hint: 'เพิ่ม · แก้ไข · จัดลำดับ',
+      settings_sub_currencies: 'สกุลเงิน',
+      settings_sub_currencies_hint: 'เพิ่มหรือแก้ไขสกุลเงิน',
       settings_group_trip_hint: 'สมาชิก · แผน · กองกลาง · แชท',
       settings_group_alerts: 'แจ้งเตือนทริป',
       settings_group_alerts_hint: 'แชท · รายจ่าย · เงินคืน',
@@ -5895,6 +5966,16 @@
       settings_section_trip: 'This trip',
       settings_section_device: 'App & this device',
       settings_group_trip: 'Manage trip',
+      settings_sub_info: 'Trip information',
+      settings_sub_info_hint: 'Switch · rename · delete',
+      settings_sub_members: 'Members',
+      settings_sub_members_hint: 'View or add friends',
+      settings_sub_features: 'Trip features',
+      settings_sub_features_hint: 'Itinerary · pool · chat',
+      settings_sub_categories: 'Expense categories',
+      settings_sub_categories_hint: 'Add · edit · reorder',
+      settings_sub_currencies: 'Currencies',
+      settings_sub_currencies_hint: 'Add or edit currencies',
       settings_group_trip_hint: 'Members · itinerary · pool · chat access',
       settings_group_alerts: 'Trip notifications',
       settings_group_alerts_hint: 'Chat · expenses · repayments',
@@ -9996,11 +10077,22 @@ function settlementRowsSignature(rows) {
   function settingsGroupToggled(group) {
     if (!group.open) {
       if(group.id==='settings-group-money')finishCategoryDrag(false);
+      resetSettingsSubgroups(group);
       return;
     }
     const menu = document.getElementById('settingsMenu');
     if (!menu?.contains(group)) return;
     for (const other of menu.querySelectorAll('.settings-group[open]')) if (other !== group) other.open = false;
+    keepSettingsSummaryVisible(group);
+  }
+  function settingsSubgroupToggled(group) {
+    if (!group.open) {
+      if(group.id==='settings-subgroup-categories')finishCategoryDrag(false);
+      return;
+    }
+    if(group.closest('.settings-group')?.open)keepSettingsSummaryVisible(group);
+  }
+  function keepSettingsSummaryVisible(group){
     const scroller = document.getElementById('appContent');
     const row = group.querySelector('summary');
     if (!scroller || !row || !document.getElementById('view-settings')?.classList.contains('active')) return;
@@ -10008,10 +10100,18 @@ function settlementRowsSignature(rows) {
     if (bounds.top < viewport.top || bounds.bottom > viewport.bottom)
       row.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }
-  function resetSettingsMenu(groupId) {
+  function resetSettingsSubgroups(group,subgroupId) {
+    for (const sub of group.querySelectorAll('.settings-subgroup'))
+      sub.open = sub.id === 'settings-subgroup-' + subgroupId;
+  }
+  function resetSettingsMenu(groupId,subgroupId) {
     const menu = document.getElementById('settingsMenu');
     if (!menu) return;
-    for (const group of menu.querySelectorAll('.settings-group')) group.open = group.id === 'settings-group-' + groupId;
+    for (const group of menu.querySelectorAll('.settings-group')) {
+      const target=group.id === 'settings-group-' + groupId;
+      group.open = target;
+      resetSettingsSubgroups(group,target?subgroupId:null);
+    }
   }
 
   // Convenience shortcut only. The destination must still enforce its own Google account access.
@@ -10043,13 +10143,13 @@ function settlementRowsSignature(rows) {
     }
     switchTab('view-settings');
   }
-  function switchTab(tabId, { scrollToTop = true, settingsGroup = null } = {}) {
+  function switchTab(tabId, { scrollToTop = true, settingsGroup = null, settingsSubgroup = null } = {}) {
     if(tabId!=='view-settings')resetSettingsTaps();
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
     if (tabId !== 'view-chat') closeTripChatPinAction();
     if (tabId !== 'view-add') clearReceiptPhotoRetry();
     const previousTab = document.querySelector('.page-view.active')?.id;
-    if(previousTab==='view-settings')finishCategoryDrag(false);
+    if(previousTab==='view-settings'){finishCategoryDrag(false);if(tabId!=='view-settings')resetSettingsMenu();}
     if(tabId!=='view-summary')clearSummaryTripEmojiRain();
     if (previousTab === 'view-history' && tabId !== 'view-history') {
       closeHistorySwipeDrawer();
@@ -10087,7 +10187,7 @@ function settlementRowsSignature(rows) {
     document.querySelector(`[data-target="${tabId}"]`).classList.add('active');
     { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
-    if(tabId==='view-settings')resetSettingsMenu(settingsGroup);
+    if(tabId==='view-settings')resetSettingsMenu(settingsGroup,settingsSubgroup);
     if(tabId==='view-settings'||previousTab==='view-settings')refreshSettingsInvite(true);
     if (scrollToTop && scroller) scroller.scrollTo({ top: 0, behavior: tabId === 'view-settle' || tabId === 'view-settings' ? 'instant' : 'smooth' });
     if (tabId === 'view-settings') { updateScreenPinControl(); void zpushRefresh(); void zledgerRefresh(); }
@@ -10482,7 +10582,7 @@ function settlementRowsSignature(rows) {
     const diffIndicator = document.getElementById('customDiffIndicator');
 
     if (appState.participants.length === 0) {
-      list.innerHTML = `<div class="text-center text-sm text-muted py-3">ยังไม่มีรายชื่อ <button onclick="switchTab('view-settings', {settingsGroup:'trip'})" class="accent-text underline">เพิ่มเพื่อน</button></div>`;
+      list.innerHTML = `<div class="text-center text-sm text-muted py-3">ยังไม่มีรายชื่อ <button onclick="switchTab('view-settings', {settingsGroup:'trip',settingsSubgroup:'members'})" class="accent-text underline">เพิ่มเพื่อน</button></div>`;
       diffIndicator.classList.add('hidden');
       return;
     }
