@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.13">
+  <meta name="zplitz-build" content="v4.70.14">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1288,12 +1288,29 @@
     .settings-page-hint { margin:2px 0 0; color:var(--text-2); font-size:.80rem; line-height:1.45; }
     .settings-menu { display:grid; gap:8px; }
     .settings-group { min-width:0; border-radius:15px; border:1px solid var(--border); background:var(--surface); }
-    .settings-invite-card { min-width:0; border:1px solid var(--border); border-radius:15px; padding:10px 12px; background:var(--primary-soft); }
-    .settings-quick-invite { min-height:40px; display:grid; width:100%;
-      grid-template-columns:36px minmax(0,1fr); align-items:center; gap:11px; }
-    .settings-invite-actions { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px; }
-    .settings-invite-actions button { min-height:44px; padding:6px 10px; }
-    #tripInviteValue { flex:1 1 100px; min-width:0; width:100px; min-height:44px; text-align:center; font:700 17px ui-monospace,monospace; }
+    .settings-invite-card { min-width:0; border:1px solid var(--border); border-radius:16px; padding:12px; background:var(--primary-soft); }
+    .settings-quick-invite { min-height:36px; display:flex; align-items:center; gap:9px; }
+    .settings-invite-actions { display:grid; grid-template-columns:minmax(0,1fr) 48px; gap:6px; }
+    .settings-invite-actions > :not([hidden]) { margin-top:7px; }
+    .settings-invite-actions button { min-height:44px; min-width:0; padding:6px 8px; }
+    .settings-invite-actions #tripInviteCopy[hidden] + #tripInviteRotate { grid-column:1/-1; }
+    .settings-invite-actions #tripInviteRotate.is-icon { font-size:24px; line-height:1; }
+    .settings-invite-actions #tripInviteCopy[hidden] + #tripInviteRotate.is-icon { width:48px; justify-self:end; }
+    .settings-invite-actions #tripInviteCopy { border-color:var(--primary); color:var(--text); }
+    #tripInviteValue { grid-column:1/-1; min-width:0; width:100%; min-height:48px; text-align:center;
+      font:750 21px ui-monospace,monospace; letter-spacing:.17em; font-variant-numeric:tabular-nums; background:var(--surface); }
+    .invite-box-entry { position:relative; width:100%; max-width:min(340px, calc(100vw - 44px)); margin:0 auto; }
+    .invite-box-slots { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto repeat(3,minmax(0,1fr));
+      align-items:center; gap:clamp(3px,1.3vw,7px); pointer-events:none; }
+    .invite-box-cell { display:grid; place-items:center; min-width:0; min-height:46px; border:1px solid var(--border);
+      border-radius:8px; background:var(--surface); color:var(--text);
+      font:750 clamp(16px,4.8vw,22px) ui-monospace,monospace; }
+    .invite-box-entry:focus-within .invite-box-cell[data-caret] { outline:2px solid var(--primary); outline-offset:-1px; }
+    .invite-box-dash { color:var(--text-2); font:700 16px ui-monospace,monospace; padding:0 1px; }
+    .invite-box-input { position:absolute; z-index:1; inset:0; box-sizing:border-box; margin:0; padding:0; width:100%; height:100%;
+      font-size:16px; opacity:.015; background:transparent; color:transparent; caret-color:transparent; cursor:text; }
+    .invite-box-input[disabled] { cursor:wait; }
+    .invite-box-entry:has(.invite-box-input[disabled]) .invite-box-slots { opacity:.6; }
     #tripInviteStatus:not(:empty) { margin-top:5px; }
     #tripInviteCard[hidden], #tripInviteCard [hidden] { display:none !important; }
     .settings-quick-invite .settings-group-icon { background:var(--surface); }
@@ -4339,7 +4356,7 @@
     <p id="screenPinGateName" data-screen-pin-literal></p>
     <p id="screenPinHint" class="sp-caption"></p>
     <form id="inviteGateForm" onsubmit="submitInviteGate(event)" hidden>
-      <input id="inviteGateCode" class="w-full input-themed rounded-lg p-3" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" aria-label="โค้ดเชิญทริป" placeholder="เช่น ATY-OHN">
+      <div id="inviteGateEntry"></div>
       <button type="submit" id="inviteGateJoin" class="btn-primary w-full rounded-xl p-3 mt-3">เข้าด้วยโค้ดเชิญ</button>
       <button type="button" id="inviteGateOwner" class="btn-secondary w-full rounded-xl p-3 mt-2" onclick="enableKnownInviteTrip()" hidden>เปิดทริปของฉัน</button>
     </form>
@@ -8222,7 +8239,7 @@ function settlementRowsSignature(rows) {
         const trips = Object.keys(tripsObj || {}).filter(id=>known.has(id)).sort(byKey).map(id => {
           const t = tripsObj[id] || {};
           return { id: String(id), name: String(t.name == null ? '' : t.name), createdAt: t.createdAt || null,
-                   hasPool: t.hasPool === true || t.hasPool === 'true', budget: Number(t.budget) || 0, hasPlan: t.hasPlan === true, hasChat: t.hasChat === true, screenPin: screenPinRecord(t.screenPin) };
+                   hasPool: t.hasPool === true || t.hasPool === 'true', budget: Number(t.budget) || 0, hasPlan: t.hasPlan === true, hasChat: t.hasChat === true, screenPin: firebaseInviteRecord(t) };
         });
         if (trips.length === 0) {
           // ไม่มีทริปเลย (เช่น ลบหมดแล้ว) → คืนสถานะว่าง ให้แอปขึ้นหน้าสร้างทริป
@@ -8751,7 +8768,7 @@ function settlementRowsSignature(rows) {
         throw Error(mixedText('ไม่พบทริปต้นทาง','Source trip not found.'));
       const trip=await read('trips/'+id);
       if(!trip)throw Error(mixedText('ไม่พบทริปต้นทาง','Source trip not found.'));
-      if(!screenUnlocked({id,screenPin:trip.screenPin}))
+      if(!screenUnlocked({id,screenPin:firebaseInviteRecord(trip)}))
         throw Error(mixedText('ปลดล็อกทริปต้นทางก่อนคัดลอก','Unlock the source trip before copying.'));
       return {id,trip};
     }
@@ -9039,7 +9056,7 @@ function settlementRowsSignature(rows) {
       if(!await read(path))throw Error('Trip not found');
       const on=enabled===true;
       const r=await withTimeout(db.ref(path).transaction(trip=>{
-        if(!trip || (on && !screenPinRecord(trip.screenPin)))return;
+        if(!trip || (on && !firebaseInviteRecord(trip)))return;
         return {...trip,hasChat:on?true:null,...(on?{chatUsed:true}:{})};
       },undefined,false),IO_TIMEOUT);
       if(!r.committed)throw Error(t('zchat_needs_pin'));
@@ -9048,8 +9065,8 @@ function settlementRowsSignature(rows) {
     async function tripChatRef(tripId) {
       await online();const path=screenPinPath(tripId), uid=firebase.auth?.().currentUser?.uid;
       const trip=uid?await read(path):null;
-      if(!uid || !tripChatEnabled(trip))throw Object.assign(Error('Chat unavailable'),{code:'chat-access'});
-      const pin=screenPinRecord(trip.screenPin);
+      const pin=firebaseInviteRecord(trip);
+      if(!uid || trip?.hasChat!==true || !pin)throw Object.assign(Error('Chat unavailable'),{code:'chat-access'});
       return {uid,version:pin.v+':'+pin.salt,ref:db.ref('tripChatsV2/'+tripId+'/messages')};
     }
     const writeTripChat = (ref,data) => withTimeout(ref.set(data),IO_TIMEOUT);
@@ -9083,7 +9100,7 @@ function settlementRowsSignature(rows) {
         await online();
         if(!knownTripId(id))return null;
         const row=await read('trips/'+id);
-        return row&&!row.adminTrashAt?{id,screenPin:screenPinRecord(row.screenPin)}:null;
+        return row&&!row.adminTrashAt?{id,screenPin:firebaseInviteRecord(row)}:null;
       },
       reserveRefundBatch: () => String(uniqueTs(50)), isConnected: () => connected };
   })();
@@ -11653,6 +11670,11 @@ function settlementRowsSignature(rows) {
       typeof v.hash==='string' && /^[a-f0-9]{64}$/.test(v.hash)
       ? {v:1,salt:v.salt,hash:v.hash,...(v.len===6?{len:6}:{})} : null;
   }
+  function firebaseInviteRecord(raw){
+    if(raw?.screenPin!=null)return screenPinRecord(raw.screenPin);
+    const canonical=screenPinRecord(raw?.inviteAccess);
+    return canonical?.v===2 && canonical.mode==='invite'?canonical:null;
+  }
   const isManagedTripId=id=>/^zt_[a-f0-9]{32}$/.test(String(id||''));
   const screenTrip = (state,id=state?.activeTripId) => (state?.trips || []).find(z=>String(z.id)===String(id));
   function screenUnlocked(trip) {
@@ -11724,7 +11746,11 @@ function settlementRowsSignature(rows) {
       error:msg('ลองอีกครั้ง','Retry'),
     }[state];
     action.hidden=!label;action.disabled=!isOnline();
-    action.textContent=label||'';
+    const iconOnly=state==='ready'||state==='legacy';
+    action.classList.toggle('is-icon',iconOnly);
+    action.textContent=iconOnly?'↻':(label||'');
+    if(iconOnly){action.setAttribute('aria-label',label);action.title=label;}
+    else{action.removeAttribute('aria-label');action.removeAttribute('title');}
     sp('tripInviteStatus').textContent={
       ready:!isOnline()?msg('โค้ดที่บันทึกไว้ · ออฟไลน์','Saved code · Offline'):'',
       loading:msg('กำลังโหลดโค้ด…','Checking invite…'),
@@ -11803,6 +11829,47 @@ function settlementRowsSignature(rows) {
       msg('โค้ดเดิมจะใช้เข้าทริปไม่ได้ แต่คนที่เข้าทริปแล้วจะยังอยู่','The old code will stop working. Existing members will stay in the trip.'),
       run,{confirmLabel:msg('รีโค้ด','Reset code')});
   }
+  function buildInviteBoxes(id,onEnter){
+    const entry=document.createElement('div');
+    entry.className='invite-box-entry';
+    const slots=document.createElement('div');
+    slots.className='invite-box-slots';
+    slots.setAttribute('aria-hidden','true');
+    const input=document.createElement('input');
+    input.id=id;
+    input.type='text';
+    input.className='invite-box-input';
+    input.inputMode='text';input.autocomplete='off';input.autocapitalize='characters';
+    input.spellcheck=false;input.maxLength=24;input.enterKeyHint='go';
+    const cells=[];
+    for(let i=0;i<6;i++){
+      if(i===3){
+        const dash=document.createElement('span');dash.className='invite-box-dash';dash.textContent='-';slots.append(dash);
+      }
+      const cell=document.createElement('span');cell.className='invite-box-cell';slots.append(cell);cells.push(cell);
+    }
+    const letters=value=>value.replace(/[^A-Za-z]/g,'').toUpperCase().slice(0,6);
+    function update(){
+      const raw=input.value, value=letters(raw), caret=letters(raw.slice(0,input.selectionStart??raw.length)).length;
+      if(value!==raw){input.value=value;input.setSelectionRange(caret,caret);}
+      cells.forEach((cell,i)=>{
+        cell.textContent=value[i]||'';
+        cell.toggleAttribute('data-caret',i===Math.min(caret,5));
+      });
+    }
+    input.addEventListener('input',event=>{if(!event.isComposing)update();});
+    input.addEventListener('compositionend',update);
+    for(const event of ['focus','click','keyup','select'])input.addEventListener(event,update);
+    if(onEnter)input.addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&!event.isComposing){event.preventDefault();onEnter();}
+    });
+    entry.append(slots,input);update();
+    return {entry,input};
+  }
+  function labelInviteBoxes(input){
+    input.setAttribute('aria-label',zchatCopy('โค้ดเชิญทริป 6 ตัวอักษร','6-letter trip invite code'));
+    input.placeholder=zchatCopy('เช่น ATY-OHN','e.g. ATY-OHN');
+  }
   function parseTripInvite(raw){
     const normalized=String(raw||'').trim().toUpperCase().replace(/[\s-]/g,'');
     return /^[A-Z]{6}$/.test(normalized)?{id:null,secret:normalized.slice(0,3)+'-'+normalized.slice(3)}:null;
@@ -11815,20 +11882,20 @@ function settlementRowsSignature(rows) {
     }
     const title=sp('inputModalTitle'),body=sp('inputModalBody'),submit=sp('inputModalSubmit'),modal=sp('inputModal');
     title.textContent=create?msg('โค้ดเชิญทริป','Trip invite code'):msg('เข้าทริปด้วยโค้ดเชิญ','Join with an invite code');
-    const input=document.createElement('input');
-    input.className='w-full py-2 px-3 input-themed rounded-lg';
-    input.type='text';input.autocomplete='off';input.autocapitalize='characters';input.spellcheck=false;input.maxLength=16;
-    input.placeholder=msg('เช่น ATY-OHN','e.g. ATY-OHN');
-    input.setAttribute('aria-label',input.placeholder);
+    const boxes=create?null:buildInviteBoxes('inviteJoinCode',()=>void go());
+    const input=boxes?.input;
+    if(input)labelInviteBoxes(input);
     const note=document.createElement('p');note.className='text-xs text-soft';
     note.textContent=create?msg('โค้ดไม่หมดอายุตามเวลา กดสร้างใหม่แล้วโค้ดเดิมจะใช้ไม่ได้','The code does not expire. Creating a new code disables the previous one.'):msg('ใช้โค้ดที่สมาชิกในทริปส่งมา','Enter the code from a trip member.');
     const status=document.createElement('p');status.setAttribute('role','status');status.className='text-sm text-soft';
-    body.replaceChildren(...(create?[]:[input]),note,status);
+    const joinForm=create?null:document.createElement('form');
+    if(joinForm){joinForm.noValidate=true;joinForm.append(boxes.entry);joinForm.addEventListener('submit',event=>{event.preventDefault();void go();});}
+    body.replaceChildren(...(joinForm?[joinForm]:[]),note,status);
     let owner=true;
     const live=()=>submit.onclick===go&&status.isConnected&&!modal.classList.contains('opacity-0')&&!modal.classList.contains('hidden')&&(!create||String(appState.activeTripId)===String(openId));
     function display(code){
       if(!/^[A-Z]{3}-[A-Z]{3}$/.test(code))throw Error('invalid response');
-      const output=document.createElement('input');output.readOnly=true;output.className=input.className;
+      const output=document.createElement('input');output.readOnly=true;output.className='w-full py-2 px-3 input-themed rounded-lg';
       output.value=code;output.setAttribute('aria-label',msg('โค้ดเชิญปัจจุบัน','Current invite code'));
       const copy=document.createElement('button');copy.type='button';copy.className='btn-secondary rounded-lg p-2';
       copy.textContent=msg('คัดลอกโค้ด','Copy code');
@@ -11926,13 +11993,15 @@ function settlementRowsSignature(rows) {
     const title=sp('screenPinTitle');
     title.dataset.i18n='ob_code_only_title';
     title.textContent=zchatCopy('เข้าทริปด้วยโค้ดเชิญ','Join with an invite code');
-    sp('screenPinHint').textContent=zchatCopy('ขอโค้ดจากเจ้าของทริป','Ask the trip owner for the invite code.');
+    sp('screenPinHint').textContent=zchatCopy('ขอโค้ดจากสมาชิกในทริป','Ask a trip member for the invite code.');
     sp('screenPinBack').textContent=t('sp_pick_other');
     sp('inviteGateOwner').hidden=true;
     sp('screenPinGateError').textContent='';
     sp('inviteGateForm').hidden=false;
-    const field=sp('inviteGateCode');
-    field.value='';field.disabled=false;sp('inviteGateJoin').disabled=false;
+    const boxes=buildInviteBoxes('inviteGateCode');
+    labelInviteBoxes(boxes.input);
+    sp('inviteGateEntry').replaceChildren(boxes.entry);
+    sp('inviteGateJoin').disabled=false;
     title.focus({preventScroll:true});
     void zphotoRequest(id,'access',{}).then(info=>{
       if(screenPinGate!==gate||gate.busy)return;
