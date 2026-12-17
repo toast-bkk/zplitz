@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.46">
+  <meta name="zplitz-build" content="v4.70.47">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1431,11 +1431,16 @@
       font-size:16px; opacity:.015; background:transparent; color:transparent; caret-color:transparent; cursor:text;
       resize:none; overflow:hidden; border:0; }
     .invite-box-input[disabled] { cursor:wait; }
-    .invite-box-paste-row { width:100%; max-width:340px; margin:3px auto 0; display:flex; align-items:center; gap:8px; }
-    .invite-box-paste { min-height:44px; flex:none; padding:3px 8px; border-radius:8px; color:var(--text);
-      background:transparent; border:0; font-size:13px; font-weight:750; text-decoration:underline; text-underline-offset:3px; }
-    .invite-box-paste:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
-    .invite-box-paste-status { color:var(--text-2); font-size:12px; min-width:0; text-align:start; }
+    .invite-box-paste-row { width:100%; max-width:340px; margin:9px auto 0; display:grid; justify-items:center; gap:4px; }
+    .invite-box-paste { min-height:44px; display:inline-flex; justify-content:center; align-items:center; gap:6px;
+      padding:4px 14px; border-radius:10px; color:var(--text); background:var(--primary-soft);
+      border:1px solid var(--primary); font-size:13px; font-weight:750; cursor:pointer; }
+    .invite-box-paste:active { background:var(--surface-2); }
+    .invite-box-paste:disabled { opacity:.65; cursor:wait; }
+    .invite-box-paste:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    .invite-box-paste svg { width:15px; height:15px; flex:none; }
+    .invite-box-paste-status { color:var(--text-2); font-size:12px; min-width:0; text-align:center; }
+    .invite-box-paste-status:empty { display:none; }
     .invite-box-entry:has(.invite-box-input[disabled]) .invite-box-slots { opacity:.6; }
     #tripInviteStatus:empty { display:none; }
     #tripInviteStatus:not(:empty) { margin:5px 0 0; }
@@ -13044,6 +13049,7 @@ function settlementRowsSignature(rows) {
     pasteRow.className='invite-box-paste-row';
     pasteButton.type='button';pasteButton.className='invite-box-paste';
     pasteButton.textContent=zchatCopy('วางโค้ด','Paste code');
+    pasteButton.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2m-8 7h8m-8 4h8"/></svg>');
     pasteStatus.className='invite-box-paste-status';pasteStatus.setAttribute('role','status');
     pasteRow.append(pasteButton,pasteStatus);
     const usable=()=>input.isConnected&&!input.disabled&&input.getClientRects().length&&
