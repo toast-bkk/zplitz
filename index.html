@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.38">
+  <meta name="zplitz-build" content="v4.70.39">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -5554,11 +5554,8 @@
     <h3 class="font-bold text-main text-lg" data-i18n="history_title">ประวัติรายการ</h3>
     <div class="history-count-tools">
       <span class="text-xs text-soft" id="historyCount">0 รายการ</span>
-      <button type="button" id="historyCollapseAll" class="history-bulk-fold" aria-controls="historyList" title="หุบทั้งหมด" aria-label="หุบทั้งหมด" onclick="setAllHistoryDays(false)" hidden>
+      <button type="button" id="historyToggleAll" class="history-bulk-fold" aria-controls="historyList" title="หุบทั้งหมด" aria-label="หุบทั้งหมด" onclick="setAllHistoryDays(this.dataset.action==='expand')" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 4 4 4-4m-8 14 4-4 4 4"/></svg>
-      </button>
-      <button type="button" id="historyExpandAll" class="history-bulk-fold" aria-controls="historyList" title="กางทั้งหมด" aria-label="กางทั้งหมด" onclick="setAllHistoryDays(true)" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/></svg>
       </button>
     </div>
   </div>
@@ -21485,13 +21482,14 @@ function settlementRowsSignature(rows) {
     body.hidden=!open;button.setAttribute('aria-expanded',String(open));
   }
   function paintHistoryBulk(div){
-    const a=document.getElementById('historyCollapseAll'), b=document.getElementById('historyExpandAll');
-    const days=Array.from(div.querySelectorAll(':scope > [data-history-day]')), en=getLang()==='en';
-    for(const [button,label] of [[a,en?'Collapse all':'หุบทั้งหมด'],[b,en?'Expand all':'กางทั้งหมด']]){
-      button.hidden=!days.length;button.setAttribute('aria-label',label);button.title=label;
-    }
-    a.disabled=!days.some(day=>!day.querySelector(':scope > .history-day-content').hidden);
-    b.disabled=!days.some(day=>day.querySelector(':scope > .history-day-content').hidden);
+    const button=document.getElementById('historyToggleAll');
+    const days=Array.from(div.querySelectorAll(':scope > [data-history-day]'));
+    const expand=!days.some(day=>!day.querySelector(':scope > .history-day-content').hidden);
+    const en=getLang()==='en', label=expand?(en?'Expand all':'กางทั้งหมด'):(en?'Collapse all':'หุบทั้งหมด');
+    button.hidden=!days.length;
+    button.dataset.action=expand?'expand':'collapse';
+    button.setAttribute('aria-label',label);button.title=label;
+    button.querySelector('path').setAttribute('d',expand?'m8 9 4-4 4 4m-8 6 4 4 4-4':'m8 5 4 4 4-4m-8 14 4-4 4 4');
   }
   function toggleHistoryDay(button){
     const section=button.closest('[data-history-day]'), list=section?.parentElement, day=section?.dataset.historyDay;
