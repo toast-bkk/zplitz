@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.35">
+  <meta name="zplitz-build" content="v4.70.36">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1477,15 +1477,18 @@
     .settings-group-hint { margin-top:3px; color:var(--text-2); font-size:.74rem; line-height:1.4; }
     .settings-group-arrow { width:18px; height:18px; display:grid; place-items:center; color:var(--text-3); }
     .settings-group-arrow svg { width:16px; height:16px; transition:transform .18s ease; }
-    #settingsMenu { --settings-major-bg:#f5c49e; --settings-major-open:#efad78;
-      --settings-major-ink:#783507; --settings-major-hint:#563a28; }
-    html.dark #settingsMenu { --settings-major-bg:#5b3520; --settings-major-open:#754226;
-      --settings-major-ink:#ffcc9d; --settings-major-hint:#f6dcc9; }
-    .settings-group > summary { background:var(--settings-major-bg); }
-    .settings-group > summary :is(.settings-group-title,.settings-group-arrow) { color:var(--settings-major-ink); }
-    .settings-group > summary .settings-group-hint { color:var(--settings-major-hint); }
-    #tripInviteTitle { color:var(--primary-hover); }
-    .settings-group[open] > summary { background:var(--settings-major-open); border-end-start-radius:0; border-end-end-radius:0; }
+    #view-settings { --settings-major-bg:#fdf9f5; --settings-major-open:#fae7d7;
+      --settings-major-ink:var(--primary-hover); }
+    html.dark #view-settings { --settings-major-bg:#29231e; --settings-major-open:#3b2a20;
+      --settings-major-ink:#efa16c; }
+    #settingsMenu .settings-group > summary { background:var(--settings-major-bg); }
+    #settingsMenu .settings-group-title, #tripInviteTitle { color:var(--settings-major-ink); }
+    #settingsMenu .settings-group-arrow { color:var(--text-2); }
+    #settingsMenu .settings-group[open] > summary {
+      background:var(--settings-major-open); border-end-start-radius:0; border-end-end-radius:0;
+      box-shadow:inset 3px 0 var(--primary);
+    }
+    #settingsMenu .settings-group[open] > summary .settings-group-arrow { color:var(--settings-major-ink); }
     /* A closed details body must not reserve space in nested WebKit disclosures. */
     .settings-group:not([open]) > .settings-group-content,
     .settings-subgroup:not([open]) > .settings-subgroup-body { display:none; }
@@ -2715,7 +2718,7 @@
     .plan-item.clock-current .plan-time { position:relative; color:var(--primary-hover); }
     .plan-item.clock-current .plan-time::after { position:absolute; content:attr(data-now-label);
       top:29px; inset-inline-end:0; font-size:9px; line-height:1; font-weight:800; }
-    .plan-now-marker.plan-clock-zone-change { transition:none; }
+    .plan-now-marker.plan-clock-snap { transition:none; }
     .plan-place { display: flex; align-items: flex-start; gap: 6px; font-weight: 700; color: var(--text); text-decoration: none; word-break: break-word; line-height: 1.35; }
     .plan-place .pin { flex: none; }
     .plan-place .go { flex: none; color: var(--primary); margin-top: 2px; }
@@ -16878,7 +16881,7 @@ function settlementRowsSignature(rows) {
   }
 
   const planClockTimeRE=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
-  let planClockTimer=0,planClockFrame=0,planClockObserver=null,planClockRenderedDay='',planClockMinute='';
+  let planClockTimer=0,planClockFrame=0,planClockObserver=null,planClockRenderedDay='',planClockMinute='',planClockSnap=false;
   const planViewIsActive=()=>!!document.getElementById('view-plan')?.classList.contains('active');
   function timeOnPlanRail(points,minutes){
     if(!points.length)return null;
@@ -16890,25 +16893,30 @@ function settlementRowsSignature(rows) {
   }
   function stopPlanClock(){
     clearInterval(planClockTimer);cancelAnimationFrame(planClockFrame);
-    planClockTimer=planClockFrame=0;
+    planClockTimer=planClockFrame=0;planClockSnap=false;
     planClockObserver?.disconnect();planClockObserver=null;
   }
-  function queuePlanClock(){
-    if(!planViewIsActive()||document.hidden||planClockFrame)return;
-    planClockFrame=requestAnimationFrame(()=>{planClockFrame=0;refreshPlanClock();});
+  function queuePlanClock(snap=false){
+    if(!planViewIsActive()||document.hidden)return;
+    planClockSnap=planClockSnap||snap;
+    if(planClockFrame)return;
+    planClockFrame=requestAnimationFrame(()=>{
+      const snap=planClockSnap;
+      planClockFrame=0;planClockSnap=false;refreshPlanClock(new Date(),snap);
+    });
   }
   function startPlanClock(){
     if(!planViewIsActive()||document.hidden)return;
     const box=document.getElementById('planTimeline');
     if(!box)return;
     if(!planClockObserver&&typeof ResizeObserver==='function'){
-      planClockObserver=new ResizeObserver(queuePlanClock);
+      planClockObserver=new ResizeObserver(()=>queuePlanClock(true));
       planClockObserver.observe(box);
     }
     if(!planClockTimer)planClockTimer=setInterval(queuePlanClock,15000);
-    queuePlanClock();
+    refreshPlanClock(new Date(),true);
   }
-  function refreshPlanClock(now=new Date()){
+  function refreshPlanClock(now=new Date(),snap=false){
     if(!planViewIsActive()||document.hidden)return;
     const dayKey=planYMD(now), box=document.getElementById('planTimeline');
     if(!box)return;
@@ -16924,6 +16932,15 @@ function settlementRowsSignature(rows) {
     const marker=day.querySelector('.plan-now-marker'), label=day.querySelector('.plan-now-label');
     if(!marker||!label)return;
     const at=timeOnPlanRail(anchors,now.getHours()*60+now.getMinutes()+now.getSeconds()/60);
+    // The clock badge can wrap the actions onto another line. Settle that layout before reading the rail.
+    if(at){
+      const en=getLang()==='en';
+      const when=at.state==='before'?(en?'Before the first stop':'ก่อนจุดแรก')
+        :at.state==='after'?(en?'After the last stop':'เลยเวลาจุดสุดท้าย'):(en?'Now':'ตอนนี้');
+      const labelText=when+' · '+hm;
+      if(label.textContent!==labelText){label.textContent=labelText;label.dateTime=hm;}
+      label.hidden=false;
+    }else{marker.hidden=label.hidden=true;}
     const a=at?.a.row.querySelector('.plan-dot')?.getBoundingClientRect();
     const b=at?.b.row.querySelector('.plan-dot')?.getBoundingClientRect();
     const wrap=day.getBoundingClientRect();
@@ -16952,20 +16969,15 @@ function settlementRowsSignature(rows) {
         if(nextLabel)nextLabel.hidden=!isNext;
       }
     }
-    if(!at){marker.hidden=label.hidden=true;return;}
-    const en=getLang()==='en';
-    const when=at.state==='before'?(en?'Before the first stop':'ก่อนจุดแรก')
-      :at.state==='after'?(en?'After the last stop':'เลยเวลาจุดสุดท้าย'):(en?'Now':'ตอนนี้');
-    const labelText=when+' · '+hm;
-    if(label.textContent!==labelText){label.textContent=labelText;label.dateTime=hm;}
-    label.hidden=false;
+
+    if(!at)return;
     if(!usable){marker.hidden=true;return;}
-    marker.classList.toggle('plan-clock-zone-change',zoneChanged);
+    marker.classList.toggle('plan-clock-snap',snap||marker.hidden||zoneChanged);
     marker.style.left=(a.left+a.width/2-wrap.left)+'px';
     marker.style.top=(pointY-wrap.top)+'px';
     marker.hidden=false;
   }
-  addEventListener('resize',queuePlanClock,{passive:true});
+  addEventListener('resize',()=>queuePlanClock(true),{passive:true});
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden)stopPlanClock();
     else if(planViewIsActive())startPlanClock();
