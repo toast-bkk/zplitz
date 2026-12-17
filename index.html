@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.22">
+  <meta name="zplitz-build" content="v4.70.23">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -3657,6 +3657,44 @@
     .matrix-scroll:focus-visible,#matrixFullscreenContainer:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
     .matrix-scroll-wrap:not(.matrix-has-more) .matrix-fade-right { display:none; }
     .matrix-scroll-hint { margin:5px 0 0; color:var(--text-2); font-size:.71rem; }
+    .matrix-mobile { display:none; }
+    @media(max-width:540px) {
+      .matrix-card .matrix-scroll-wrap, .matrix-card #matrixScrollHint { display:none !important; }
+      .matrix-mobile { display:grid; gap:7px; min-width:0; }
+      .matrix-card .matrix-mode-pill { min-height:44px; }
+      .matrix-card .matrix-mode-row { display:grid; grid-template-columns:1fr 1fr; }
+      .matrix-card .matrix-mode-pill { justify-content:center; }
+      .matrix-card #matrixHint { color:var(--text-2); line-height:1.35; }
+      .matrix-mini { min-width:0; border:1px solid var(--border); border-radius:12px; background:var(--surface-2); }
+      .matrix-mini > summary { list-style:none; cursor:pointer; min-height:44px; padding:10px 11px; }
+      .matrix-mini > summary::marker { content:''; }
+      .matrix-mini > summary::-webkit-details-marker { display:none; }
+      .matrix-mini > summary:focus-visible,.matrix-mini-more:focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
+      .matrix-mini-top { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,max-content); align-items:start; gap:7px; }
+      .matrix-mini-title { display:flex; align-items:flex-start; gap:6px; min-width:0; color:var(--text); font-size:.91rem; font-weight:710; line-height:1.3; overflow-wrap:anywhere; }
+      .matrix-mini-emoji { flex:none; }
+      .matrix-mini-title-text { min-width:0; }
+      .matrix-mini-money { color:var(--text); font-size:.91rem; line-height:1.3; font-weight:750; text-align:end; font-variant-numeric:tabular-nums; white-space:nowrap; }
+      .matrix-mini-sub { display:flex; justify-content:space-between; align-items:flex-end; gap:6px; margin-top:5px; color:var(--text-2); font-size:.75rem; line-height:1.35; }
+      .matrix-mini-payer { min-width:0; overflow-wrap:anywhere; }
+      .matrix-mini-toggle { display:inline-flex; align-items:center; gap:3px; flex:none; }
+      .matrix-mini-toggle svg { width:13px; height:13px; flex:none; }
+      .matrix-mini[open] .matrix-mini-toggle svg { transform:rotate(180deg); }
+      .matrix-mini-splits { list-style:none; margin:0; padding:4px 11px 6px; border-top:1px solid var(--border); }
+      .matrix-mini-splits li { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:7px; padding:5px 0; color:var(--text); font-size:.81rem; overflow-wrap:anywhere; }
+      .matrix-mini-splits li + li { border-top:1px solid var(--border); }
+      .matrix-mini-splits .matrix-mini-money { font-size:.81rem; }
+      .matrix-mini-none { padding:7px 11px; margin:0; border-top:1px solid var(--border); color:var(--text-2); font-size:.8rem; }
+      .matrix-mini-person { padding:10px 11px; }
+      .matrix-mini-person .matrix-mini-title { align-items:center; }
+      .matrix-mini-net { display:grid; justify-items:end; gap:2px; color:var(--text-2); font-size:.68rem; }
+      .matrix-mini-person-facts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 0; padding-top:6px; border-top:1px solid var(--border); }
+      .matrix-mini-person-facts > div { min-width:0; }
+      .matrix-mini-person-facts dt { font-size:.71rem; color:var(--text-2); }
+      .matrix-mini-person-facts dd { margin:1px 0 0; text-align:start; }
+      .matrix-mini-more { min-height:44px; padding:6px 8px; color:var(--text-2); font-size:.8rem; font-weight:650; border:1px solid var(--border); border-radius:9px; }
+    }
+
     .matrix-item-copy { display:grid; min-width:0; gap:2px; }
     .matrix-item-copy .matrix-item-text { display:block; white-space:normal; overflow-wrap:anywhere; line-height:1.25; }
     .matrix-item-payer { color:var(--text-2); font-size:10px; line-height:1.25; white-space:normal; overflow-wrap:anywhere; }
@@ -5233,6 +5271,7 @@
       <div class="matrix-fade-right" aria-hidden="true"></div>
     </div>
     <p id="matrixScrollHint" class="matrix-scroll-hint" hidden></p>
+    <div id="matrixMobile" class="matrix-mobile"></div>
   </div>
 
   <div class="bottom-spacer" style="height: 24px;"></div>
@@ -19683,6 +19722,69 @@ function settlementRowsSignature(rows) {
   let matrixMode = 'items'; // 'items' | 'people'
 
   let matrixScrollObserver;
+  const matrixMobileQuery=window.matchMedia('(max-width: 540px)');
+  if(matrixMobileQuery.addEventListener)matrixMobileQuery.addEventListener('change',()=>renderMatrix());
+  else matrixMobileQuery.addListener(()=>renderMatrix());
+  let matrixMobileKey='', matrixMobileLimit=8;
+
+  function showMoreMatrixMobile(){
+    const host=document.getElementById('matrixMobile'), before=host.querySelectorAll('.matrix-mini').length;
+    matrixMobileLimit+=8;
+    renderMatrix();
+    const next=host.querySelectorAll('.matrix-mini')[before];
+    (next?.querySelector('summary')||next)?.focus({preventScroll:true});
+  }
+
+  function renderMatrixMobile(host,expenses,emptyHTML){
+    const en=getLang()==='en', people=appState.participants;
+    const key=JSON.stringify([appState.activeTripId,matrixMode]);
+    const same=key===matrixMobileKey;
+    const shown=host.querySelectorAll('.matrix-mini[open]');
+    const open=new Set(same?Array.from(shown, el=>el.getAttribute('data-matrix-key')):[]);
+    if(!same){matrixMobileKey=key;matrixMobileLimit=8;}
+    if(!expenses.length||!people.length){host.innerHTML=emptyHTML;return;}
+    const peopleMode=matrixMode==='people', rows=peopleMode?people:expenses;
+    const net=peopleMode?settlementNetCents(appState.balances):null;
+    const head=rows.slice(0,matrixMobileLimit).map((row,i)=>{
+      if(peopleMode){
+        const b=appState.balances[row]||{paid:0,share:0};
+        const cents=net.get(row)||0;
+        const text=(cents>0?'+':cents<0?'−':'')+baht(Math.abs(cents)/100);
+        return `<article class="matrix-mini matrix-mini-person" tabindex="-1">
+          <div class="matrix-mini-top">
+            <div class="matrix-mini-title">${avatarHTML(row,23)}<span class="matrix-mini-title-text">${escapeHtml(displayName(row))}</span></div>
+            <span class="matrix-mini-net">${en?'Net balance':'ยอดสุทธิ'}<b class="matrix-mini-money">${text}</b></span>
+          </div>
+          <dl class="matrix-mini-person-facts">
+            <div><dt>${en?'Paid':'จ่ายไป'}</dt><dd class="matrix-mini-money">${baht(b.paid)}</dd></div>
+            <div><dt>${en?'Their share':'ส่วนที่หาร'}</dt><dd class="matrix-mini-money">${baht(b.share)}</dd></div>
+          </dl>
+        </article>`;
+      }
+      const id=String(row.id??i), pool=row.payer==='__POOL__';
+      const payer=pool?(en?'Group fund':'กองกลาง'):(row.payer?displayName(row.payer):'—');
+      const icon=pool?'🏦':appState.categories.find(c=>c.name===row.category)?.icon||'🏷️';
+      const shares=people.map(p=>{
+        const n=parseFloat(row.details?.[p])||0;
+        return n?`<li><span>${escapeHtml(displayName(p))}</span><b class="matrix-mini-money">${baht(n)}</b></li>`:'';
+      }).join('');
+      return `<details class="matrix-mini" data-matrix-key="${escapeHtml(id)}"${open.has(id)?' open':''}>
+        <summary>
+          <div class="matrix-mini-top">
+            <span class="matrix-mini-title"><span class="matrix-mini-emoji" aria-hidden="true">${escapeHtml(icon)}</span><span class="matrix-mini-title-text">${escapeHtml(row.item||(en?'(Untitled)':'(ไม่มีชื่อ)'))}</span></span>
+            <b class="matrix-mini-money">${baht(parseFloat(row.baseAmount)||0)}</b>
+          </div>
+          <div class="matrix-mini-sub">
+            <span class="matrix-mini-payer">${en?'Paid by:':'ผู้จ่าย:'} ${escapeHtml(payer)}</span>
+            <span class="matrix-mini-toggle">${en?'View split':'ดูส่วนหาร'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+          </div>
+        </summary>
+        ${shares?`<ul class="matrix-mini-splits" aria-label="${en?'Each person’s share':'ส่วนหารรายคน'}">${shares}</ul>`:`<p class="matrix-mini-none">${en?'No shares for this item':'รายการนี้ไม่มีส่วนหาร'}</p>`}
+      </details>`;
+    }).join('');
+    host.innerHTML=head+(rows.length>matrixMobileLimit?`<button type="button" class="matrix-mini-more" onclick="showMoreMatrixMobile()">${en?'Show more':'ดูเพิ่ม'} · ${rows.length-matrixMobileLimit} ${en?'remaining':'ที่เหลือ'}</button>`:'');
+  }
+
   function updateMatrixScrollHint() {
     const cont=document.getElementById('matrixContainer'), hint=document.getElementById('matrixScrollHint');
     if(!cont||!hint)return;
@@ -19713,7 +19815,7 @@ function settlementRowsSignature(rows) {
     }
     const hint=document.getElementById('matrixHint'), en=getLang()==='en';
     if(hint)hint.textContent=matrixMode==='items'
-      ? (en?'See who paid and how each expense was split':'ดูว่าใครจ่าย และแต่ละคนหารเท่าไหร่')
+      ? (matrixMobileQuery.matches?(en?'Tap an item to see how it was split':'แตะรายการเพื่อดูว่าแต่ละคนหารเท่าไหร่'):(en?'See who paid and how each expense was split':'ดูว่าใครจ่าย และแต่ละคนหารเท่าไหร่'))
       : (en?'Compare paid amounts, shares, and net balances':'เทียบยอดจ่าย ส่วนที่หาร และยอดสุทธิของแต่ละคน');
   }
 
@@ -19722,15 +19824,19 @@ function settlementRowsSignature(rows) {
     if(!cont)return;
     setMatrixModeStyles();
     const expenses=appState.history.filter(h=>h.type!=='Repayment'&&h.type!=='Topup'&&h.type!=='Refund');
-    const html=expenses.length&&appState.participants.length
+    const emptyHTML=`<div class="text-center text-sm text-muted py-8">
+      <i data-lucide="table-2" class="h-10 w-10 mx-auto mb-2 opacity-40"></i>
+      <p>${getLang()==='en'?'No items in this trip yet':'ยังไม่มีรายการในทริปนี้'}</p>
+    </div>`;
+    const modal=document.getElementById('matrixFullscreenModal'), fullOpen=modal&&!modal.classList.contains('hidden');
+    const mobile=matrixMobileQuery.matches, host=document.getElementById('matrixMobile');
+    const html=(!mobile||fullOpen)&&expenses.length&&appState.participants.length
       ? (matrixMode==='items'?renderMatrixByItem(expenses):renderMatrixByPerson(expenses))
-      : `<div class="text-center text-sm text-muted py-8">
-          <i data-lucide="table-2" class="h-10 w-10 mx-auto mb-2 opacity-40"></i>
-          <p>${getLang()==='en'?'No items in this trip yet':'ยังไม่มีรายการในทริปนี้'}</p>
-        </div>`;
-    cont.innerHTML=html;
-    const modal=document.getElementById('matrixFullscreenModal');
-    if(modal&&!modal.classList.contains('hidden'))document.getElementById('matrixFullscreenContainer').innerHTML=html;
+      : emptyHTML;
+    cont.innerHTML=mobile?'':html;
+    if(mobile)renderMatrixMobile(host,expenses,emptyHTML);
+    else host.replaceChildren();
+    if(fullOpen)document.getElementById('matrixFullscreenContainer').innerHTML=html;
     if(!matrixScrollObserver&&typeof ResizeObserver==='function'){
       matrixScrollObserver=new ResizeObserver(updateMatrixScrollHint);
       matrixScrollObserver.observe(cont);
