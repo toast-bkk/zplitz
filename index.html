@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.32">
+  <meta name="zplitz-build" content="v4.70.33">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1297,7 +1297,7 @@
     #ownerInApp *, #ownerInApp *::before, #ownerInApp *::after { box-sizing:border-box; }
     #ownerInApp::backdrop { background:rgba(16,12,9,.58); }
     #ownerInApp [hidden] { display:none !important; }
-    #ownerInApp .owner-inline-head { display:flex; gap:8px; justify-content:space-between; align-items:flex-start; margin-bottom:14px;
+    #ownerInApp .owner-inline-head { display:flex; gap:12px; justify-content:flex-start; align-items:center; margin-bottom:14px;
       position:sticky; top:0; z-index:4; background:var(--bg);
       padding-top:max(12px,env(safe-area-inset-top,0px)); padding-bottom:12px; border-bottom:1px solid var(--border); }
     #ownerInApp h2 { margin:1px 0 0; font-size:clamp(1.3rem,4vw,1.72rem); font-weight:820; line-height:1.25; }
@@ -4653,8 +4653,8 @@
 <dialog id="ownerInApp" aria-labelledby="ownerInAppTitle">
  <div class="owner-inline-shell">
   <header class="owner-inline-head">
-    <div class="owner-inline-head-copy"><p class="owner-inline-kicker">Zplitz · สำหรับ Admin</p><h2 id="ownerInAppTitle" tabindex="-1">จัดการแอป</h2></div>
     <button type="button" id="ownerInlineBack">← กลับแอป</button>
+    <div class="owner-inline-head-copy"><p class="owner-inline-kicker">Zplitz · สำหรับ Admin</p><h2 id="ownerInAppTitle" tabindex="-1">จัดการแอป</h2></div>
   </header>
   <div id="ownerInlinePair" class="owner-inline-box" hidden>
     <h3>เข้าสู่ระบบแอดมิน</h3>
