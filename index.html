@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.17">
+  <meta name="zplitz-build" content="v4.70.18">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1285,6 +1285,91 @@
     #tripNotifySetting [hidden], #tripNotifySetting[hidden], #zpushSetup [hidden] { display:none !important; }
     #zpushSetupStatus:empty { display:none; }
     .settings-page-title { margin:0; font-size:1.25rem; line-height:1.35; font-weight:800; letter-spacing:-.012em; }
+    #ownerInApp { box-sizing:border-box; width:min(470px,calc(100vw - 20px)); max-width:none;
+      max-height:calc(100vh - 34px); max-height:calc(100dvh - 34px); margin:auto; border:1px solid var(--border);
+      border-radius:21px; padding:clamp(12px,3vw,20px); background:var(--surface); color:var(--text);
+      overflow:auto; overscroll-behavior:contain; box-shadow:0 24px 60px #0004; }
+    #ownerInApp *, #ownerInApp *::before, #ownerInApp *::after { box-sizing:border-box; }
+    #ownerInApp::backdrop { background:rgba(16,12,9,.58); }
+    #ownerInApp [hidden] { display:none !important; }
+    #ownerInApp .owner-inline-head { display:flex; gap:8px; justify-content:space-between; align-items:flex-start; margin-bottom:14px;
+      padding-bottom:12px; border-bottom:1px solid var(--border); }
+    #ownerInApp h2 { margin:1px 0 0; font-size:clamp(1.3rem,4vw,1.72rem); font-weight:820; line-height:1.25; }
+    #ownerInApp h3 { font-size:1rem; font-weight:760; margin:0 0 7px; overflow-wrap:anywhere; }
+    #ownerInApp p { margin:0 0 7px; overflow-wrap:anywhere; }
+    #ownerInApp .owner-inline-kicker { margin:0; font-size:.7rem; font-weight:780; color:var(--text-2); letter-spacing:.035em; }
+    #ownerInApp .owner-inline-head-copy { min-width:0; }
+    #ownerInApp #ownerInlineBack { flex:none; white-space:nowrap; }
+    #ownerInApp .owner-inline-box { min-width:0; border:1px solid var(--border); border-radius:15px; padding:12px;
+      background:var(--surface-2); }
+    #ownerInApp .owner-inline-actions { display:flex; flex-wrap:wrap; gap:7px; }
+    #ownerInApp .owner-inline-actions > button { flex:1 1 auto; }
+    #ownerInApp button, #ownerInApp select, #ownerInApp input, #ownerInlineApprove {
+      min-height:44px; border:1px solid var(--border); border-radius:10px; padding:6px 9px; color:inherit;
+      background:var(--surface); text-decoration:none; cursor:pointer; font-family:inherit; font-size:.87rem; }
+    #ownerInApp button:focus-visible, #ownerInApp select:focus-visible, #ownerInApp input:focus-visible, #ownerInlineApprove:focus-visible {
+      outline:2px solid var(--primary); outline-offset:2px; }
+    #ownerInlineApprove { display:inline-flex; align-items:center; justify-content:center; flex:1 1 auto; }
+    #ownerInApp button:disabled, #ownerInlineApprove[aria-disabled=true] { opacity:.55; cursor:default; }
+    #ownerInApp button[aria-pressed="true"], #ownerInApp #ownerInlineCommit, #ownerInApp #ownerInlinePairStart, #ownerInApp #ownerInlineApprove {
+      border-color:var(--primary); font-weight:750; background:var(--primary-soft);
+    }
+    #ownerInApp #ownerInlinePair { padding:14px; }
+    #ownerInApp #ownerInlinePair > p { color:var(--text-2); font-size:.87rem; line-height:1.45; }
+    #ownerInApp #ownerInlinePair .owner-inline-actions { margin-top:11px; }
+    #ownerInApp .owner-inline-workspace { display:grid; gap:10px; min-width:0; }
+    #ownerInApp .owner-inline-sidebar { display:grid; align-content:start; gap:8px; min-width:0; }
+    #ownerInApp .owner-inline-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
+      padding:4px; border-radius:13px; border:1px solid var(--border); background:var(--surface-2); }
+    #ownerInApp .owner-inline-tabs button { display:flex; justify-content:center; align-items:center; gap:5px; min-width:0; padding-inline:4px; }
+    #ownerInApp .owner-inline-tab-count { border-radius:12px; font-size:.72rem; font-weight:750; padding:2px 5px; background:var(--surface-3);
+      color:var(--text-2); line-height:1.1; font-variant-numeric:tabular-nums; }
+    #ownerInApp .owner-inline-picker { display:grid; gap:5px; }
+    #ownerInApp .owner-inline-picker label { font-size:.79rem; color:var(--text-2); font-weight:730; }
+    #ownerInApp select { width:100%; min-width:0; font-size:16px; margin:0; }
+    #ownerInApp .owner-inline-desktop-list { display:none; }
+    #ownerInApp #ownerInlineEmpty { display:none; }
+    #ownerInApp .owner-inline-detail-header { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; margin-bottom:9px; }
+    #ownerInApp .owner-inline-detail-name { min-width:0; }
+    #ownerInApp .owner-inline-detail-header h3 { margin:0; }
+    #ownerInApp #ownerInlineDate { margin:3px 0 0; font-size:.75rem; }
+    #ownerInApp .owner-inline-stage { flex:none; border-radius:12px; padding:3px 8px;
+      background:var(--primary-soft); color:var(--text); font-size:.72rem; font-weight:740; }
+    #ownerInApp .owner-inline-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0 0 10px; gap:6px; }
+    #ownerInApp .owner-inline-stats > div { border:1px solid var(--border); border-radius:10px; padding:6px;
+      background:var(--surface); min-width:0; display:flex; flex-direction:column-reverse; gap:2px; }
+    #ownerInApp .owner-inline-stats dt { font-size:.72rem; color:var(--text-2); overflow-wrap:anywhere; }
+    #ownerInApp .owner-inline-stats dd { margin:0; font-size:1.04rem; font-weight:760; font-variant-numeric:tabular-nums; }
+    #ownerInApp #ownerInlineInvite { border-top:1px solid var(--border); padding-top:10px; }
+    #ownerInApp #ownerInlineInvite > p:first-child { font-size:.83rem; font-weight:740; }
+    #ownerInApp .owner-inline-invite { display:flex; align-items:center; gap:5px; min-width:0; }
+    #ownerInApp .owner-inline-invite button { flex:none; min-width:44px; white-space:nowrap; }
+    #ownerInApp .owner-inline-invite #ownerInlineCode { flex:1 1 0; min-width:0; width:0; margin:0; text-align:center;
+      font:750 clamp(15px,4.5vw,20px) ui-monospace,monospace; letter-spacing:.08em; font-variant-numeric:tabular-nums; }
+    #ownerInApp #ownerInlineRotate { width:44px; font-size:20px; line-height:1; }
+    #ownerInApp .owner-inline-soft { font-size:.84rem; color:var(--text-2); overflow-wrap:anywhere; }
+    #ownerInApp #ownerInlineMove { margin-top:10px; }
+    #ownerInApp #ownerInlineMove.owner-inline-danger { color:var(--danger,#b91c1c); }
+    #ownerInApp #ownerInlineConfirm { margin-top:10px; }
+    #ownerInApp #ownerInlineConfirm .owner-inline-actions > button { flex:0 1 auto; }
+    #ownerInApp #ownerInlineConfirmText { color:var(--text-2); font-size:.88rem; }
+    #ownerInApp #ownerInlineStatus:not(:empty) { margin:10px 0 0; }
+    #ownerInApp #ownerInlineStatus:empty { margin:0; }
+    #ownerInApp #ownerInlineInviteStatus:empty,
+    #ownerInApp .owner-inline-invite:not(:has(> :not([hidden]))) { display:none; }
+    #ownerInApp #ownerInlineInviteStatus:not(:empty) { margin:6px 0 0; }
+    @media (min-width:820px) {
+      #ownerInApp:has(#ownerInlineContent:not([hidden])) { width:min(940px,calc(100vw - 56px)); }
+      #ownerInApp .owner-inline-workspace { grid-template-columns:minmax(230px, .85fr) minmax(0,1.75fr); align-items:start; gap:13px; }
+      #ownerInApp .owner-inline-picker label, #ownerInApp .owner-inline-picker select { display:none; }
+      #ownerInApp .owner-inline-desktop-list { display:grid; align-content:start; gap:4px; max-height:min(43vh,410px);
+        overflow:auto; overscroll-behavior:contain; padding:3px; margin:-3px; }
+      #ownerInApp .owner-inline-desktop-list > button { width:100%; text-align:start; overflow-wrap:anywhere; }
+      #ownerInApp .owner-inline-detail-zone { min-height:240px; }
+      #ownerInApp #ownerInlineEmpty:not([hidden]) { min-height:240px; display:grid; place-content:center; gap:3px; text-align:center; }
+      #ownerInApp #ownerInlineEmpty h3, #ownerInApp #ownerInlineEmpty p { margin:0; }
+      #ownerInApp #ownerInlineConfirm { margin-inline-start:auto; width:min(100%,555px); }
+    }
     .settings-menu { display:grid; gap:14px; }
     .settings-menu-section { min-width:0; display:grid; gap:7px; }
     .settings-menu-heading { margin:0; padding-inline:1px; color:var(--text-2);
@@ -4399,6 +4484,74 @@
   </section>
 </div>
 
+<dialog id="ownerInApp" aria-labelledby="ownerInAppTitle">
+  <header class="owner-inline-head">
+    <div class="owner-inline-head-copy"><p class="owner-inline-kicker">Zplitz · สำหรับเจ้าของแอป</p><h2 id="ownerInAppTitle" tabindex="-1">จัดการแอป</h2></div>
+    <button type="button" id="ownerInlineBack">← กลับแอป</button>
+  </header>
+  <div id="ownerInlinePair" class="owner-inline-box" hidden>
+    <h3>เข้าสู่ระบบแอดมิน</h3>
+    <p>ยืนยันด้วยบัญชี Google ของเจ้าของแอป เพื่อเปิดสิทธิ์จัดการจากเครื่องนี้</p>
+    <p id="ownerInlinePairGuide" hidden>เปิด Google เพื่อยืนยันเครื่องนี้ เมื่อยืนยันแล้วกลับมาที่หน้านี้</p>
+    <p id="ownerInlinePairExpiry" class="owner-inline-soft" hidden></p>
+    <div class="owner-inline-actions">
+      <button type="button" id="ownerInlinePairStart">เข้าสู่ระบบด้วย Google</button>
+      <a id="ownerInlineApprove" target="_blank" rel="noopener noreferrer" hidden>เปิด Google เพื่อยืนยัน</a>
+      <button type="button" id="ownerInlineCheck">ตรวจการเชื่อม</button>
+    </div>
+  </div>
+  <div id="ownerInlineContent" class="owner-inline-workspace" hidden>
+    <div class="owner-inline-sidebar">
+      <nav class="owner-inline-tabs" aria-label="สถานะทริป">
+        <button type="button" id="ownerInlineActive" aria-pressed="true">ทริปทั้งหมด <span id="ownerInlineActiveCount" class="owner-inline-tab-count" aria-hidden="true"></span></button>
+        <button type="button" id="ownerInlineTrash" aria-pressed="false">ถังขยะ <span id="ownerInlineTrashCount" class="owner-inline-tab-count" aria-hidden="true"></span></button>
+      </nav>
+      <div class="owner-inline-box owner-inline-picker">
+        <label for="ownerInlineTrip">เลือกทริป</label>
+        <select id="ownerInlineTrip"></select>
+        <div id="ownerInlineTripList" class="owner-inline-desktop-list" role="group" aria-label="รายการทริป"></div>
+      </div>
+    </div>
+    <div class="owner-inline-detail-zone">
+      <section class="owner-inline-box" id="ownerInlineEmpty" aria-label="รายละเอียดทริป">
+        <h3 id="ownerInlineEmptyTitle">เลือกทริป</h3>
+        <p id="ownerInlineEmptyHint" class="owner-inline-soft">ดูรายละเอียดและจัดการโค้ดเชิญได้ที่นี่</p>
+      </section>
+      <section class="owner-inline-box" id="ownerInlineDetail" aria-labelledby="ownerInlineName" hidden>
+        <div class="owner-inline-detail-header">
+          <div class="owner-inline-detail-name">
+            <h3 id="ownerInlineName"></h3>
+            <p id="ownerInlineDate" class="owner-inline-soft" hidden></p>
+          </div>
+          <span id="ownerInlineStage" class="owner-inline-stage"></span>
+        </div>
+        <dl class="owner-inline-stats">
+          <div><dt>สมาชิก</dt><dd id="ownerInlinePeople"></dd></div>
+          <div><dt>รายการ</dt><dd id="ownerInlineExpenses"></dd></div>
+          <div><dt>แผนเดินทาง</dt><dd id="ownerInlinePlans"></dd></div>
+        </dl>
+        <section id="ownerInlineInvite" aria-label="โค้ดเชิญทริป">
+          <p>โค้ดเชิญทริป</p>
+          <div class="owner-inline-invite">
+            <input id="ownerInlineCode" aria-label="โค้ดเชิญปัจจุบัน" readonly hidden>
+            <button type="button" id="ownerInlineCopy" hidden>คัดลอก</button>
+            <button type="button" id="ownerInlineRotate" aria-label="รีโค้ด" title="รีโค้ด" hidden>↻</button>
+          </div>
+          <p id="ownerInlineInviteStatus" class="owner-inline-soft"></p>
+        </section>
+        <button type="button" id="ownerInlineMove"></button>
+      </section>
+    </div>
+  </div>
+  <section class="owner-inline-box" id="ownerInlineConfirm" aria-labelledby="ownerInlineConfirmTitle" hidden>
+    <h3 id="ownerInlineConfirmTitle"></h3><p id="ownerInlineConfirmText"></p>
+    <div class="owner-inline-actions">
+      <button type="button" id="ownerInlineCancel">ยกเลิก</button>
+      <button type="button" id="ownerInlineCommit">ยืนยัน</button>
+    </div>
+  </section>
+  <p id="ownerInlineStatus" class="owner-inline-soft" role="status"></p>
+</dialog>
 <!-- ===== Onboarding (วิธีใช้งาน) — สร้างสไลด์ด้วย JS ===== -->
 <div id="onboarding" aria-hidden="true">
   <button class="ob-skip" id="obSkip" onclick="obSkipToActions()" data-i18n="ob_skip">ข้าม</button>
@@ -10115,7 +10268,6 @@ function settlementRowsSignature(rows) {
   }
 
   // Convenience shortcut only. The destination must still enforce its own Google account access.
-  const privateAdminUrl='https://script.google.com/macros/s/AKfycbzEgdyNknc0V-bKCAc0oHISfO8tn98hFSAEVGSZI5RBi8xHnSQpAa2aEpMy3iF-fwuw/exec?panel=admin';
   const settingsTap={count:0,startedAt:0,lastAt:0,opened:false};
   const settingsTapTargets='#topSettingsBtn,button.nav-item[data-target="view-settings"]';
   function resetSettingsTaps(){
@@ -10136,13 +10288,288 @@ function settlementRowsSignature(rows) {
       settingsTap.count++;
       if(settingsTap.count===15){
         settingsTap.opened=true;
-        if(/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(?:\?panel=admin)?$/.test(privateAdminUrl))
-          window.open(privateAdminUrl,'_blank','noopener,noreferrer');
+        showZplitzAdminPanel();
         return;
       }
     }
     switchTab('view-settings');
   }
+  // Private Admin performs authorization server-side on every RPC.
+  // The client keeps no admin auth secret beyond Firebase's existing session.
+  const zOwnerDeviceEndpoint='https://script.google.com/macros/s/AKfycbyWat_z-5311NzJl9T4FVSNWqMpefxDuWFNs41S4G9U7Ffl92lfc0i_2SyuWg4ZbqkJ/exec';
+  const zOwnerApprovalEndpoint='https://script.google.com/macros/s/AKfycbzEgdyNknc0V-bKCAc0oHISfO8tn98hFSAEVGSZI5RBi8xHnSQpAa2aEpMy3iF-fwuw/exec?panel=admin';
+  let zOwnerUi=null;
+  const zOwnerEl=id=>document.getElementById(id);
+  const zOwnerID=/^[A-Za-z0-9_-]{1,80}$/;
+  function zOwnerUID(){
+    try{return firebase.auth().currentUser?.uid||null;}catch(_){return null;}
+  }
+  function zOwnerCurrent(state){return !!state&&zOwnerUi===state&&zOwnerEl('ownerInApp').open&&state.uid===zOwnerUID();}
+  function zOwnerError(code){return Object.assign(Error('Owner Device API'),{code});}
+  async function zOwnerRequest(state,action,args={}){
+    if(!zOwnerCurrent(state)||!isOnline())throw zOwnerError('offline');
+    if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(zOwnerDeviceEndpoint))
+      throw zOwnerError('not-configured');
+    const user=firebase.auth().currentUser;
+    if(!user||user.uid!==state.uid)throw zOwnerError('auth');
+    const token=await user.getIdToken();
+    if(!zOwnerCurrent(state))throw zOwnerError('auth');
+    const pending=new AbortController();
+    const stop=()=>pending.abort();
+    state.controller.signal.addEventListener('abort',stop,{once:true});
+    const timer=setTimeout(stop,15000);
+    try{
+      const response=await fetch(zOwnerDeviceEndpoint,{method:'POST',credentials:'omit',mode:'cors',cache:'no-store',
+        redirect:'follow',signal:pending.signal,headers:{'Content-Type':'text/plain;charset=UTF-8'},
+        body:JSON.stringify({...args,action,token})});
+      if(response.status===401||response.status===403)throw zOwnerError('auth');
+      if(!response.ok)throw zOwnerError('unavailable');
+      const value=await response.json();
+      if(!zOwnerCurrent(state))throw zOwnerError('auth');
+      if(value?.ok!==true)throw zOwnerError(value?.error||'unavailable');
+      return value;
+    }finally{clearTimeout(timer);state.controller.signal.removeEventListener('abort',stop);}
+  }
+  function zOwnerSay(text){zOwnerEl('ownerInlineStatus').textContent=text;}
+  function zOwnerPairCode(state,row){
+    const code=typeof row?.code==='string'&&/^[A-Za-z0-9_-]{20,32}$/.test(row.code)?row.code:'';
+    const approve=zOwnerEl('ownerInlineApprove'),expires=Number(row?.expiresAt);
+    const validEndpoint=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec\?panel=admin$/.test(zOwnerApprovalEndpoint);
+    const valid=!!code&&validEndpoint&&Number.isFinite(expires)&&expires>Date.now();
+    clearTimeout(state?.pairTimer);
+    if(state)state.pairExpires=valid?expires:0;
+    if(valid){
+      const url=new URL(zOwnerApprovalEndpoint);url.searchParams.set('pair',code);approve.href=url.toString();
+    }else approve.removeAttribute('href');
+    approve.hidden=zOwnerEl('ownerInlinePairGuide').hidden=!valid;
+    zOwnerEl('ownerInlinePairStart').hidden=valid;
+    zOwnerEl('ownerInlinePairExpiry').textContent=valid?
+      'หมดอายุ '+new Date(expires).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'}):'';
+    zOwnerEl('ownerInlinePairExpiry').hidden=!valid;
+    return valid;
+  }
+  function zOwnerPairPoll(state){
+    if(!zOwnerCurrent(state)||state.linked||!state.pairExpires)return;
+    clearTimeout(state.pairTimer);
+    if(state.pairExpires<=Date.now()){
+      zOwnerPairCode(state,null);zOwnerSay('รหัสยืนยันหมดอายุแล้ว เริ่มเชื่อมเครื่องใหม่ได้');return;
+    }
+    state.pairTimer=setTimeout(async()=>{
+      if(!zOwnerCurrent(state))return;
+      if(!document.hidden&&!state.busy)await zOwnerRun(zOwnerCheck,true);
+      zOwnerPairPoll(state);
+    },Math.min(8000,state.pairExpires-Date.now()));
+  }
+  function zOwnerShowDetail(state,row){
+    state.row=row;
+    zOwnerEl('ownerInlineDetail').hidden=!row;
+    zOwnerEl('ownerInlineEmpty').hidden=!!row;
+    zOwnerEl('ownerInlineStage').textContent=row?(row.inTrash?'ในถังขยะ':'กำลังใช้งาน'):'';
+    zOwnerEl('ownerInlineMove').classList.toggle('owner-inline-danger',!!row&&!row.inTrash);
+    zOwnerEl('ownerInlineName').textContent=row?.name||'';
+    const rawDate=row?.inTrash?row.deletedAt:row?.createdAt, dateLabel=zOwnerEl('ownerInlineDate');
+    const date=rawDate?new Date(rawDate):null;
+    dateLabel.hidden=!date||!Number.isFinite(date.getTime());
+    dateLabel.textContent=dateLabel.hidden?'':(row.inTrash?'ย้ายลงถังขยะ ':'สร้างเมื่อ ')+
+      date.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'});
+    zOwnerEl('ownerInlinePeople').textContent=row?.counts?.participants??'—';
+    zOwnerEl('ownerInlineExpenses').textContent=row?.counts?.expenses??'—';
+    zOwnerEl('ownerInlinePlans').textContent=row?.counts?.plans??'—';
+    zOwnerEl('ownerInlineInvite').hidden=!row||row.inTrash;
+    const code=!row?.inTrash&&/^[A-Z]{3}-[A-Z]{3}$/.test(row?.invite?.code||'')?row.invite.code:'';
+    zOwnerEl('ownerInlineCode').value=code;
+    zOwnerEl('ownerInlineCode').hidden=zOwnerEl('ownerInlineCopy').hidden=!code;
+    const rotate=zOwnerEl('ownerInlineRotate'), label=row?.invite?.status==='missing'?'สร้างโค้ด':'รีโค้ด';
+    rotate.hidden=row?.inTrash||row?.invite?.canRotate!==true;
+    rotate.setAttribute('aria-label',label);rotate.title=label;
+    zOwnerEl('ownerInlineInviteStatus').textContent=({
+      missing:'ยังไม่มีโค้ดเชิญ',unrecoverable:'โค้ดเดิมเปิดดูไม่ได้ หากต้องการให้กดรีโค้ด',unavailable:'ยังไม่พร้อมใช้โค้ดเชิญ'
+    })[row?.invite?.status]||'';
+    zOwnerEl('ownerInlineMove').textContent=row?.inTrash?'กู้คืนทริป':'ย้ายลงถังขยะ';
+  }
+  function zOwnerButtons(state){
+    const locked=state.busy||!!state.confirm;
+    for(const id of ['ownerInlineActive','ownerInlineTrash','ownerInlinePairStart','ownerInlineCheck',
+        'ownerInlineTrip','ownerInlineCopy','ownerInlineRotate','ownerInlineMove'])zOwnerEl(id).disabled=locked;
+    if(!state.lists[state.scope].length)zOwnerEl('ownerInlineTrip').disabled=true;
+    for(const button of zOwnerEl('ownerInlineTripList').querySelectorAll('button'))button.disabled=locked;
+  }
+  function zOwnerShowPair(state){
+    state.linked=false;state.lists={active:[],trash:[]};state.confirm=null;
+    zOwnerShowDetail(state,null);zOwnerEl('ownerInlineTrip').replaceChildren();zOwnerEl('ownerInlineTripList').replaceChildren();
+    zOwnerEl('ownerInlineActiveCount').textContent=zOwnerEl('ownerInlineTrashCount').textContent='';
+    zOwnerEl('ownerInlineConfirm').hidden=zOwnerEl('ownerInlineContent').hidden=true;
+    zOwnerEl('ownerInlinePair').hidden=false;
+  }
+  function zOwnerRenderList(state,id=''){
+    const rows=state.lists[state.scope];
+    zOwnerEl('ownerInlineActive').setAttribute('aria-pressed',String(state.scope==='active'));
+    zOwnerEl('ownerInlineTrash').setAttribute('aria-pressed',String(state.scope==='trash'));
+    const picker=zOwnerEl('ownerInlineTrip');
+    picker.replaceChildren(new Option(rows.length?'เลือกทริป':'ไม่มีทริป',''),...rows.map(row=>new Option(row.name,row.id)));
+    if(rows.some(row=>row.id===id))picker.value=id;
+    zOwnerEl('ownerInlineActiveCount').textContent=String(state.lists.active.length);
+    zOwnerEl('ownerInlineTrashCount').textContent=String(state.lists.trash.length);
+    zOwnerEl('ownerInlineEmptyTitle').textContent=rows.length?'เลือกทริป':state.scope==='trash'?'ถังขยะว่าง':'ยังไม่มีทริป';
+    zOwnerEl('ownerInlineEmptyHint').textContent=rows.length
+      ?(state.scope==='trash'?'ดูรายละเอียดและกู้คืนทริปได้ที่นี่':'ดูรายละเอียดและจัดการโค้ดเชิญได้ที่นี่'):'';
+    const list=zOwnerEl('ownerInlineTripList');
+    const buttons=rows.map(row=>{
+      const button=document.createElement('button');
+      button.type='button';button.textContent=row.name;button.dataset.tripId=row.id;
+      button.setAttribute('aria-pressed',String(row.id===picker.value));
+      button.onclick=()=>{
+        if(!zOwnerCurrent(state)||!state.linked||state.busy||state.confirm)return;
+        picker.value=row.id;zOwnerChooseTrip(row.id);
+      };
+      return button;
+    });
+    if(buttons.length)list.replaceChildren(...buttons);
+    else{
+      const empty=document.createElement('p');empty.className='owner-inline-soft';
+      empty.textContent=zOwnerEl('ownerInlineEmptyTitle').textContent;list.replaceChildren(empty);
+    }
+    zOwnerButtons(state);
+  }
+  function zOwnerChooseTrip(id){
+    void zOwnerRun(async state=>{
+      for(const button of zOwnerEl('ownerInlineTripList').querySelectorAll('button'))
+        button.setAttribute('aria-pressed',String(button.dataset.tripId===id));
+      zOwnerShowDetail(state,null);
+      if(state.linked&&state.lists[state.scope].some(row=>row.id===id)){
+        const {detail}=await zOwnerRequest(state,'detail',{id,inTrash:state.scope==='trash'});
+        if(detail?.id!==id||!!detail.inTrash!==(state.scope==='trash'))throw zOwnerError('unavailable');
+        zOwnerShowDetail(state,detail);
+      }
+      zOwnerSay('');
+    });
+  }
+  async function zOwnerList(state,id=''){
+    const result=await zOwnerRequest(state,'list');
+    const rows=list=>Array.isArray(list)?list.filter(row=>zOwnerID.test(row?.id||'')&&typeof row.name==='string'):[];
+    state.lists={active:rows(result.active),trash:rows(result.trash)};zOwnerRenderList(state,id);
+  }
+  async function zOwnerCheck(state){
+    const result=await zOwnerRequest(state,'status');
+    if(result.linked!==true){zOwnerShowPair(state);zOwnerSay(state.pairExpires?'รอการยืนยันจาก Google':'เครื่องนี้ยังไม่ได้เชื่อม');return;}
+    state.linked=true;zOwnerPairCode(state,null);zOwnerEl('ownerInlinePair').hidden=true;
+    await zOwnerList(state);
+    zOwnerEl('ownerInlineContent').hidden=false;zOwnerSay('');
+  }
+  async function zOwnerRun(fn,silent=false){
+    const state=zOwnerUi;
+    if(!zOwnerCurrent(state)||state.busy)return;
+    state.busy=true;zOwnerButtons(state);if(!silent)zOwnerSay('กำลังโหลด…');
+    try{await fn(state);}
+    catch(err){
+      if(!zOwnerCurrent(state))return;
+      if(['auth','forbidden','unlinked','not-linked','owner-only','revoked'].includes(err?.code)){
+        zOwnerPairCode(state,null);zOwnerShowPair(state);zOwnerSay('เครื่องนี้ยังไม่มีสิทธิ์จัดการแอป');
+      }else{
+        zOwnerSay(err?.code==='offline'?'ต่ออินเทอร์เน็ตเพื่อจัดการแอป':err?.code==='not-configured'?'ยังไม่เปิดระบบเชื่อมเครื่อง':'ยังทำรายการไม่ได้ กรุณาลองอีกครั้ง');
+      }
+    }finally{if(zOwnerCurrent(state)){state.busy=false;zOwnerButtons(state);}}
+  }
+  function zOwnerConfirm(state,title,text,label,fn){
+    if(!zOwnerCurrent(state)||state.busy||!state.linked)return;
+    state.confirm=fn;state.confirmFocus=document.activeElement;
+    zOwnerEl('ownerInlineConfirmTitle').textContent=title;
+    zOwnerEl('ownerInlineConfirmText').textContent=text;
+    zOwnerEl('ownerInlineCommit').textContent=label;
+    zOwnerEl('ownerInlineConfirm').hidden=false;zOwnerButtons(state);zOwnerEl('ownerInlineCancel').focus();
+  }
+  function zOwnerClear(){
+    const state=zOwnerUi;zOwnerUi=null;
+    state?.controller.abort();state?.unsubscribe?.();
+    zOwnerPairCode(state,null);
+    if(state)zOwnerShowPair(state);
+    zOwnerEl('ownerInlinePair').hidden=true;
+    zOwnerSay('');
+  }
+  function showZplitzAdminPanel(){
+    const modal=zOwnerEl('ownerInApp');
+    if(!modal||modal.open)return;
+    const state=zOwnerUi={uid:zOwnerUID(),controller:new AbortController(),scope:'active',lists:{active:[],trash:[]},busy:false,linked:false,row:null,confirm:null};
+    modal.showModal();zOwnerEl('ownerInAppTitle').focus();
+    try {
+      state.unsubscribe=firebase.auth().onAuthStateChanged?.(user=>{
+        if(zOwnerUi===state&&state.uid!==(user?.uid||null))modal.close();
+      });
+    }catch(_){}
+    if(!state.uid||!isOnline()){zOwnerSay('ต่ออินเทอร์เน็ตเพื่อจัดการแอป');return;}
+    void zOwnerRun(zOwnerCheck);
+  }
+  function zOwnerWireUi(){
+    const modal=zOwnerEl('ownerInApp');
+    const close=()=>{if(modal.open)modal.close();};
+    zOwnerEl('ownerInlineBack').onclick=close;
+    modal.addEventListener('close',zOwnerClear);
+    addEventListener('offline',close);
+    const onReturn=()=>{
+      const state=zOwnerUi;
+      if(!zOwnerCurrent(state)||document.hidden||!state.pairExpires)return;
+      void zOwnerRun(zOwnerCheck,true);
+    };
+    addEventListener('focus',onReturn);
+    document.addEventListener('visibilitychange',onReturn);
+    zOwnerEl('ownerInlineCheck').onclick=()=>void zOwnerRun(zOwnerCheck);
+    zOwnerEl('ownerInlinePairStart').onclick=()=>void zOwnerRun(async state=>{
+      if(state.linked)return;
+      const pair=await zOwnerRequest(state,'pairStart');
+      if(!zOwnerPairCode(state,pair))throw zOwnerError('unavailable');
+      zOwnerSay('พร้อมยืนยันด้วย Google');zOwnerPairPoll(state);
+    });
+    for(const [id,scope] of [['ownerInlineActive','active'],['ownerInlineTrash','trash']])
+      zOwnerEl(id).onclick=()=>{
+        const state=zOwnerUi;
+        if(!zOwnerCurrent(state)||!state.linked||state.busy||state.confirm||state.scope===scope)return;
+        state.scope=scope;zOwnerShowDetail(state,null);zOwnerRenderList(state);zOwnerSay('');
+      };
+    zOwnerEl('ownerInlineTrip').onchange=event=>zOwnerChooseTrip(event.currentTarget.value);
+    zOwnerEl('ownerInlineCopy').onclick=async()=>{
+      const state=zOwnerUi, input=zOwnerEl('ownerInlineCode');
+      if(!zOwnerCurrent(state)||!state.linked||!input.value)return;
+      try{await navigator.clipboard.writeText(input.value);if(zOwnerCurrent(state))zOwnerSay('คัดลอกโค้ดแล้ว');}
+      catch(_){if(zOwnerCurrent(state)){input.focus();input.select();}}
+    };
+    zOwnerEl('ownerInlineRotate').onclick=()=>{
+      const state=zOwnerUi, row=state?.row;
+      if(!row||row.inTrash||row.invite?.canRotate!==true||!row.invite.revision)return;
+      const isNew=row.invite.status==='missing';
+      zOwnerConfirm(state,isNew?'สร้างโค้ดเชิญ?':'รีโค้ดเชิญ?',isNew?'สมาชิกจะใช้โค้ดนี้เข้าทริปได้':
+        'โค้ดเดิมจะใช้เข้าทริปไม่ได้ แต่สมาชิกเดิมยังอยู่',isNew?'สร้างโค้ด':'รีโค้ด',async()=>{
+        const {invite}=await zOwnerRequest(state,'rotate',{id:row.id,expectedRevision:row.invite.revision});
+        if(!invite)throw zOwnerError('unavailable');
+        zOwnerShowDetail(state,{...row,invite});zOwnerSay('อัปเดตโค้ดเชิญแล้ว');
+      });
+    };
+    zOwnerEl('ownerInlineMove').onclick=()=>{
+      const state=zOwnerUi,row=state?.row;
+      if(!row?.revision)return;
+      const toTrash=!row.inTrash;
+      zOwnerConfirm(state,toTrash?'ย้ายทริปลงถังขยะ?':'กู้คืนทริป?',toTrash?
+        'ทริปจะออกจากรายการใช้งาน และกู้คืนได้ก่อนถังขยะล้างอัตโนมัติ':'ทริปจะกลับไปอยู่ในรายการใช้งาน',
+        toTrash?'ย้ายลงถังขยะ':'กู้คืนทริป',async()=>{
+          const {detail}=await zOwnerRequest(state,'move',{id:row.id,expectedRevision:row.revision,toTrash});
+          if(detail?.id!==row.id||!!detail.inTrash!==toTrash)throw zOwnerError('unavailable');
+          state.scope=toTrash?'trash':'active';await zOwnerList(state,row.id);
+          zOwnerShowDetail(state,detail);zOwnerSay(toTrash?'ย้ายทริปลงถังขยะแล้ว':'กู้คืนทริปแล้ว');
+        });
+    };
+    const cancel=(restore=true)=>{
+      const state=zOwnerUi;
+      if(!state)return;
+      const trigger=state.confirmFocus;
+      state.confirm=null;state.confirmFocus=null;zOwnerEl('ownerInlineConfirm').hidden=true;zOwnerButtons(state);
+      if(restore&&trigger?.isConnected)trigger.focus({preventScroll:true});
+    };
+    zOwnerEl('ownerInlineCancel').onclick=()=>cancel();
+    modal.addEventListener('cancel',event=>{if(zOwnerUi?.confirm){event.preventDefault();cancel();}});
+    zOwnerEl('ownerInlineCommit').onclick=()=>{
+      const fn=zOwnerUi?.confirm;cancel(false);if(fn)void zOwnerRun(fn);
+    };
+  }
+  zOwnerWireUi();
   function switchTab(tabId, { scrollToTop = true, settingsGroup = null, settingsSubgroup = null } = {}) {
     if(tabId!=='view-settings')resetSettingsTaps();
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
