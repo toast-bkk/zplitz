@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.14">
+  <meta name="zplitz-build" content="v4.70.15">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4484,7 +4484,7 @@
     <i data-lucide="sun-moon" class="h-[18px] w-[18px]" id="themeIcon"></i>
   </button>
   <!-- ตั้งค่า: แสดงที่แถบบนเมื่อเปิดแผนการเดินทาง (ปุ่มแผนไปแทนที่ในแถบล่าง) -->
-  <button onclick="switchTab('view-settings')" class="header-icon-btn hidden" id="topSettingsBtn" aria-label="ตั้งค่า">
+  <button onclick="tapAppSettings(event)" class="header-icon-btn hidden" id="topSettingsBtn" aria-label="ตั้งค่า">
     <i data-lucide="settings" class="h-[18px] w-[18px]"></i>
   </button>
 </header>
@@ -5486,7 +5486,7 @@
       <div class="nav-icon-wrap"><i data-lucide="history"></i><b class="nav-count-badge" id="navHistoryBadge" aria-hidden="true" hidden></b></div>
       <span data-i18n="nav_history">ประวัติ</span>
     </button>
-    <button onclick="switchTab('view-settings')" class="nav-item flex flex-col items-center" data-target="view-settings">
+    <button onclick="tapAppSettings(event)" class="nav-item flex flex-col items-center" data-target="view-settings">
       <div class="nav-icon-wrap"><i data-lucide="settings"></i></div>
       <span data-i18n="nav_settings">ตั้งค่า</span>
     </button>
@@ -9996,7 +9996,37 @@ function settlementRowsSignature(rows) {
     for (const group of menu.children) group.open = group.id === 'settings-group-' + groupId;
   }
 
+  // Convenience shortcut only. The destination must still enforce its own Google account access.
+  const privateAdminUrl='https://script.google.com/macros/s/AKfycbzEgdyNknc0V-bKCAc0oHISfO8tn98hFSAEVGSZI5RBi8xHnSQpAa2aEpMy3iF-fwuw/exec?panel=admin';
+  const settingsTap={count:0,startedAt:0,lastAt:0,opened:false};
+  const settingsTapTargets='#topSettingsBtn,button.nav-item[data-target="view-settings"]';
+  function resetSettingsTaps(){
+    settingsTap.count=0;settingsTap.startedAt=0;settingsTap.lastAt=0;settingsTap.opened=false;
+  }
+  document.addEventListener('click',event=>{
+    if(!event.target?.closest?.(settingsTapTargets))resetSettingsTaps();
+  },true);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)resetSettingsTaps();});
+  function tapAppSettings(event){
+    if(event?.isTrusted && event.currentTarget?.matches(settingsTapTargets)){
+      const now=performance.now();
+      if(settingsTap.opened&&now-settingsTap.lastAt<=750){settingsTap.lastAt=now;return;}
+      if(!settingsTap.count||now-settingsTap.lastAt>750||now-settingsTap.startedAt>9000){
+        resetSettingsTaps();settingsTap.startedAt=now;
+      }
+      settingsTap.lastAt=now;
+      settingsTap.count++;
+      if(settingsTap.count===15){
+        settingsTap.opened=true;
+        if(/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(?:\?panel=admin)?$/.test(privateAdminUrl))
+          window.open(privateAdminUrl,'_blank','noopener,noreferrer');
+        return;
+      }
+    }
+    switchTab('view-settings');
+  }
   function switchTab(tabId, { scrollToTop = true, settingsGroup = null } = {}) {
+    if(tabId!=='view-settings')resetSettingsTaps();
     if (tabId === 'view-chat' && !tripChatEnabled(screenTrip(appState))) tabId = 'view-summary';
     if (tabId !== 'view-chat') closeTripChatPinAction();
     if (tabId !== 'view-add') clearReceiptPhotoRetry();
