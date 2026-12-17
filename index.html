@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.40">
+  <meta name="zplitz-build" content="v4.70.41">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -5919,7 +5919,6 @@
                   </span>
                   <span class="zp-badge-track" aria-hidden="true"></span>
                 </button>
-                <button type="button" id="homeSettleBadgePermission" onclick="requestSettleHomeBadgePermission()" class="zchat-quiet-btn w-full mt-2" data-i18n="settle_home_badge_allow" hidden>อนุญาตให้แสดงเลข</button>
               </div>
               <button type="button" id="openZGuide" onclick="openZplitzGuide()" aria-haspopup="dialog" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
                 <i data-lucide="help-circle" class="h-4 w-4 text-soft shrink-0"></i>
@@ -7838,22 +7837,15 @@
   }
   function renderSettleHomeBadgePreference() {
     const button = document.getElementById('homeSettleBadgeToggle');
-    const allow = document.getElementById('homeSettleBadgePermission');
     if (!button) return;
     button.hidden = !supportsSettleHomeBadge();
-    if (allow) allow.hidden = true;
     if (button.hidden) return;
-    // This device-wide choice is independent of both iOS permission and the selected name.
-    const enabled = wantsSettleHomeBadge();
-    const permission = Notification.permission;
-    button.setAttribute('aria-checked', String(enabled));
+    const enabled = wantsSettleHomeBadge(), permission = Notification.permission;
+    button.setAttribute('aria-checked', String(enabled && permission === 'granted'));
     button.disabled = settleHomeBadgeChanging;
-    document.getElementById('homeSettleBadgeHint').textContent = t(!enabled || permission === 'granted'
-      ? 'settle_home_badge_hint' : permission === 'denied' ? 'settle_home_badge_denied' : 'settle_home_badge_permission_hint');
-    if (allow) {
-      allow.hidden = !enabled || permission !== 'default';
-      allow.disabled = settleHomeBadgeChanging;
-    }
+    document.getElementById('homeSettleBadgeHint').textContent = t(permission === 'default'
+      ? 'settle_home_badge_permission_hint' : permission === 'denied'
+        ? 'settle_home_badge_denied' : 'settle_home_badge_hint');
   }
   async function syncSettleHomeBadge() {
     if (!supportsSettleHomeBadge() || document.hidden || settleHomeBadgeWriting) return;
@@ -7895,7 +7887,13 @@
   }
   function toggleSettleHomeBadge() {
     if (!supportsSettleHomeBadge() || settleHomeBadgeChanging) return;
-    const enabled = !wantsSettleHomeBadge();
+    const permission=Notification.permission;
+    if(permission==='denied'){
+      showToast(t('settle_home_badge_denied'),'info');
+      return;
+    }
+    // The first tap is an explicit request to turn it on, even if the saved default is on.
+    const enabled = permission==='default' || !wantsSettleHomeBadge();
     try {
       // Removing the key would restore the default (on), not remember an opt-out.
       localStorage.setItem(settleHomeBadgeKey,enabled?'1':'0');
