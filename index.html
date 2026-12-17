@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.41">
+  <meta name="zplitz-build" content="v4.70.42">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1929,6 +1929,7 @@
     .nav-count-badge[hidden], #homeSettleBadgeToggle[hidden] { display:none !important; }
     .home-badge-copy { flex:1; min-width:0; }
     .home-badge-copy small { display:block; color:var(--text-2); font-size:11px; font-weight:400; }
+    .home-badge-copy small[hidden] { display:none; }
     #homeSettleBadgeToggle, #tripPushToggle { min-height:44px; }
     #tripPushToggle[hidden] { display:none !important; }
     .zp-badge-track { display:inline-flex; flex:none; align-items:center; width:38px; height:22px; padding:3px; box-sizing:border-box;
@@ -5915,7 +5916,7 @@
                   <i data-lucide="bell" class="h-4 w-4 text-soft shrink-0" aria-hidden="true"></i>
                   <span class="home-badge-copy text-left">
                     <span id="homeSettleBadgeName" class="font-medium text-main" data-i18n="settle_home_badge">เลขยอดค้างบนไอคอนแอป</span>
-                    <small id="homeSettleBadgeHint">อัปเดตตอนเปิดแอป</small>
+                    <small id="homeSettleBadgeHint" hidden></small>
                   </span>
                   <span class="zp-badge-track" aria-hidden="true"></span>
                 </button>
@@ -6069,7 +6070,8 @@
       settle_home_badge: "เลขยอดค้างบนไอคอนแอป",
       settle_home_badge_hint: "แสดงจำนวนยอดค้างของชื่อที่เลือก อัปเดตตอนเปิดแอป",
       settle_home_badge_allow: "อนุญาตให้แสดงเลข",
-      settle_home_badge_permission_hint: "เปิดไว้แล้ว · ต้องอนุญาตการแจ้งเตือนก่อนแสดงเลข",
+      settle_home_badge_permission_hint: "แตะเพื่อขอสิทธิ์",
+      settle_home_badge_settings_hint: "อนุญาตในการตั้งค่า iPhone",
       settle_home_badge_on: "เปิด",
       settle_home_badge_off: "ปิด",
       settle_home_badge_denied: "เปิดอนุญาตการแจ้งเตือนและป้ายกำกับในการตั้งค่า iPhone → การแจ้งเตือน → Zplitz",
@@ -6366,7 +6368,8 @@
       settle_home_badge: "Outstanding count on app icon",
       settle_home_badge_hint: "Shows the selected person’s outstanding count when the app is open",
       settle_home_badge_allow: "Allow app icon badges",
-      settle_home_badge_permission_hint: "On · Allow notifications to show the count",
+      settle_home_badge_permission_hint: "Tap to allow badges",
+      settle_home_badge_settings_hint: "Allow in iPhone Settings",
       settle_home_badge_on: "On",
       settle_home_badge_off: "Off",
       settle_home_badge_denied: "Allow notifications and badges in iPhone Settings → Notifications → Zplitz.",
@@ -7843,9 +7846,10 @@
     const enabled = wantsSettleHomeBadge(), permission = Notification.permission;
     button.setAttribute('aria-checked', String(enabled && permission === 'granted'));
     button.disabled = settleHomeBadgeChanging;
-    document.getElementById('homeSettleBadgeHint').textContent = t(permission === 'default'
-      ? 'settle_home_badge_permission_hint' : permission === 'denied'
-        ? 'settle_home_badge_denied' : 'settle_home_badge_hint');
+    const hint=document.getElementById('homeSettleBadgeHint');
+    hint.hidden=permission==='granted';
+    hint.textContent=hint.hidden?'':t(permission==='default'
+      ? 'settle_home_badge_permission_hint' : 'settle_home_badge_settings_hint');
   }
   async function syncSettleHomeBadge() {
     if (!supportsSettleHomeBadge() || document.hidden || settleHomeBadgeWriting) return;
