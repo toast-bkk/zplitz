@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.47">
+  <meta name="zplitz-build" content="v4.70.48">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -7003,6 +7003,13 @@
   }
 
   let firstTripGuidePending=null;
+  const pendingCreateGuideKey='zplitz_pending_create_guide';
+  function savedCreateGuideId(){
+    try{return localStorage.getItem(pendingCreateGuideKey);}catch{return null;}
+  }
+  function saveCreateGuideId(id){
+    try{if(id)localStorage.setItem(pendingCreateGuideKey,id);else localStorage.removeItem(pendingCreateGuideKey);}catch{}
+  }
   function openFirstTripGuide(mode,id) {
     const dialog=document.getElementById('zFirstTripGuide');
     if(typeof dialog?.showModal!=='function')return false;
@@ -7580,7 +7587,10 @@
 
   function finishOnboarding(mode='joined') {
     const id=String(appState.activeTripId||'');
-    if(id&&localStorage.getItem('trip_onboarded')!=='1')firstTripGuidePending={mode,id};
+    if(id&&localStorage.getItem('trip_onboarded')!=='1'){
+      firstTripGuidePending={mode,id};
+      if(mode==='created' && screenTrip(appState)?._pending)saveCreateGuideId(id);
+    }
     screenPickerTrips=null;
     obPickedTripId=null;
     obTripPickRevision++;
@@ -9317,6 +9327,8 @@ function settlementRowsSignature(rows) {
       }
       rememberMyTrip(tripId);
       const res = await getAppData(tripId);
+      if(String(res?.activeTripId)!==tripId || !res.trips?.some(t=>t.id===tripId))
+        throw Error('Trip creation is still syncing');
       res._newId = tripId;
       if(inviteSetupPending)res._inviteSetupPending=true;
       return res;
@@ -10160,6 +10172,22 @@ function settlementRowsSignature(rows) {
     }
     let targetTrip=requestedTripId;
     try{targetTrip ||= localStorage.getItem('trip_last_id');}catch(_){}
+    // A locally created draft is not in Firebase yet. Keep its saved UI until its
+    // queued create can replace the temporary ID, rather than loading another trip.
+    if(targetTrip && String(targetTrip).startsWith('off_') &&
+        !pickedScreenTrip && !fromScreenPin &&
+        [...getOfflineQueue(),...getDeadLetter()].some(it=>it.fnName==='addTrip' && tempIdOfItem(it)===String(targetTrip))){
+      if(firstScreenTrip){
+        const draft=readTripCache(targetTrip);
+        if(draft && screenTrip(draft)?._pending){
+          appState=draft;
+          if(savedCreateGuideId()===String(targetTrip))firstTripGuidePending={mode:'created',id:String(targetTrip)};
+          updateAllUI();
+          hideSplashScreen();
+          return Promise.resolve();
+        }
+      }else if(silent)return Promise.resolve();
+    }
     const missing=()=>{
       if(!requestCurrent())return;
       if(zpushNavigate===String(targetTrip))zpushNavigate=null;
@@ -10191,7 +10219,8 @@ function settlementRowsSignature(rows) {
       }
       const active=screenTrip(res);
       if(zpushNavigate===String(targetTrip)&&String(res.activeTripId)!==zpushNavigate)zpushNavigate=null;
-      if(firstScreenTrip && res.trips?.length && (!targetTrip || !screenUnlocked(active))){
+      const recoverOnlyTrip=localStorage.getItem('trip_onboarded')==='1' && res.trips?.length===1;
+      if(firstScreenTrip && res.trips?.length && ((!targetTrip && !recoverOnlyTrip) || !screenUnlocked(active))){
         openScreenTripPicker(res.trips,null,{intro:true});
         if(showLoading)hideAppLoading();
         hideSplashScreen();
@@ -12757,13 +12786,22 @@ function settlementRowsSignature(rows) {
     const MIN_LOADING_MS = 1000;   // โชว์หน้าโหลดอย่างน้อย ~1 วินาที แม้โหลดเสร็จเร็ว (กันกะพริบ ให้รู้สึกว่ากำลังเตรียมทริปจริง)
     const startedAt = window._appLoadingShownAt || Date.now();
     callBackend('addTrip', [val, null, discardTrashIds || null, template??null], res => {
+      // Invalidate old boot/refresh reads before entering the newly created trip.
+      screenTripRequest++;
       appState = res;
+      const createdId=String(res.activeTripId||'');
+      if(createdId)localStorage.setItem('trip_last_id',createdId);
+      persistActiveCache();
       updateAllUI();   // อัปเดตข้างหลังหน้าโหลดไว้ก่อน
       const finish = () => {
         if (fromOnboarding) {
           // จบออนบอร์ดดิ้ง + ปิดหน้าโหลด แล้วเข้าหน้าแอป
           finishOnboarding('created');
           hideAppLoading();
+          if(res.trips?.some(t=>t.id===createdId && t._pending)){
+            showToast(zchatCopy('บันทึกทริปไว้ในเครื่องแล้ว รอซิงก์','Trip saved on this device. Waiting to sync.'),'info');
+            if(isOnline())void syncOfflineQueue({silent:true});
+          }
         } else {
           hideAppLoading();
           if(res._inviteSetupPending)showToast(zchatCopy('สร้างทริปแล้ว ตรวจโค้ดเชิญในหน้าตั้งค่า','Trip created. Check the invite code in Settings.'),'info');
@@ -18003,8 +18041,12 @@ function settlementRowsSignature(rows) {
     if (!id || firstTripNameOffered.has(id) || screenPinGate || screenPinSetup || screenPickerTrips ||
         !screenUnlocked(screenTrip(appState)) ||
         document.querySelector('#splashScreen, #appLoading, #onboarding.show, #welcomeOverlay, #installGate, .modal-overlay.flex:not(.hidden), dialog[open]')) return;
+    if(screenTrip(appState)?._pending)return;
+    if(firstTripGuidePending?.id!==id && savedCreateGuideId()===id)
+      firstTripGuidePending={mode:'created',id};
     if(firstTripGuidePending?.id===id){
       const {mode}=firstTripGuidePending;firstTripGuidePending=null;
+      if(savedCreateGuideId()===id)saveCreateGuideId(null);
       if(openFirstTripGuide(mode,id)){firstTripNameOffered.add(id);return;}
     }
     if(!isStandalone())return;
@@ -23521,15 +23563,20 @@ function settlementRowsSignature(rows) {
           // ทริปที่สร้างตอนออฟไลน์ได้ id จริงแล้ว → ย้าย active trip จาก id ชั่วคราวไป id จริง
           if (item.fnName === 'addTrip' && tempId && realId) {
             const ttr = (appState.trips || []).find(x => String(x.id) === String(tempId));
-            if (ttr) { ttr.id = String(realId); delete ttr._pending; }
+            const savedTrip=screenTrip(res,realId);
+            if(ttr){Object.assign(ttr,savedTrip,{id:String(realId)});delete ttr._pending;}
+            if(firstTripGuidePending?.id===tempId)firstTripGuidePending.id=realId;
+            if(savedCreateGuideId()===tempId)saveCreateGuideId(realId);
             try {
               const chosen = localStorage.getItem(tripMeKey(tempId));
               if (chosen && !localStorage.getItem(tripMeKey(realId))) localStorage.setItem(tripMeKey(realId),chosen);
               if (chosen) localStorage.removeItem(tripMeKey(tempId));
             } catch {}
             if (String(appState.activeTripId) === String(tempId)) {
+              screenTripRequest++;
               appState.activeTripId = String(realId);
               try { localStorage.setItem('trip_last_id', String(realId)); } catch (e) {}
+              persistActiveCache();
             }
           }
           if (tempId && realId) {
