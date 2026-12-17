@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.26">
+  <meta name="zplitz-build" content="v4.70.27">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1364,6 +1364,19 @@
     #ownerInApp #ownerInlineConfirmText { color:var(--text-2); font-size:.88rem; }
     #ownerInApp #ownerInlineStatus:not(:empty) { margin:10px 0 0; }
     #ownerInApp #ownerInlineStatus:empty { margin:0; }
+    #ownerInApp #ownerInlineLoading { position:fixed; inset:0; z-index:3; display:grid; place-items:center;
+      padding:16px; pointer-events:none; background:color-mix(in srgb,var(--bg) 82%,transparent); }
+    #ownerInApp .owner-inline-loader-box { display:grid; justify-items:center; text-align:center; gap:7px;
+      width:min(100%,320px); padding:18px 16px; border:1px solid var(--border); border-radius:15px; background:var(--surface); }
+    #ownerInApp .owner-inline-spinner { width:32px; height:32px; border-radius:50%; margin-bottom:3px;
+      border:3px solid var(--border); border-top-color:var(--primary); animation:ownerInlineSpin .85s linear infinite; }
+    #ownerInApp #ownerInlineLoadingText { font-size:.94rem; font-weight:750; }
+    #ownerInApp #ownerInlineLoadingStep { color:var(--text-2); font-size:.76rem; }
+    #ownerInApp #ownerInlineLoadingStep:empty { display:none; }
+    @keyframes ownerInlineSpin { to { transform:rotate(360deg); } }
+    @media(prefers-reduced-motion:reduce) {
+      #ownerInApp .owner-inline-spinner { animation:none; }
+    }
     #ownerInApp #ownerInlineInviteStatus:empty,
     #ownerInApp .owner-inline-invite:not(:has(> :not([hidden]))) { display:none; }
     #ownerInApp #ownerInlineInviteStatus:not(:empty) { margin:6px 0 0; }
@@ -4657,6 +4670,13 @@
     </div>
   </section>
   <p id="ownerInlineStatus" class="owner-inline-soft" role="status"></p>
+ </div>
+ <div id="ownerInlineLoading" role="status" aria-live="polite" aria-atomic="true" hidden>
+   <div class="owner-inline-loader-box">
+     <span class="owner-inline-spinner" aria-hidden="true"></span>
+     <span id="ownerInlineLoadingText"></span>
+     <small id="ownerInlineLoadingStep"></small>
+   </div>
  </div>
 </dialog>
 <!-- ===== Onboarding (วิธีใช้งาน) — สร้างสไลด์ด้วย JS ===== -->
@@ -10428,13 +10448,30 @@ function settlementRowsSignature(rows) {
       throw zOwnerError('not-configured');
     const user=firebase.auth().currentUser;
     if(!user||user.uid!==state.uid)throw zOwnerError('auth');
-    const token=await user.getIdToken();
-    if(!zOwnerCurrent(state))throw zOwnerError('auth');
+    const stage={
+      status:'กำลังตรวจสิทธิ์ของเครื่องนี้',
+      pairStart:'กำลังเตรียมการยืนยันด้วย Google',
+      list:'กำลังโหลดรายชื่อทริปและถังขยะ',
+      detail:'กำลังโหลดรายละเอียดทริปและสรุปรูป',
+      rotate:'กำลังอัปเดตโค้ดเชิญ',
+      move:args.toTrash?'กำลังย้ายทริปลงถังขยะ':'กำลังกู้คืนทริป',
+      purge:'กำลังลบทริปถาวร',
+    }[action];
+    const step=action==='status'?'ขั้นที่ 1 จาก 2':action==='list'&&state.loadingAction==='status'?'ขั้นที่ 2 จาก 2':'';
+    zOwnerProgress(state,stage,step);state.loadingAction=action;
     const pending=new AbortController();
     const stop=()=>pending.abort();
+    if(state.controller.signal.aborted)throw zOwnerError('offline');
     state.controller.signal.addEventListener('abort',stop,{once:true});
-    const timer=setTimeout(stop,15000);
+    let expired=false,abortToken;
+    const timer=setTimeout(()=>{expired=true;stop();},15000);
     try{
+      const token=await Promise.race([user.getIdToken(),new Promise((_,reject)=>{
+        abortToken=()=>reject(zOwnerError(expired?'request-timeout':'offline'));
+        if(pending.signal.aborted)abortToken();
+        else pending.signal.addEventListener('abort',abortToken,{once:true});
+      })]);
+      if(!zOwnerCurrent(state)||pending.signal.aborted)throw zOwnerError(expired?'request-timeout':'auth');
       const response=await fetch(zOwnerDeviceEndpoint,{method:'POST',credentials:'omit',mode:'cors',cache:'no-store',
         redirect:'follow',signal:pending.signal,headers:{'Content-Type':'text/plain;charset=UTF-8'},
         body:JSON.stringify({...args,action,token})});
@@ -10444,9 +10481,26 @@ function settlementRowsSignature(rows) {
       if(!zOwnerCurrent(state))throw zOwnerError('auth');
       if(value?.ok!==true)throw zOwnerError(value?.error||'unavailable');
       return value;
-    }finally{clearTimeout(timer);state.controller.signal.removeEventListener('abort',stop);}
+    }catch(error){
+      if(expired)throw zOwnerError('request-timeout');
+      throw error;
+    }finally{
+      clearTimeout(timer);state.controller.signal.removeEventListener('abort',stop);
+      if(abortToken)pending.signal.removeEventListener('abort',abortToken);
+    }
   }
   function zOwnerSay(text){zOwnerEl('ownerInlineStatus').textContent=text;}
+  function zOwnerProgress(state,text,step=''){
+    if(!zOwnerCurrent(state)||!state.showProgress)return;
+    zOwnerEl('ownerInlineLoadingText').textContent=text||'กำลังเตรียมหน้า Admin…';
+    zOwnerEl('ownerInlineLoadingStep').textContent=step;
+    zOwnerEl('ownerInlineLoading').hidden=false;
+  }
+  function zOwnerClearProgress(){
+    zOwnerEl('ownerInlineLoading').hidden=true;
+    zOwnerEl('ownerInlineLoadingText').textContent='';
+    zOwnerEl('ownerInlineLoadingStep').textContent='';
+  }
   function zOwnerPairCode(state,row){
     const code=typeof row?.code==='string'&&/^[A-Za-z0-9_-]{20,32}$/.test(row.code)?row.code:'';
     const approve=zOwnerEl('ownerInlineApprove'),expires=Number(row?.expiresAt);
@@ -10589,7 +10643,9 @@ function settlementRowsSignature(rows) {
   async function zOwnerRun(fn,silent=false){
     const state=zOwnerUi;
     if(!zOwnerCurrent(state)||state.busy)return;
-    state.busy=true;zOwnerButtons(state);if(!silent)zOwnerSay('กำลังโหลด…');
+    state.busy=true;state.showProgress=!silent;state.loadingAction='';
+    zOwnerButtons(state);
+    if(!silent){zOwnerSay('');zOwnerProgress(state,'กำลังเตรียมหน้า Admin…');}
     try{await fn(state);}
     catch(err){
       if(!zOwnerCurrent(state))return;
@@ -10599,6 +10655,7 @@ function settlementRowsSignature(rows) {
         const message=({
           'offline':'ต่ออินเทอร์เน็ตเพื่อจัดการแอป',
           'not-configured':'ยังไม่เปิดระบบเชื่อมเครื่อง',
+          'request-timeout':'การเชื่อมต่อใช้เวลานานเกินไป เปิด Admin ใหม่เพื่อตรวจสถานะ',
           'move-stale':'ข้อมูลเปลี่ยนระหว่างทำรายการ ยังไม่ได้ย้าย กรุณาเลือกทริปใหม่',
           'move-tag':'ยังยืนยันรุ่นข้อมูลไม่ได้ ระบบจึงไม่ได้ย้ายทริป',
           'move-too-large':'ข้อมูลเกินขีดจำกัดของระบบ ยังไม่ได้เปลี่ยนข้อมูลทริป',
@@ -10607,7 +10664,10 @@ function settlementRowsSignature(rows) {
         })[err?.code];
         zOwnerSay(typeof message==='string'?message:'ยังทำรายการไม่ได้ กรุณาลองอีกครั้ง');
       }
-    }finally{if(zOwnerCurrent(state)){state.busy=false;zOwnerButtons(state);}}
+    }finally{if(zOwnerCurrent(state)){
+      state.busy=false;state.showProgress=false;state.loadingAction='';
+      zOwnerClearProgress();zOwnerButtons(state);
+    }}
   }
   function zOwnerConfirm(state,title,text,label,fn,destructive=false){
     if(!zOwnerCurrent(state)||state.busy||!state.linked)return;
@@ -10624,7 +10684,7 @@ function settlementRowsSignature(rows) {
     zOwnerPairCode(state,null);
     if(state)zOwnerShowPair(state);
     zOwnerEl('ownerInlinePair').hidden=true;
-    zOwnerSay('');
+    zOwnerClearProgress();zOwnerSay('');
   }
   function showZplitzAdminPanel(){
     const modal=zOwnerEl('ownerInApp');
