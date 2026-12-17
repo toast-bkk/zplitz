@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.30">
+  <meta name="zplitz-build" content="v4.70.31">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2452,7 +2452,26 @@
 
     /* ===== Floating Calculator Strip — ลอยใต้ช่อง input ===== */
     /* ===== แผนการเดินทาง (timeline) ===== */
-    .plan-day { margin-top: 18px; }
+    .plan-day { position:relative; margin-top:18px; }
+    .plan-now-marker { position:absolute; z-index:3; width:12px; height:12px; pointer-events:none;
+      border:2px solid var(--surface); border-radius:50%; background:var(--primary);
+      color:var(--primary); box-shadow:0 0 0 2px currentColor,0 0 12px 2px currentColor;
+      transform:translate(-50%,-50%); transition:top .65s linear; }
+    .plan-now-marker::after { content:''; position:absolute; inset:-3px; border-radius:50%;
+      border:1.5px solid currentColor; animation:planNowPulse 2.4s ease-out infinite; }
+    @keyframes planNowPulse {
+      0%,15% { transform:scale(.85); opacity:.75; }
+      75%,100% { transform:scale(2.05); opacity:0; }
+    }
+    .plan-now-label { display:inline-flex; align-items:center; gap:4px; color:var(--primary-hover);
+      border:1px solid color-mix(in srgb,var(--primary) 35%,var(--border)); background:var(--surface);
+      border-radius:999px; padding:2px 7px; font-size:10px; font-weight:700; white-space:nowrap; }
+    .plan-now-label::before { content:''; width:5px; height:5px; border-radius:50%; background:var(--primary); }
+    .plan-now-label[hidden],.plan-now-marker[hidden],.plan-stop-next[hidden] { display:none!important; }
+    @media(prefers-reduced-motion:reduce) {
+      .plan-now-marker { transition:none; }
+      .plan-now-marker::after { animation:none; opacity:.4; }
+    }
     .plan-day-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
     .plan-day-chip { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); letter-spacing: .02em; white-space: nowrap; }
     .plan-day.today .plan-day-chip { background: var(--primary); color: var(--primary-text); }
@@ -10849,6 +10868,7 @@ function settlementRowsSignature(rows) {
     const previousTab = document.querySelector('.page-view.active')?.id;
     if(previousTab==='view-settings'){finishCategoryDrag(false);if(tabId!=='view-settings')resetSettingsMenu();}
     if(tabId!=='view-summary')clearSummaryTripEmojiRain();
+    if(previousTab==='view-plan'&&tabId!=='view-plan')stopPlanClock();
     if (previousTab === 'view-history' && tabId !== 'view-history') {
       historyTemporaryDay=null;
       closeHistorySwipeDrawer();
@@ -16827,12 +16847,94 @@ function settlementRowsSignature(rows) {
     showToast(en ? 'New expense ready. Enter an amount and choose who paid.' : 'เปิดรายจ่ายใหม่แล้ว กรอกยอดและเลือกผู้จ่ายก่อนบันทึก', 'info');
   }
 
+  const planClockTimeRE=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+  let planClockTimer=0,planClockFrame=0,planClockObserver=null,planClockRenderedDay='',planClockMinute='';
+  const planViewIsActive=()=>!!document.getElementById('view-plan')?.classList.contains('active');
+  function timeOnPlanRail(points,minutes){
+    if(!points.length)return null;
+    if(minutes<points[0].time)return {a:points[0],b:points[0],progress:0,state:'before'};
+    let at=points.length-1;
+    while(at>0&&points[at].time>minutes)at--;
+    const a=points[at], b=points[at+1]||a;
+    return {a,b,progress:b.time===a.time?0:(minutes-a.time)/(b.time-a.time),state:minutes>a.time&&a===b?'after':'current'};
+  }
+  function stopPlanClock(){
+    clearInterval(planClockTimer);cancelAnimationFrame(planClockFrame);
+    planClockTimer=planClockFrame=0;
+    planClockObserver?.disconnect();planClockObserver=null;
+  }
+  function queuePlanClock(){
+    if(!planViewIsActive()||document.hidden||planClockFrame)return;
+    planClockFrame=requestAnimationFrame(()=>{planClockFrame=0;refreshPlanClock();});
+  }
+  function startPlanClock(){
+    if(!planViewIsActive()||document.hidden)return;
+    const box=document.getElementById('planTimeline');
+    if(!box)return;
+    if(!planClockObserver&&typeof ResizeObserver==='function'){
+      planClockObserver=new ResizeObserver(queuePlanClock);
+      planClockObserver.observe(box);
+    }
+    if(!planClockTimer)planClockTimer=setInterval(queuePlanClock,15000);
+    queuePlanClock();
+  }
+  function refreshPlanClock(now=new Date()){
+    if(!planViewIsActive()||document.hidden)return;
+    const dayKey=planYMD(now), box=document.getElementById('planTimeline');
+    if(!box)return;
+    if(planClockRenderedDay&&planClockRenderedDay!==dayKey){renderPlan();return;}
+    const day=box.querySelector('.plan-day.today');
+    if(!day||day.dataset.date!==dayKey)return;
+    const hm=planPad(now.getHours())+':'+planPad(now.getMinutes());
+    const rows=Array.from(day.querySelectorAll('.plan-item'));
+    const anchors=rows.filter(row=>planClockTimeRE.test(row.dataset.planTime||'')).map(row=>{
+      const [h,m]=row.dataset.planTime.split(':').map(Number);
+      return {row,time:h*60+m};
+    });
+    if(planClockMinute!==hm){
+      planClockMinute=hm;
+      const next=rows.find(row=>!row.classList.contains('checked-in')&&(!row.dataset.planTime||row.dataset.planTime>=hm));
+      for(const row of rows){
+        const isNext=row===next;
+        row.classList.toggle('next',isNext);
+        row.classList.toggle('past',!!row.dataset.planTime&&row.dataset.planTime<hm);
+        if(isNext)row.id='plan-next';else if(row.id==='plan-next')row.removeAttribute('id');
+        const label=row.querySelector('.plan-stop-next');
+        if(label)label.hidden=!isNext;
+      }
+    }
+    const marker=day.querySelector('.plan-now-marker'), label=day.querySelector('.plan-now-label');
+    if(!marker||!label)return;
+    const at=timeOnPlanRail(anchors,now.getHours()*60+now.getMinutes()+now.getSeconds()/60);
+    if(!at){marker.hidden=label.hidden=true;return;}
+    const en=getLang()==='en';
+    const when=at.state==='before'?(en?'Before the first stop':'ก่อนจุดแรก')
+      :at.state==='after'?(en?'After the last stop':'เลยเวลาจุดสุดท้าย'):(en?'Now':'ตอนนี้');
+    const labelText=when+' · '+hm;
+    if(label.textContent!==labelText)label.textContent=labelText;
+    label.hidden=false;
+    const a=at.a.row.querySelector('.plan-dot')?.getBoundingClientRect(), b=at.b.row.querySelector('.plan-dot')?.getBoundingClientRect();
+    if(!a?.width||!b?.width){marker.hidden=true;return;}
+    const wrap=day.getBoundingClientRect();
+    const y0=a.top+a.height/2, y1=b.top+b.height/2;
+    marker.style.left=(a.left+a.width/2-wrap.left)+'px';
+    marker.style.top=(y0+(y1-y0)*at.progress-wrap.top)+'px';
+    marker.hidden=false;
+  }
+  addEventListener('resize',queuePlanClock,{passive:true});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)stopPlanClock();
+    else if(planViewIsActive())startPlanClock();
+  });
+
   function renderPlan() {
     const box = document.getElementById('planTimeline');
     if (!box) return;
     const en = getLang() === 'en', locale = en ? 'en-US' : 'th-TH';
     const items = sortPlan((appState && appState.plan) || []);
+    planClockRenderedDay=planYMD(new Date());planClockMinute='';
     if (!items.length) {
+      stopPlanClock();
       box.innerHTML = `<div class="text-center py-12 px-6 surface rounded-2xl border border-themed">
         <div class="text-5xl mb-3">🗺️</div>
         <div class="font-semibold text-main">${en ? 'No plans yet' : 'ยังไม่มีแผนการเดินทาง'}</div>
@@ -16857,7 +16959,7 @@ function settlementRowsSignature(rows) {
         const isNext = it.id === nextId;
         const sid = planIdSafe(it.id), href = planMapsLink(it);
         const arrived = checked.has(String(it.id)), checkable = !!appState.activeTripId && planCheckInId(it.id);
-        return `<div class="plan-item${past ? ' past' : ''}${arrived ? ' checked-in' : ''}${isNext ? ' next' : ''}${ri === 0 ? ' plan-first' : ''}${ri === arr.length - 1 ? ' plan-last' : ''}" ${isNext ? 'id="plan-next"' : ''} ${checkable ? `data-plan-stop="${sid}"` : ''}>
+        return `<div class="plan-item${past ? ' past' : ''}${arrived ? ' checked-in' : ''}${isNext ? ' next' : ''}${ri === 0 ? ' plan-first' : ''}${ri === arr.length - 1 ? ' plan-last' : ''}" ${isNext ? 'id="plan-next"' : ''} ${checkable ? `data-plan-stop="${sid}"` : ''} data-plan-time="${planClockTimeRE.test(it.time||'')?it.time:''}">
           <div class="plan-time">${it.time ? escapeHtml(it.time) : '<span style="font-weight:500;opacity:.7">' + (en ? 'All day' : 'ทั้งวัน') + '</span>'}</div>
           <div class="plan-rail"><span class="plan-dot"></span></div>
           <div class="plan-card">
@@ -16878,7 +16980,7 @@ function settlementRowsSignature(rows) {
               ${arrived ? `<button type="button" class="plan-stop-action plan-stop-expense accent-bg-soft" onclick="recordExpenseFromPlan(this.closest('[data-plan-stop]').dataset.planStop)">
                 <i data-lucide="receipt-text" class="h-3.5 w-3.5" aria-hidden="true"></i> <span>${en ? 'Add expense' : 'บันทึกรายจ่าย'}</span>
               </button>` : ''}` : ''}
-              ${isNext ? `<span class="plan-stop-next">${en ? 'NEXT UP' : 'ถัดไป'}</span>` : ''}
+              <span class="plan-stop-next"${isNext?'':' hidden'}>${en?'NEXT UP':'ถัดไป'}</span>
               <div class="plan-stop-tools flex gap-1 ml-auto">
                 <button onclick="openPlanModal('${sid}')" aria-label="${en ? 'Edit' : 'แก้ไข'}" class="p-1.5 rounded-lg text-muted"><i data-lucide="pencil" class="h-3.5 w-3.5"></i></button>
                 <button onclick="deletePlanItemPrompt('${sid}')" aria-label="${en ? 'Delete' : 'ลบ'}" class="p-1.5 rounded-lg text-muted"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button>
@@ -16891,6 +16993,7 @@ function settlementRowsSignature(rows) {
           <span class="plan-day-chip">${en ? 'DAY ' : 'วัน '}${dayNo}</span>
           <span class="font-semibold text-main text-sm">${escapeHtml(label)}</span>
           ${isToday ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded" style="background:var(--primary);color:var(--primary-text)">${en ? 'TODAY' : 'วันนี้'}</span>` : ''}
+          ${isToday?'<time class="plan-now-label" hidden></time>':''}
           <div class="plan-day-actions">
             ${byDate[date].filter(x => x.place || x.mapUrl).length >= 2 ? `<button onclick="openDayRoute('${date}')" class="text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1" style="color:var(--primary);background:var(--primary-soft)"><i data-lucide="route" class="h-3.5 w-3.5"></i>${en ? 'Route for the day' : 'เส้นทางทั้งวัน'}</button>` : ''}
             <button type="button" class="plan-postcard-trigger" data-postcard-date="${escapeHtml(date)}" onclick="openDayPostcard(this.dataset.postcardDate)" aria-haspopup="dialog" title="${en ? 'Preview the daily postcard' : 'ดูโปสการ์ดประจำวัน'}" aria-label="${en ? 'Preview the daily postcard' : 'ดูโปสการ์ดประจำวัน'}">
@@ -16898,9 +17001,10 @@ function settlementRowsSignature(rows) {
             </button>
             <button onclick="openPlanModal(null,'${date}')" class="p-1.5 rounded-lg text-muted" aria-label="${en ? 'Add stop' : 'เพิ่มจุด'}"><i data-lucide="plus" class="h-4 w-4"></i></button>
           </div>
-        </div>${rows}</div>`;
+        </div>${rows}${isToday?'<span class="plan-now-marker" aria-hidden="true" hidden></span>':''}</div>`;
     }).join('');
     if (window.lucide) lucide.createIcons();
+    startPlanClock();
   }
 
   // ---------- เส้นทางทั้งวัน (Google Maps directions) ----------
@@ -17380,8 +17484,9 @@ function settlementRowsSignature(rows) {
   }
 
   function scrollPlanToToday() {
-    const el = document.getElementById('plan-next') || document.querySelector('.plan-day.today');
-    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if(!planViewIsActive())return;
+    const el=document.querySelector('.plan-now-marker:not([hidden])')||document.getElementById('plan-next')||document.querySelector('.plan-day.today');
+    if(el?.scrollIntoView)el.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
 
   function openPlanModal(id, presetDate) {
