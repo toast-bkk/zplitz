@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.43">
+  <meta name="zplitz-build" content="v4.70.44">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2135,6 +2135,8 @@
     html.zp-ios-home #onboarding { background-color:var(--ios-app-chrome); }
     /* First-run canvas matches the root and the resolved iOS theme-color, not the app header. */
     html.zp-ios-home #onboarding:has(.ob-first-welcome) { background-color:var(--bg); }
+    html.zp-ios-home:has(#onboarding.show .ob-first-welcome) { color-scheme: light; }
+    html.zp-ios-home.dark:has(#onboarding.show .ob-first-welcome) { color-scheme: dark; }
     .ob-skip {
       position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 2;
       padding: 6px 14px; border-radius: 999px;
@@ -2212,13 +2214,13 @@
     .ob-opt-active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
 
     /* The in-app guide is separate from the new-device setup flow. */
-    :is(#zGuide,#zFirstTripGuide) {
+    #zGuide {
       position:fixed; inset:0; margin:auto; width:min(92vw,560px); max-width:none;
       max-height:min(88dvh,780px); border:1px solid var(--border); border-radius:20px;
       padding:0; overflow:hidden; background:var(--bg); color:var(--text); box-shadow:var(--shadow-lg);
     }
-    :is(#zGuide,#zFirstTripGuide)[open] { display:flex; flex-direction:column; }
-    :is(#zGuide,#zFirstTripGuide)::backdrop { background:rgba(22,18,15,.60); }
+    #zGuide[open] { display:flex; flex-direction:column; }
+    #zGuide::backdrop { background:rgba(22,18,15,.60); }
     .zg-head { display:flex; align-items:center; justify-content:space-between; gap:12px;
       flex:none; padding:14px 18px; background:var(--surface); border-bottom:1px solid var(--border); }
     .zg-head h2 { margin:0; font-size:20px; font-weight:800; line-height:1.25; }
@@ -2248,7 +2250,7 @@
     .zg-topic ul { list-style:disc; padding:8px 14px 10px 29px; color:var(--text-2); font-size:13px; line-height:1.55; }
     .zg-topic li + li { margin-top:5px; }
     @media (max-width:600px) {
-      :is(#zGuide,#zFirstTripGuide) { width:100%; height:100dvh; max-height:none; border:0; border-radius:0; }
+      #zGuide { width:100%; height:100dvh; max-height:none; border:0; border-radius:0; }
       .zg-head { padding-top:calc(10px + env(safe-area-inset-top)); }
       .zg-body { flex:1; padding-bottom:calc(18px + env(safe-area-inset-bottom)); }
     }
@@ -2265,14 +2267,36 @@
     .ob-welcome-prefs svg { width:19px; height:19px; }
     .ob-welcome-sun, html.dark .ob-welcome-moon { display:none; }
     html.dark .ob-welcome-sun { display:block; }
-    #zFirstTripGuide { width:min(92vw,460px); max-height:88dvh; height:auto; border:1px solid var(--border); border-radius:16px; }
-    .zg-first-actions { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
-    .zg-first-actions button { flex:1 1 125px; }
-    .zg-first-primary { min-height:44px; padding:6px 10px; border:1px solid var(--border); border-radius:11px;
-      background:var(--primary-hover); color:#fff; font-size:13px; font-weight:800; }
-    html.dark .zg-first-primary { background:var(--primary); color:var(--primary-text); }
-    .zg-first-primary:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
-    .zg-first-hint { color:var(--text-2); font-size:12px; margin:8px 0 0; }
+    #zFirstTripGuide {
+      position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+      margin:0; padding:0; border:0; overflow:hidden; background:transparent; color:var(--text);
+    }
+    #zFirstTripGuide::backdrop { background:transparent; }
+    .zcg-ring { box-sizing:border-box; position:absolute; pointer-events:none; border:2px solid var(--primary); border-radius:13px;
+      box-shadow:0 0 0 200vmax rgba(13,10,8,.64),0 0 0 2px rgba(245,173,111,.3); }
+    #zFirstTripGuide:not([data-pointed]) { background:rgba(13,10,8,.64); }
+    #zFirstTripGuide:not([data-pointed]) .zcg-ring { display:none; }
+    .zcg-tip { position:absolute; box-sizing:border-box; width:min(calc(100% - 24px),310px);
+      border:1px solid var(--primary); border-radius:15px; background:var(--surface); padding:11px 13px;
+      box-shadow:var(--shadow-lg); overflow-wrap:anywhere; }
+    #zFirstTripGuide:not([data-ready]) .zcg-tip { visibility:hidden; }
+    .zcg-tip::before { content:''; position:absolute; left:var(--zcg-arrow-x,50%); width:12px; height:12px;
+      background:var(--surface); border:solid var(--primary); border-width:0 1px 1px 0; }
+    .zcg-tip[data-side="above"]::before { bottom:-7px; transform:translateX(-50%) rotate(45deg); }
+    .zcg-tip[data-side="below"]::before { top:-7px; transform:translateX(-50%) rotate(225deg); }
+    .zcg-tip[data-side="center"]::before { display:none; }
+    .zcg-copy { overflow:auto; max-height:max(58px,calc(100dvh - 134px)); overscroll-behavior:contain; }
+    .zcg-count { margin:0 0 2px; font-size:11px; color:var(--text-2); font-weight:750; }
+    .zcg-title { margin:0; line-height:1.3; font-size:17px; font-weight:800; }
+    .zcg-desc { margin:4px 0 0; color:var(--text-2); font-size:13px; line-height:1.5; }
+    .zcg-actions { display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:5px; }
+    .zcg-actions button { min-height:44px; min-width:50px; padding:5px 11px; border-radius:10px;
+      font-weight:750; font-size:13px; background:var(--surface-2); color:var(--text); }
+    .zcg-actions [data-coach-next] { background:var(--primary-hover); color:#fff; }
+    html.dark .zcg-actions [data-coach-next] { background:var(--primary); color:var(--primary-text); }
+    .zcg-actions button:focus-visible { outline:2px solid var(--text); outline-offset:-3px; }
+
+    html:has(#zFirstTripGuide[open]) .page-view.active { animation:none; }
 
     /* ===== Toast ===== */
     #toastContainer {
@@ -4828,7 +4852,7 @@
 </div>
 
 <dialog id="zGuide" aria-labelledby="zGuideTitle"></dialog>
-<dialog id="zFirstTripGuide" aria-labelledby="zFirstTripTitle"></dialog>
+<dialog id="zFirstTripGuide" aria-labelledby="zFirstTripTitle" aria-describedby="zFirstTripHint"></dialog>
 
 <!-- ===== Splash Loading Screen ===== -->
 <div id="splashScreen" class="splash-screen">
@@ -6971,32 +6995,112 @@
   function openFirstTripGuide(mode,id) {
     const dialog=document.getElementById('zFirstTripGuide');
     if(typeof dialog?.showModal!=='function')return false;
-    const joined=mode!=='created', en=getLang()==='en', tr=(thai,eng)=>en?eng:thai, e=escapeHtml;
-    const title=joined?tr('เข้าทริปแล้ว เริ่มตรงนี้ได้เลย','You’re in. Start here.'):tr('สร้างทริปแล้ว เริ่มตรงนี้ได้เลย','Trip created. Start here.');
+    const en=getLang()==='en', tr=(th,eng)=>en?eng:th, e=escapeHtml;
+    const initial=document.querySelector('.page-view.active')?.id||'view-summary';
+    const step=(tab,target,title,text)=>({tab,target,title:tr(...title),text:tr(...text)});
     const steps=[
-      tr(['เลือกชื่อของคุณ','เลือกจากรายชื่อ หรือเพิ่มชื่อถ้ายังไม่มี เพื่อดูยอดของตัวเอง'],['Choose your name','Pick your name or add it if it’s missing, so you can see your balance.']),
-      joined?tr(['บันทึกบิล','แตะ + เลือกคนจ่ายและคนที่ร่วมหาร'],['Log a bill','Tap +, then choose who paid and who shares it.']):tr(['ชวนเพื่อน','ดูและคัดลอกโค้ดจากหน้าตั้งค่า แล้วส่งให้เพื่อน'],['Invite friends','Copy the code from Settings and send it to your friends.']),
-      joined?tr(['ดูยอดในหน้าเคลียร์','ดูว่าต้องโอนให้ใครหรือรอรับจากใคร'],['Check Settle','See who to pay or who owes you.']):tr(['บันทึกบิลแรก','แตะ + แล้วไปที่ เคลียร์ เพื่อดูว่าใครต้องโอนให้ใคร'],['Log the first bill','Tap +, then open Settle to see who owes whom.'])
+      step('view-settle','#myBalanceCard', ['เลือกชื่อของคุณ','Choose your name'],
+        ['เลือกชื่อของตัวเอง หรือแตะเพิ่มชื่อถ้ายังไม่มี','Pick your name, or add it if it’s missing.']),
+      ...(mode==='created'?[step('view-settings','#tripInviteTitle',['ชวนเพื่อนเข้าทริป','Invite friends'],
+        ['คัดลอกโค้ดเชิญในตั้งค่า แล้วส่งให้เพื่อน','Copy the invite code in Settings and send it to friends.'])]:[]),
+      step('view-summary','#recordWheelTrigger .nav-fab-circle',['บันทึกบิล','Log a bill'],
+        ['แตะ + ใส่ยอด แล้วเลือกคนจ่ายกับคนที่ร่วมหาร','Tap +, enter the amount, and pick who pays and who splits it.']),
+      step('view-summary','#zchatNavGrid [data-target="view-settle"]',['ดูว่าใครต้องโอนให้ใคร','See who owes whom'],
+        ['แตะ เคลียร์ เพื่อดูยอดที่ต้องโอนหรือรอรับ','Open Settle to see who to pay or who owes you.'])
     ];
-    dialog.innerHTML=`<header class="zg-head"><div><p class="zg-brand">ZPLITZ</p><h2 id="zFirstTripTitle">${e(title)}</h2></div>
-      <button type="button" class="zg-close" autofocus>${e(tr('ข้าม','Skip'))}</button></header>
-      <div class="zg-body"><section class="zg-quick" aria-label="${e(tr('ขั้นตอนแรก','First steps'))}">
-        <ol role="list">${steps.map(([name,hint],i)=>`<li><span class="zg-num" aria-hidden="true">${i+1}</span>
-          <span><strong>${e(name)}</strong> · ${e(hint)}</span></li>`).join('')}</ol></section>
-        <div class="zg-first-actions"><button type="button" class="zg-first-primary" data-first-name>${e(tr('เลือกชื่อของฉัน','Choose my name'))}</button>
-          <button type="button" class="zg-close" data-first-route>${e(joined?tr('ไปหน้าเคลียร์','Open Settle'):tr('ดูโค้ดเชิญ','View invite code'))}</button></div>
-        <p class="zg-first-hint">${e(tr('กลับมาอ่านเพิ่มเติมได้ที่ ตั้งค่า → ตัวแอป → วิธีใช้งาน','Find more in Settings → App → How to use.'))}</p>
-      </div>`;
-    dialog.querySelector('header button').onclick=()=>dialog.close();
-    dialog.querySelector('[data-first-name]').onclick=()=>{
-      dialog.close();
-      if(String(appState.activeTripId)===id&&screenUnlocked(screenTrip(appState)))openMePicker();
+    dialog.innerHTML=`<div class="zcg-ring" aria-hidden="true"></div><section class="zcg-tip" data-side="center">
+      <div class="zcg-copy" aria-live="polite"><p class="zcg-count"></p><h2 class="zcg-title" id="zFirstTripTitle"></h2><p class="zcg-desc" id="zFirstTripHint"></p></div>
+      <div class="zcg-actions"><button type="button" data-coach-skip>${e(tr('ข้าม','Skip'))}</button>
+        <button type="button" data-coach-next autofocus>${e(tr('ถัดไป','Next'))}</button></div></section>`;
+    const ring=dialog.querySelector('.zcg-ring'), tip=dialog.querySelector('.zcg-tip');
+    const next=dialog.querySelector('[data-coach-next]'), viewport=window.visualViewport;
+    const same=()=>String(appState.activeTripId)===id&&!screenPinGate&&screenUnlocked(screenTrip(appState));
+    let at=0, frame=0, done=false, observer;
+    const bounds=()=>[dialog.clientWidth,dialog.clientHeight];
+    const clamp=(v,min,max)=>Math.min(Math.max(v,min),Math.max(min,max));
+    const getTarget=()=>{
+      const el=document.querySelector(steps[at]?.target);
+      if(el?.getClientRects().length)return el;
+      if(steps[at]?.tab==='view-settings')return document.querySelector('.settings-share-block');
+      if(at===steps.length-1)return document.getElementById('zpLandscapeMenuToggle');
+      return null;
     };
-    dialog.querySelector('[data-first-route]').onclick=()=>{
-      dialog.close();
-      if(String(appState.activeTripId)===id&&screenUnlocked(screenTrip(appState)))switchTab(joined?'view-settle':'view-settings');
+    function place(){
+      if(!dialog.open)return;
+      if(!same()){dialog.close();return;}
+      const [width,height]=bounds(), root=dialog.getBoundingClientRect();
+      const target=getTarget()?.getBoundingClientRect();
+      const pointed=target&&target.width>0&&target.height>0&&target.bottom>root.top&&target.top<root.bottom;
+      dialog.toggleAttribute('data-pointed',!!pointed);
+      dialog.dataset.ready='';
+      const pw=tip.offsetWidth,ph=tip.offsetHeight;
+      if(!pointed){
+        tip.dataset.side='center';
+        tip.style.left=Math.round((width-pw)/2)+'px';
+        tip.style.top=Math.round(Math.max(8,(height-ph)/2))+'px';
+        return;
+      }
+      const clipTop=clamp(target.top-root.top-4,2,height-2), clipBottom=clamp(target.bottom-root.top+4,2,height-2);
+      const clipLeft=clamp(target.left-root.left-4,2,width-2), clipRight=clamp(target.right-root.left+4,2,width-2);
+      const mid=(clipLeft+clipRight)/2;
+      Object.assign(ring.style,{top:clipTop+'px',left:clipLeft+'px',width:(clipRight-clipLeft)+'px',height:(clipBottom-clipTop)+'px'});
+      const left=clamp(mid-pw/2,10,width-pw-10);
+      const above=clipTop-14-ph,below=clipBottom+14,maxY=height-ph-8;
+      const side=above>=8?'above':below<=maxY?'below':clipTop>height-clipBottom?'above':'below';
+      tip.dataset.side=side;
+      tip.style.left=left+'px';
+      tip.style.top=clamp(side==='above'?above:below,8,maxY)+'px';
+      tip.style.setProperty('--zcg-arrow-x',clamp(mid-left,12,pw-12)+'px');
+    }
+    function queue(){
+      if(!dialog.open||frame)return;
+      frame=requestAnimationFrame(()=>{frame=0;place();});
+    }
+    function showStep(){
+      if(!same()){dialog.close();return;}
+      const entry=steps[at];
+      delete dialog.dataset.ready;
+      dialog.dataset.step=String(at+1);
+      if(!document.getElementById(entry.tab)?.classList.contains('active'))switchTab(entry.tab,{scrollToTop:false});
+      const scroll=document.getElementById('appContent');
+      if(entry.tab!=='view-summary'&&scroll)scroll.scrollTo({top:0,behavior:'instant'});
+      const target=getTarget();
+      if(target&&scroll?.contains(target)){
+        const bounds=scroll.getBoundingClientRect(), r=target.getBoundingClientRect();
+        if(r.top<bounds.top||r.top+Math.min(r.height,84)>bounds.bottom)target.scrollIntoView({block:'nearest',behavior:'instant'});
+      }
+      dialog.querySelector('.zcg-count').textContent=tr('ขั้นที่ ','Step ')+(at+1)+' / '+steps.length;
+      dialog.querySelector('.zcg-title').textContent=entry.title;
+      dialog.querySelector('.zcg-desc').textContent=entry.text;
+      next.textContent=at===steps.length-1?tr('เสร็จ','Done'):tr('ถัดไป','Next');
+      if(observer){
+        observer.disconnect();observer.observe(tip);
+        if(target)observer.observe(target);
+        if(scroll)observer.observe(scroll);
+      }
+      place();queue();
+    }
+    next.onclick=()=>{
+      if(at>=steps.length-1){done=true;dialog.close();return;}
+      at++;showStep();
     };
-    try { dialog.showModal();return true; } catch { return false; }
+    dialog.querySelector('[data-coach-skip]').onclick=()=>dialog.close();
+    dialog.addEventListener('close',()=>{
+      cancelAnimationFrame(frame);observer?.disconnect();
+      window.removeEventListener('resize',queue);window.removeEventListener('scroll',queue,true);
+      viewport?.removeEventListener('resize',queue);viewport?.removeEventListener('scroll',queue);
+      delete dialog.dataset.ready;delete dialog.dataset.pointed;
+      if(same()){
+        const destination=done?'view-settle':initial;
+        if(document.getElementById(destination)&&!document.getElementById(destination).classList.contains('active'))switchTab(destination);
+      }
+    },{once:true});
+    try{dialog.showModal();}catch{return false;}
+    if(typeof ResizeObserver==='function')observer=new ResizeObserver(queue);
+    window.addEventListener('resize',queue,{passive:true});window.addEventListener('scroll',queue,{passive:true,capture:true});
+    viewport?.addEventListener('resize',queue,{passive:true});viewport?.addEventListener('scroll',queue,{passive:true});
+    showStep();next.focus({preventScroll:true});
+    return true;
   }
 
   // ============ Onboarding (วิธีใช้งาน) ============
