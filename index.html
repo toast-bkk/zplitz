@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.48">
+  <meta name="zplitz-build" content="v4.70.49">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -9859,7 +9859,7 @@ function settlementRowsSignature(rows) {
         const row=await read('trips/'+id);
         return row&&!row.adminTrashAt?{id,screenPin:firebaseInviteRecord(row)}:null;
       },
-      reserveRefundBatch: () => String(uniqueTs(50)), isConnected: () => connected };
+      reserveRefundBatch: () => String(uniqueTs(50)), reserveTripCreation: () => String(uniqueTs(50)), isConnected: () => connected };
   })();
 
   // เรียก backend — ใช้ชื่อ/รูปแบบเดิม (ส่วนอื่นของแอปไม่ต้องแก้)
@@ -9885,6 +9885,7 @@ function settlementRowsSignature(rows) {
   // ประทับ _tempId ลงใน args ก่อน queue เพื่อให้ id ตรงกันทุกที่
   function stampTempId(fnName, args) {
     if (fnName === 'refundPool' && !args[1]) args[1] = FB.reserveRefundBatch();
+    if (fnName === 'addTrip' && !args[1]) args[1] = FB.reserveTripCreation();
     if (fnName === 'editExpense' && args[0] && !args[0]._reviewRev) args[0]._reviewRev = newTempId();
     if (fnName === 'addExpense' && args[0] && !args[0]._tempId) {
       args[0]._tempId = newTempId();
@@ -12776,7 +12777,10 @@ function settlementRowsSignature(rows) {
     setTimeout(()=>{if(stillOpen())field.focus({preventScroll:true});},250);
   }
 
+  let creatingTripNow=false;
   function createTripNow(val, discardTrashIds, template) {
+    if(creatingTripNow)return;
+    creatingTripNow=true;
     const fromOnboarding = (() => {
       const ob = document.getElementById('onboarding');
       return ob && ob.classList.contains('show');
@@ -12785,7 +12789,8 @@ function settlementRowsSignature(rows) {
     showAppLoading(getLang() === 'en' ? 'Creating trip…' : 'กำลังเตรียมทริป...');
     const MIN_LOADING_MS = 1000;   // โชว์หน้าโหลดอย่างน้อย ~1 วินาที แม้โหลดเสร็จเร็ว (กันกะพริบ ให้รู้สึกว่ากำลังเตรียมทริปจริง)
     const startedAt = window._appLoadingShownAt || Date.now();
-    callBackend('addTrip', [val, null, discardTrashIds || null, template??null], res => {
+    let entered=false;
+    const creating=callBackend('addTrip', [val, null, discardTrashIds || null, template??null], res => {
       // Invalidate old boot/refresh reads before entering the newly created trip.
       screenTripRequest++;
       appState = res;
@@ -12794,6 +12799,7 @@ function settlementRowsSignature(rows) {
       persistActiveCache();
       updateAllUI();   // อัปเดตข้างหลังหน้าโหลดไว้ก่อน
       const finish = () => {
+        creatingTripNow=false;
         if (fromOnboarding) {
           // จบออนบอร์ดดิ้ง + ปิดหน้าโหลด แล้วเข้าหน้าแอป
           finishOnboarding('created');
@@ -12808,9 +12814,12 @@ function settlementRowsSignature(rows) {
           else if(!res.trips?.some(x=>x.id===res.activeTripId&&x._pending))showToast(zchatCopy('สร้างทริปสำเร็จ','Trip created'),'success');
         }
       };
+      entered=true;
       setTimeout(finish, Math.max(0, MIN_LOADING_MS - (Date.now() - startedAt)));
     });
-    setTimeout(hideAppLoading, 20000);   // กันค้าง: ถ้าเกิดข้อผิดพลาดแล้วไม่มี callback หน้าโหลดต้องไม่ค้างตลอดไป
+    void Promise.resolve(creating).finally(()=>{
+      if(!entered){creatingTripNow=false;hideAppLoading();}
+    });
   }
 
   // หน้าโหลดแอปชั่วคราว (ใช้สไตล์เดียวกับ splash) — แสดงระหว่างรอสร้างทริป
@@ -12963,14 +12972,16 @@ function settlementRowsSignature(rows) {
     const value=sp('tripInviteValue'), copy=sp('tripInviteCopy'), action=sp('tripInviteRotate');
     value.value=code;value.hidden=copy.hidden=!code;
     const state=validSettingsInvite(entry)?entry.state:'loading';
+    const draft=state==='pending'?pendingTripSync(entry.id):null;
     const msg=zchatCopy;
     const label={
       ready:msg('รีโค้ด','Reset code'),
       legacy:msg('รีโค้ด','Reset code'),
       empty:msg('สร้างโค้ด','Generate code'),
       error:msg('ลองอีกครั้ง','Retry'),
+      pending:draft?msg('ซิงก์อีกครั้ง','Retry sync'):'',
     }[state];
-    action.hidden=!label;action.disabled=!isOnline();
+    action.hidden=!label;action.disabled=!isOnline()||(state==='pending'&&_syncing);
     const iconOnly=state==='ready'||state==='legacy';
     action.classList.toggle('is-icon',iconOnly);
     action.textContent=iconOnly?'↻':(label||'');
@@ -12980,7 +12991,7 @@ function settlementRowsSignature(rows) {
       ready:!isOnline()?msg('โค้ดที่บันทึกไว้ · ออฟไลน์','Saved code · Offline'):'',
       loading:msg('กำลังโหลดโค้ด…','Checking invite…'),
       saving:msg('กำลังสร้างโค้ด…','Generating code…'),
-      pending:msg('โค้ดจะขึ้นหลังทริปซิงก์','The code appears after the trip syncs.'),
+      pending:draft?.reason?tripSyncReasonText(draft.reason):msg('โค้ดจะขึ้นหลังทริปซิงก์','The code appears after the trip syncs.'),
       offline:msg('ต่ออินเทอร์เน็ตเพื่อดูโค้ด','Go online to view the code.'),
       member:msg('ให้สมาชิกในทริปส่งโค้ดเชิญ','Ask a trip member for the invite code.'),
       legacy:msg('โค้ดเดิมยังใช้ได้ แต่เปิดดูไม่ได้','The older code still works but cannot be shown.'),
@@ -13030,6 +13041,7 @@ function settlementRowsSignature(rows) {
   function actSettingsInvite(){
     const entry=settingsInvite;
     if(!validSettingsInvite(entry))return;
+    if(entry.state==='pending')return void retryTripCreation(entry.id);
     if(entry.state==='error')return refreshSettingsInvite(true);
     if(!['ready','legacy','empty'].includes(entry.state))return;
     const rotate=entry.state!=='empty';
@@ -13752,18 +13764,17 @@ function settlementRowsSignature(rows) {
     return !!uid && access?.uid===uid && access.owner===true;
   }
   async function reserveManagedTrip(creation){
-    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),9000);
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),25000);
     try {
       const response=await zphotoRequest('new-trip','reserveTrip',{creation},controller.signal);
       if(!isManagedTripId(response.tripId))throw zphotoFailure('unavailable');
       return response.tripId;
     } catch (error) {
-      if(error?.code==='limit'||error?.code==='rate')
-        throw Error(zchatCopy('ถึงขีดจำกัดการสร้างทริปชั่วคราว ลองใหม่ภายหลัง','Trip creation limit reached. Try again later.'));
-      // Preserve retry semantics on network loss, but do not silently create a
-      // trip that cannot ever be upgraded by its creator.
-      if(!isOnline())throw error;
-      throw Error(zchatCopy('ยังจองทริปไม่ได้ ลองสร้างใหม่อีกครั้ง','Could not reserve the trip. Try again.'));
+      const reason=error?.code==='limit'||error?.code==='rate'?'limit':
+        error?.code==='auth'?'auth':'network';
+      // A slow Apps Script response is not a rejected creation. Keep the
+      // same request key so a lost response cannot reserve a second trip.
+      throw Object.assign(Error('trip-reserve-'+reason),{tripCreateReason:reason});
     } finally {clearTimeout(timer);}
   }
   function warmTripChatPhotoAccess(trip=tcTrip(),{force=false}={}){
@@ -23206,8 +23217,10 @@ function settlementRowsSignature(rows) {
       const a = item.args || [];
       // editExpense / addExpense: id อยู่ใน object arg แรก
       if (item.fnName === 'editExpense' && a[0] && String(a[0].id) === tid) a[0].id = rid;
+      if (item.fnName === 'editExpense' && a[0] && String(a[0].tripId) === tid) a[0].tripId = rid;
       // deleteExpense: [id, tripId]
       if (item.fnName === 'deleteExpense' && String(a[0]) === tid) a[0] = rid;
+      if (item.fnName === 'deleteExpense' && String(a[1]) === tid) a[1] = rid;
       // operations ที่อ้าง tripId เป็น arg (เมื่อ tempId เป็น trip id)
       ['deleteTrip', 'renameTrip', 'setTripPool', 'addParticipant', 'deleteParticipant',
        'addCategory', 'deleteCategory', 'addTopupAll', 'refundPool', 'setTripBudget', 'addPlanItem', 'editPlanItem', 'deletePlanItem', 'setTripPlan'].forEach(fn => {
@@ -23227,6 +23240,36 @@ function settlementRowsSignature(rows) {
         appState.history.forEach(h => { if (String(h.id) === tid) h.id = rid; });
       }
     } catch (e) {}
+  }
+
+  // Local UI only: use fixed labels, not service payloads, tokens, or raw errors.
+  function tripSyncReasonText(reason){
+    return {
+      network:zchatCopy('บริการตอบช้า ทริปยังอยู่ในเครื่อง','The service is taking longer. Your trip is saved on this device.'),
+      limit:zchatCopy('ถึงขีดจำกัดการสร้างทริป ลองใหม่ภายหลัง','Trip creation limit reached. Try again later.'),
+      auth:zchatCopy('ยืนยันสิทธิ์ของเครื่องนี้ไม่สำเร็จ','Could not verify this device.'),
+      unknown:zchatCopy('ทริปยังซิงก์ไม่สำเร็จ','The trip hasn’t synced yet.')
+    }[reason]||'';
+  }
+  function pendingTripSync(id){
+    const match=it=>it.fnName==='addTrip' && tempIdOfItem(it)===id;
+    const failed=getDeadLetter().find(match);
+    const queued=getOfflineQueue().find(match);
+    if(!failed&&!queued)return null;
+    return {reason:failed?.tripCreateReason||queued?.tripCreateReason||(failed?'unknown':'')};
+  }
+  async function retryTripCreation(id){
+    if(!isOnline()||_syncing)return;
+    const dead=getDeadLetter(), queue=getOfflineQueue();
+    const match=it=>it.fnName==='addTrip' && tempIdOfItem(it)===id;
+    const failed=dead.find(match);
+    if(failed&&!queue.some(match)){
+      localStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify([{...failed,retries:0,tripCreateReason:null},...queue]));
+      localStorage.setItem(DEAD_LETTER_KEY,JSON.stringify(dead.filter(it=>it!==failed)));
+      updateDeadLetterUI();
+    }
+    _silentRetries=0;
+    await syncOfflineQueue();
   }
 
   function pushDeadLetter(item, reason) {
@@ -23283,7 +23326,7 @@ function settlementRowsSignature(rows) {
       const d = a[0];
       const bits = [d.item, d.amount ? (d.amount + ' ' + (d.currency || '')) : ''].filter(Boolean);
       if (bits.length) label += ' — ' + bits.join(' · ');
-    } else if ((item.fnName === 'addParticipant' || item.fnName === 'addCategory') && a[0]) {
+    } else if (['addTrip','addParticipant','addCategory'].includes(item.fnName) && a[0]) {
       label += ' — ' + a[0];
     } else if (item.fnName === 'renameTrip' && a[1]) {
       label += ' — ' + a[1];
@@ -23305,7 +23348,7 @@ function settlementRowsSignature(rows) {
             <i data-lucide="file-warning" class="h-4 w-4 shrink-0 mt-0.5" style="color: var(--danger, #dc2626);"></i>
             <div class="flex-1 min-w-0">
               <div class="text-sm font-medium text-main break-words">${escapeHtml(deadLetterLabel(it))}</div>
-              <div class="text-xs text-soft mt-0.5">${escapeHtml(when)}</div>
+              <div class="text-xs text-soft mt-0.5">${escapeHtml(it.fnName==='addTrip'?tripSyncReasonText(it.tripCreateReason||'unknown'):when)}</div>
             </div>
           </div>`;
         }).join('');
@@ -23321,13 +23364,15 @@ function settlementRowsSignature(rows) {
     if (dead.length === 0) { toggleModal('deadLetterModal', false); return; }
     if (!isOnline()) { showToast(t('offline_banner'), 'info'); return; }
     // ย้ายกลับเข้า queue หลัก (รีเซ็ต retries) แล้วล้าง dead-letter
-    const queue = getOfflineQueue();
+    if(_syncing)return;
+    const queue = getOfflineQueue(), creations=[];
     dead.forEach(it => {
-      queue.push({ fnName: it.fnName, args: it.args, ts: Date.now(), retries: 0,
-        id: 'off_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
-        _optimisticTripId: it._optimisticTripId });
+      const retry={...it,retries:0,tripCreateReason:null};
+      if(it.fnName==='addTrip'&&tempIdOfItem(it)){
+        if(!queue.some(q=>q.fnName==='addTrip'&&tempIdOfItem(q)===tempIdOfItem(it)))creations.push(retry);
+      }else queue.push(retry);
     });
-    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify([...creations,...queue]));
     localStorage.removeItem(DEAD_LETTER_KEY);
     updateDeadLetterUI();
     toggleModal('deadLetterModal', false);
@@ -23522,6 +23567,7 @@ function settlementRowsSignature(rows) {
     if (queue.length === 0) return;
 
     _syncing = true;
+    paintSettingsInvite();
     const total = queue.length;        // ยอดรวมตอนเริ่ม (ใช้คิด %)
     let processed = 0;                  // จำนวนที่ "จบ" แล้ว (สำเร็จ หรือ dead-letter)
     try {
@@ -23535,12 +23581,19 @@ function settlementRowsSignature(rows) {
         queue = getOfflineQueue();
         if (queue.length === 0) break;
         const item = queue[0];
+        // Never send a write addressed to an off-device draft ID after its
+        // dependent creation has moved to the failed list.
+        if(item.fnName!=='addTrip' && getDeadLetter().some(it=>{
+          const id=it.fnName==='addTrip'&&tempIdOfItem(it);
+          if(!id)return false;
+          const args=JSON.stringify(item.args||[]);
+          return args.includes(JSON.stringify(id));
+        }))break;
 
-        let res, errored = false, errMsg = '';
+        let res, errored = false, errMsg = '', createReason;
         try {
-          if(item.fnName==='refundPool' && !item.args[1]){
-            // Older queued refunds may lack a batch ID. Save one before the
-            // network write so a lost acknowledgement cannot trigger a new batch.
+          if(['refundPool','addTrip'].includes(item.fnName) && !item.args[1]){
+            // Persist the idempotency key before retrying older queued writes.
             stampTempId(item.fnName,item.args);
             updateQueueHead(it=>{if(it.id===item.id)it.args[1]=item.args[1];});
           }
@@ -23548,6 +23601,9 @@ function settlementRowsSignature(rows) {
           if (res && res.error) { errored = true; errMsg = res.error; }
         } catch (e) {
           errored = true; errMsg = (e && e.message) || 'network';
+          if(item.fnName==='addTrip')createReason=e?.tripCreateReason||
+            (/permission.denied/i.test(e?.code||errMsg)?'auth':
+              /HTTP|Failed to fetch|network|NetworkError/i.test(errMsg)?'network':'unknown');
         }
 
         if (!errored) {
@@ -23594,7 +23650,11 @@ function settlementRowsSignature(rows) {
 
         // fail — เพิ่ม retry; ถ้าเกินเพดาน ย้ายไป dead-letter เพื่อไม่ให้ค้างถาวร
         // ถ้าเป็น network error (offline กลางคัน) → หยุด ปล่อยไว้ sync รอบหน้า ไม่นับ retry
-        const isNetwork = /HTTP|Failed to fetch|network|NetworkError/i.test(errMsg);
+        if(createReason){
+          item.tripCreateReason=createReason;
+          updateQueueHead(it=>{if(it.id===item.id)it.tripCreateReason=createReason;});
+        }
+        const isNetwork = createReason==='network'||/HTTP|Failed to fetch|network|NetworkError/i.test(errMsg);
         if (isNetwork) {
           break; // เน็ต/การเชื่อมต่อมีปัญหา — เก็บ queue ไว้ ไม่นับ retry ไม่ dead-letter
         }
@@ -23608,6 +23668,10 @@ function settlementRowsSignature(rows) {
           popOfflineQueueItem(item.id);
           processed++;
           _sp(processed, total);
+          if(item.fnName==='addTrip'){
+            showToast(tripSyncReasonText(createReason||'unknown'),'error');
+            break;
+          }
           showToast('ข้ามรายการที่ sync ไม่สำเร็จ: ' + item.fnName, 'error');
           continue; // ข้ามตัวนี้ ทำตัวถัดไป
         }
@@ -23630,6 +23694,7 @@ function settlementRowsSignature(rows) {
     } finally {
       hideSyncBanner();
       _syncing = false;
+      paintSettingsInvite();
       renderSettlementLockControl();
       if (_syncAgain) { _syncAgain = false; setTimeout(() => syncOfflineQueue({ silent: true }), 50); }
     }
