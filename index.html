@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.39">
+  <meta name="zplitz-build" content="v4.70.40">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1522,10 +1522,10 @@
     #view-settings .settings-alert-row { min-height:44px; display:block; padding:9px 2px; }
     #view-settings .settings-alert-row:focus-visible { outline:2px solid var(--primary); outline-offset:1px; border-radius:8px; }
     #view-settings .settings-alert-row:not([hidden]) ~ .settings-alert-row:not([hidden]) { border-top:1px solid var(--border); }
-    #view-settings .settings-alert-state { flex:none; min-width:3.2em; text-align:center; padding:3px 8px;
-      border-radius:999px; font-size:.73rem; line-height:1.35; font-weight:700; background:var(--surface-3); color:var(--text-2); }
-    #view-settings .settings-alert-row[aria-checked="true"] .settings-alert-state {
-      background:var(--primary-soft); color:var(--primary); }
+    #tripNotifyHint:empty { display:none; }
+    .settings-alert-switch-ui { flex:none; display:grid; justify-items:end; gap:3px; }
+    .settings-alert-state { display:none; color:var(--text-2); font-size:11px; }
+    .settings-alert-row[aria-busy="true"] .settings-alert-state { display:block; }
     #view-settings #deadLetterBtn:not(.hidden) { display:flex; }
     @media (prefers-reduced-motion:reduce) { .settings-group-arrow svg { transition:none; } }
     .zchat-push-intro[hidden] { display:none !important; }
@@ -1931,7 +1931,11 @@
     .home-badge-copy small { display:block; color:var(--text-2); font-size:11px; font-weight:400; }
     #homeSettleBadgeToggle, #tripPushToggle { min-height:44px; }
     #tripPushToggle[hidden] { display:none !important; }
-    #homeSettleBadgeToggle[aria-checked="true"] .home-badge-state { background:var(--primary-soft); color:var(--primary); }
+    .zp-badge-track { display:inline-flex; flex:none; align-items:center; width:38px; height:22px; padding:3px; box-sizing:border-box;
+      border-radius:999px; background:var(--surface-3); border:1px solid var(--text-3); }
+    .zp-badge-track::after { content:''; flex:none; width:14px; height:14px; border-radius:50%; background:var(--text-2); }
+    [role="switch"][aria-checked="true"] .zp-badge-track { background:var(--primary-hover); border-color:var(--primary-hover); }
+    [role="switch"][aria-checked="true"] .zp-badge-track::after { margin-inline-start:auto; background:#fff; }
     .nav-item.active .nav-icon-wrap {
       background: var(--primary-soft);
     }
@@ -2207,13 +2211,13 @@
     .ob-opt-active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
 
     /* The in-app guide is separate from the new-device setup flow. */
-    #zGuide {
+    :is(#zGuide,#zFirstTripGuide) {
       position:fixed; inset:0; margin:auto; width:min(92vw,560px); max-width:none;
       max-height:min(88dvh,780px); border:1px solid var(--border); border-radius:20px;
       padding:0; overflow:hidden; background:var(--bg); color:var(--text); box-shadow:var(--shadow-lg);
     }
-    #zGuide[open] { display:flex; flex-direction:column; }
-    #zGuide::backdrop { background:rgba(22,18,15,.60); }
+    :is(#zGuide,#zFirstTripGuide)[open] { display:flex; flex-direction:column; }
+    :is(#zGuide,#zFirstTripGuide)::backdrop { background:rgba(22,18,15,.60); }
     .zg-head { display:flex; align-items:center; justify-content:space-between; gap:12px;
       flex:none; padding:14px 18px; background:var(--surface); border-bottom:1px solid var(--border); }
     .zg-head h2 { margin:0; font-size:20px; font-weight:800; line-height:1.25; }
@@ -2243,10 +2247,26 @@
     .zg-topic ul { list-style:disc; padding:8px 14px 10px 29px; color:var(--text-2); font-size:13px; line-height:1.55; }
     .zg-topic li + li { margin-top:5px; }
     @media (max-width:600px) {
-      #zGuide { width:100%; height:100dvh; max-height:none; border:0; border-radius:0; }
+      :is(#zGuide,#zFirstTripGuide) { width:100%; height:100dvh; max-height:none; border:0; border-radius:0; }
       .zg-head { padding-top:calc(10px + env(safe-area-inset-top)); }
       .zg-body { flex:1; padding-bottom:calc(18px + env(safe-area-inset-bottom)); }
     }
+
+    .ob-footer[hidden] { display:none!important; }
+    .ob-first-welcome { padding-inline:16px; padding-bottom:calc(16px + env(safe-area-inset-bottom)); }
+    .ob-welcome-prefs { width:min(100%,320px); margin-top:4px; color:var(--text-2); font-size:13px; }
+    .ob-welcome-prefs > summary { cursor:pointer; padding:10px; min-height:44px; }
+    .ob-welcome-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; text-align:start; }
+    .ob-welcome-options select { display:block; width:100%; min-height:44px; padding:4px 8px; margin-top:3px;
+      border-radius:8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); }
+    #zFirstTripGuide { width:min(92vw,460px); max-height:88dvh; height:auto; border:1px solid var(--border); border-radius:16px; }
+    .zg-first-actions { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+    .zg-first-actions button { flex:1 1 125px; }
+    .zg-first-primary { min-height:44px; padding:6px 10px; border:1px solid var(--border); border-radius:11px;
+      background:var(--primary-hover); color:#fff; font-size:13px; font-weight:800; }
+    html.dark .zg-first-primary { background:var(--primary); color:var(--primary-text); }
+    .zg-first-primary:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
+    .zg-first-hint { color:var(--text-2); font-size:12px; margin:8px 0 0; }
 
     /* ===== Toast ===== */
     #toastContainer {
@@ -4802,6 +4822,7 @@
 </div>
 
 <dialog id="zGuide" aria-labelledby="zGuideTitle"></dialog>
+<dialog id="zFirstTripGuide" aria-labelledby="zFirstTripTitle"></dialog>
 
 <!-- ===== Splash Loading Screen ===== -->
 <div id="splashScreen" class="splash-screen">
@@ -5832,7 +5853,7 @@
                   <span class="block font-semibold text-sm text-main" id="tripPushLabel">แจ้งเตือนแชททริปนี้</span>
                   <small class="block text-xs text-soft mt-0.5" id="tripPushHint">แจ้งได้แม้ปิดแอป</small>
                 </span>
-                <span class="settings-alert-state" id="tripPushValue" aria-hidden="true">ปิด</span>
+                <span class="settings-alert-switch-ui" aria-hidden="true"><span class="zp-badge-track"></span><span class="settings-alert-state" id="tripPushValue" aria-hidden="true">ปิด</span></span>
               </div>
             </button>
             <button type="button" id="tripPushPreviews" onclick="toggleTripPushPreviews()" hidden role="switch" aria-checked="false"
@@ -5842,7 +5863,7 @@
                   <span class="block font-semibold text-sm text-main" id="tripPushPreviewsLabel">แสดงชื่อและข้อความ</span>
                   <small class="block text-xs text-soft mt-0.5" id="tripPushPreviewsHint">ตัวอย่างบนหน้าจอล็อกขึ้นกับการตั้งค่า iPhone</small>
                 </span>
-                <span class="settings-alert-state" id="tripPushPreviewsValue" aria-hidden="true">ปิด</span>
+                <span class="settings-alert-switch-ui" aria-hidden="true"><span class="zp-badge-track"></span><span class="settings-alert-state" id="tripPushPreviewsValue" aria-hidden="true">ปิด</span></span>
               </span>
             </button>
             <button type="button" id="zledgerToggle" onclick="toggleLedgerPush()" role="switch" aria-checked="false" hidden
@@ -5852,7 +5873,7 @@
                   <span id="zledgerLabel" class="block font-semibold text-sm text-main">แจ้งเตือนรายจ่ายและเงินคืน</span>
                   <small id="zledgerHint" class="block text-xs text-soft mt-0.5">รายจ่ายใหม่และเงินคืนที่บันทึกถึงคุณ</small>
                 </span>
-                <span id="zledgerValue" class="settings-alert-state" aria-hidden="true">ปิด</span>
+                <span class="settings-alert-switch-ui" aria-hidden="true"><span class="zp-badge-track"></span><span id="zledgerValue" class="settings-alert-state" aria-hidden="true">ปิด</span></span>
               </span>
             </button>
           </section>
@@ -5888,6 +5909,18 @@
                 <span class="font-medium text-main flex-1 text-left" data-i18n="settings_theme">ธีม / โหมดมืด</span>
                 <span class="text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="themeBadge">Light</span>
               </button>
+              <div class="settings-badge-row">
+                <button type="button" id="homeSettleBadgeToggle" onclick="toggleSettleHomeBadge()" hidden role="switch" aria-checked="false"
+                  aria-labelledby="homeSettleBadgeName" aria-describedby="homeSettleBadgeHint" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm min-h-[44px]">
+                  <i data-lucide="bell" class="h-4 w-4 text-soft shrink-0" aria-hidden="true"></i>
+                  <span class="home-badge-copy text-left">
+                    <span id="homeSettleBadgeName" class="font-medium text-main" data-i18n="settle_home_badge">เลขยอดค้างบนไอคอนแอป</span>
+                    <small id="homeSettleBadgeHint">อัปเดตตอนเปิดแอป</small>
+                  </span>
+                  <span class="zp-badge-track" aria-hidden="true"></span>
+                </button>
+                <button type="button" id="homeSettleBadgePermission" onclick="requestSettleHomeBadgePermission()" class="zchat-quiet-btn w-full mt-2" data-i18n="settle_home_badge_allow" hidden>อนุญาตให้แสดงเลข</button>
+              </div>
               <button type="button" id="openZGuide" onclick="openZplitzGuide()" aria-haspopup="dialog" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
                 <i data-lucide="help-circle" class="h-4 w-4 text-soft shrink-0"></i>
                 <span class="font-medium text-main flex-1 text-left" data-i18n="settings_howto">วิธีใช้งาน</span>
@@ -5900,18 +5933,6 @@
               </button>
             </div>
           </div>
-        <div class="settings-card settings-badge-row surface">
-          <button type="button" id="homeSettleBadgeToggle" onclick="toggleSettleHomeBadge()" hidden role="switch" aria-checked="false"
-            aria-labelledby="homeSettleBadgeName" aria-describedby="homeSettleBadgeHint" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
-            <i data-lucide="bell" class="h-4 w-4 text-soft shrink-0" aria-hidden="true"></i>
-            <span class="home-badge-copy text-left">
-              <span id="homeSettleBadgeName" class="font-medium text-main" data-i18n="settle_home_badge">เลขยอดค้างบนไอคอนแอป</span>
-              <small id="homeSettleBadgeHint">อัปเดตตอนเปิดแอป</small>
-            </span>
-            <span class="home-badge-state text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="homeSettleBadgeState" aria-hidden="true"></span>
-          </button>
-          <button type="button" id="homeSettleBadgePermission" onclick="requestSettleHomeBadgePermission()" class="zchat-quiet-btn w-full mt-2" data-i18n="settle_home_badge_allow" hidden>อนุญาตให้แสดงเลข</button>
-        </div>
       </div>
     </details>
     </section>
@@ -6932,6 +6953,46 @@
     dialog.showModal();
   }
 
+  function obWelcomePref(kind,value) {
+    if(kind==='lang'&&(value==='th'||value==='en'))obSetLang(value);
+    else if(kind==='theme'&&['system','light','dark'].includes(value))obSetTheme(value);
+    else return;
+    const prefs=document.querySelector('.ob-welcome-prefs');
+    if(prefs){prefs.open=true;prefs.querySelector('[data-ob-pref="'+kind+'"]')?.focus({preventScroll:true});}
+  }
+
+  let firstTripGuidePending=null;
+  function openFirstTripGuide(mode,id) {
+    const dialog=document.getElementById('zFirstTripGuide');
+    if(typeof dialog?.showModal!=='function')return false;
+    const joined=mode!=='created', en=getLang()==='en', tr=(thai,eng)=>en?eng:thai, e=escapeHtml;
+    const title=joined?tr('เข้าทริปแล้ว เริ่มตรงนี้ได้เลย','You’re in. Start here.'):tr('สร้างทริปแล้ว เริ่มตรงนี้ได้เลย','Trip created. Start here.');
+    const steps=[
+      tr(['เลือกชื่อของคุณ','เลือกจากรายชื่อ หรือเพิ่มชื่อถ้ายังไม่มี เพื่อดูยอดของตัวเอง'],['Choose your name','Pick your name or add it if it’s missing, so you can see your balance.']),
+      joined?tr(['บันทึกบิล','แตะ + เลือกคนจ่ายและคนที่ร่วมหาร'],['Log a bill','Tap +, then choose who paid and who shares it.']):tr(['ชวนเพื่อน','ดูและคัดลอกโค้ดจากหน้าตั้งค่า แล้วส่งให้เพื่อน'],['Invite friends','Copy the code from Settings and send it to your friends.']),
+      joined?tr(['ดูยอดในหน้าเคลียร์','ดูว่าต้องโอนให้ใครหรือรอรับจากใคร'],['Check Settle','See who to pay or who owes you.']):tr(['บันทึกบิลแรก','แตะ + แล้วไปที่ เคลียร์ เพื่อดูว่าใครต้องโอนให้ใคร'],['Log the first bill','Tap +, then open Settle to see who owes whom.'])
+    ];
+    dialog.innerHTML=`<header class="zg-head"><div><p class="zg-brand">ZPLITZ</p><h2 id="zFirstTripTitle">${e(title)}</h2></div>
+      <button type="button" class="zg-close" autofocus>${e(tr('ข้าม','Skip'))}</button></header>
+      <div class="zg-body"><section class="zg-quick" aria-label="${e(tr('ขั้นตอนแรก','First steps'))}">
+        <ol role="list">${steps.map(([name,hint],i)=>`<li><span class="zg-num" aria-hidden="true">${i+1}</span>
+          <span><strong>${e(name)}</strong> · ${e(hint)}</span></li>`).join('')}</ol></section>
+        <div class="zg-first-actions"><button type="button" class="zg-first-primary" data-first-name>${e(tr('เลือกชื่อของฉัน','Choose my name'))}</button>
+          <button type="button" class="zg-close" data-first-route>${e(joined?tr('ไปหน้าเคลียร์','Open Settle'):tr('ดูโค้ดเชิญ','View invite code'))}</button></div>
+        <p class="zg-first-hint">${e(tr('กลับมาอ่านเพิ่มเติมได้ที่ ตั้งค่า → ตัวแอป → วิธีใช้งาน','Find more in Settings → App → How to use.'))}</p>
+      </div>`;
+    dialog.querySelector('header button').onclick=()=>dialog.close();
+    dialog.querySelector('[data-first-name]').onclick=()=>{
+      dialog.close();
+      if(String(appState.activeTripId)===id&&screenUnlocked(screenTrip(appState)))openMePicker();
+    };
+    dialog.querySelector('[data-first-route]').onclick=()=>{
+      dialog.close();
+      if(String(appState.activeTripId)===id&&screenUnlocked(screenTrip(appState)))switchTab(joined?'view-settle':'view-settings');
+    };
+    try { dialog.showModal();return true; } catch { return false; }
+  }
+
   // ============ Onboarding (วิธีใช้งาน) ============
   const OB_BASE = [
     { icon: '👋', t: 'ob_t1_title', d: 'ob_t1_desc' },
@@ -7144,11 +7205,21 @@
       }
       if (s.type === 'trip') {
         const pickExisting = s.picker || obTripOptions().length > 0 || myTripList(appState?.trash).length > 0;
-        return `<div class="ob-slide">
-          <div class="ob-icon">🧳</div>
-          <div class="ob-title">${t(pickExisting?'ob_trip_picker_title':'ob_trip_title')}</div>
-          <div class="ob-desc">${t(pickExisting?'ob_trip_picker_desc':'ob_trip_desc')}</div>
+        const first = s.welcome === true, en = getLang() === 'en';
+        const welcomePrefs = ()=> {
+          const options=(vals,selected)=>vals.map(([value,text])=>`<option value="${value}"${value===selected?' selected':''}>${escapeHtml(text)}</option>`).join('');
+          return `<details class="ob-welcome-prefs"><summary>${en?'Language and theme':'ภาษาและธีม'}</summary>
+            <div class="ob-welcome-options">
+              <label>${t('ob_prefs_lang')}<select data-ob-pref="lang" onchange="obWelcomePref('lang',this.value)">${options([['th','ไทย'],['en','English']],getLang())}</select></label>
+              <label>${t('ob_prefs_theme')}<select data-ob-pref="theme" onchange="obWelcomePref('theme',this.value)">${options(['system','light','dark'].map(k=>[k,t('ob_theme_'+k)]),getThemePref())}</select></label>
+            </div></details>`;
+        };
+        return `<div class="ob-slide${first?' ob-first-welcome':''}">
+          <div class="ob-icon" aria-hidden="true">🧳</div>
+          <h1 class="ob-title">${first?(en?'Welcome to Zplitz':'ยินดีต้อนรับสู่ Zplitz'):t(pickExisting?'ob_trip_picker_title':'ob_trip_title')}</h1>
+          <div class="ob-desc">${first?(en?'Create a trip or use a code from a friend. We’ll show you what to do once you’re in.':'สร้างทริปหรือใช้โค้ดจากเพื่อน พอเข้าทริปแล้วจะมีคำแนะนำสั้น ๆ'):t(pickExisting?'ob_trip_picker_desc':'ob_trip_desc')}</div>
           <div id="obTripPicker" class="w-full max-w-[320px] mt-4 space-y-2"></div>
+          ${first?welcomePrefs():''}
         </div>`;
       }
       return `<div class="ob-slide">
@@ -7330,6 +7401,8 @@
     const txt = document.getElementById('obNextText');
     const icon = document.getElementById('obNextIcon');
     const slide = OB_SLIDES[_obIndex];
+    const footer=txt?.closest('.ob-footer');
+    if(footer)footer.hidden=slide?.welcome===true&&!obTripOptions().length;
     if (txt) txt.innerText = isLast && slide?.type==='trip' && !obTripOptions().length
       ? zchatCopy('เข้าด้วยโค้ดเชิญ','Enter invite code')
       : isLast ? t(slide?.type === 'trip' && (slide.picker || obTripOptions().length) ? 'ob_trip_picker_enter' : 'ob_start') : t('ob_next');
@@ -7351,10 +7424,9 @@
     if (!force && localStorage.getItem('trip_onboarded') === '1') return;
     const ob = document.getElementById('onboarding');
     if (!ob) return;
-    // ประกอบสไลด์: prefs (ภาษา/ธีม) + base + a2hs (ถ้ายังไม่ติดตั้ง) + trip (เฉพาะครั้งแรก)
-    OB_SLIDES = [{ type: 'prefs' }].concat(OB_BASE);
-    if (!isStandalone()) OB_SLIDES.push({ type: 'a2hs' });
-    if (!force) OB_SLIDES.push({ type: 'trip' });
+    // New devices can use their invite immediately; keep the old slideshow only as the legacy guide fallback.
+    OB_SLIDES = force ? [{type:'prefs'},...OB_BASE] : [{type:'trip',welcome:true}];
+    if(force&&!isStandalone())OB_SLIDES.push({type:'a2hs'});
     _obIndex = 0;
     renderOnboarding();
     ob.classList.add('show');
@@ -7387,7 +7459,9 @@
     updateObFooter();
   }
 
-  function finishOnboarding() {
+  function finishOnboarding(mode='joined') {
+    const id=String(appState.activeTripId||'');
+    if(id&&localStorage.getItem('trip_onboarded')!=='1')firstTripGuidePending={mode,id};
     screenPickerTrips=null;
     obPickedTripId=null;
     obTripPickRevision++;
@@ -7774,7 +7848,6 @@
     const permission = Notification.permission;
     button.setAttribute('aria-checked', String(enabled));
     button.disabled = settleHomeBadgeChanging;
-    document.getElementById('homeSettleBadgeState').textContent = t(enabled ? 'settle_home_badge_on' : 'settle_home_badge_off');
     document.getElementById('homeSettleBadgeHint').textContent = t(!enabled || permission === 'granted'
       ? 'settle_home_badge_hint' : permission === 'denied' ? 'settle_home_badge_denied' : 'settle_home_badge_permission_hint');
     if (allow) {
@@ -12570,7 +12643,7 @@ function settlementRowsSignature(rows) {
       const finish = () => {
         if (fromOnboarding) {
           // จบออนบอร์ดดิ้ง + ปิดหน้าโหลด แล้วเข้าหน้าแอป
-          finishOnboarding();
+          finishOnboarding('created');
           hideAppLoading();
         } else {
           hideAppLoading();
@@ -16198,8 +16271,7 @@ function settlementRowsSignature(rows) {
     tc('tripNotifyHint').textContent=denied?
       zchatCopy('เปิดสิทธิ์ในตั้งค่า iPhone → การแจ้งเตือน → Zplitz','Allow alerts in iPhone Settings → Notifications → Zplitz.'):
       chat&&ledger?zchatCopy('แชทใหม่ รายจ่ายใหม่ และเงินคืนที่บันทึกให้คุณ','New chat messages, expenses and repayments to you.'):
-      ledger?zchatCopy('รายจ่ายใหม่และเงินคืน · หากต้องการแจ้งเตือนแชท ให้เปิดแชทที่จัดการทริป',
-        'New expenses and repayments. To get chat alerts, turn on chat under Manage trip.'):
+      ledger?'':
       zchatCopy('ข้อความใหม่ในแชททริป','New messages in this trip’s chat.');
     button.hidden=denied||!chatOff&&!ledgerOff&&!missingName;
     button.disabled=busy||!isOnline();
@@ -16293,11 +16365,12 @@ function settlementRowsSignature(rows) {
       previews.hidden=!enabled;
       if(enabled){
         previews.disabled=!!busy||!isOnline();
+        previews.setAttribute('aria-busy',String(!!busy));
         const preview=state.local.previews===true;
         previews.setAttribute('aria-checked',String(preview));
         tc('tripPushPreviewsLabel').textContent=zchatCopy('แสดงชื่อและข้อความ','Show sender and message');
         tc('tripPushPreviewsHint').textContent=zchatCopy('ตัวอย่างบนหน้าจอล็อกขึ้นกับการตั้งค่า iPhone','Lock Screen previews follow your iPhone settings.');
-        tc('tripPushPreviewsValue').textContent=preview?zchatCopy('เปิด','On'):zchatCopy('ปิด','Off');
+        tc('tripPushPreviewsValue').textContent=busy?zchatCopy('กำลังอัปเดต…','Updating…'):preview?zchatCopy('เปิด','On'):zchatCopy('ปิด','Off');
       }
     }
     if(!button)return;
@@ -16308,6 +16381,7 @@ function settlementRowsSignature(rows) {
     tc('tripPushLabel').textContent=zchatCopy('ข้อความใหม่ในแชท','New chat messages');
     tc('tripPushHint').textContent=enabled?zchatCopy('แจ้งได้แม้ปิดแอป','Alerts even when the app is closed.'):
       zchatCopy('เปิดแล้วจะแสดงชื่อและข้อความตามการตั้งค่า iPhone','Notifications show the sender and message according to your iPhone settings.');
+    button.setAttribute('aria-busy',String(!!busy));
     tc('tripPushValue').textContent=busy?zchatCopy('กำลังอัปเดต…','Updating…'):
       enabled?zchatCopy('เปิด','On'):zchatCopy('ปิด','Off');
   }
@@ -16519,7 +16593,8 @@ function settlementRowsSignature(rows) {
       'เห็นชื่อรายการและยอด · เงินคืนแจ้งตามชื่อที่เลือก',
       'Show names and amounts per iPhone settings. Repayments follow your selected name.'):
       zchatCopy('เลือกชื่อของคุณก่อน เพื่อรับแจ้งเตือนเงินคืน','Choose your name to receive repayment alerts.');
-    tc('zledgerValue').textContent=busy?zchatCopy('กำลังอัปเดต…','Updating…'):
+    control.setAttribute('aria-busy',String(bundleBusy||busy));
+    tc('zledgerValue').textContent=(bundleBusy||busy)?zchatCopy('กำลังอัปเดต…','Updating…'):
       enabled?zchatCopy('เปิด','On'):zchatCopy('ปิด','Off');
   }
   function zledgerPersist(state,result){
@@ -17766,8 +17841,13 @@ function settlementRowsSignature(rows) {
   function maybePromptFirstTripName() {
     const id = String(appState.activeTripId || '');
     if (!id || firstTripNameOffered.has(id) || screenPinGate || screenPinSetup || screenPickerTrips ||
-        !isStandalone() || !screenUnlocked(screenTrip(appState)) ||
+        !screenUnlocked(screenTrip(appState)) ||
         document.querySelector('#splashScreen, #appLoading, #onboarding.show, #welcomeOverlay, #installGate, .modal-overlay.flex:not(.hidden), dialog[open]')) return;
+    if(firstTripGuidePending?.id===id){
+      const {mode}=firstTripGuidePending;firstTripGuidePending=null;
+      if(openFirstTripGuide(mode,id)){firstTripNameOffered.add(id);return;}
+    }
+    if(!isStandalone())return;
     try {
       if (localStorage.getItem('trip_onboarded') !== '1') return;
       const saved = localStorage.getItem(tripMeKey(id));
