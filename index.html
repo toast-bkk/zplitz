@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.11">
+  <meta name="zplitz-build" content="v4.70.12">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1288,12 +1288,15 @@
     .settings-page-hint { margin:2px 0 0; color:var(--text-2); font-size:.80rem; line-height:1.45; }
     .settings-menu { display:grid; gap:8px; }
     .settings-group { min-width:0; border-radius:15px; border:1px solid var(--border); background:var(--surface); }
-    .settings-quick-invite { min-height:58px; display:grid; width:100%;
-      grid-template-columns:36px minmax(0,1fr) 18px; align-items:center; gap:11px;
-      padding:9px 12px; color:var(--text); background:var(--primary-soft);
-      border:1px solid var(--border); border-radius:15px; text-align:start; }
+    .settings-invite-card { min-width:0; border:1px solid var(--border); border-radius:15px; padding:10px 12px; background:var(--primary-soft); }
+    .settings-quick-invite { min-height:40px; display:grid; width:100%;
+      grid-template-columns:36px minmax(0,1fr); align-items:center; gap:11px; }
+    .settings-invite-actions { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+    .settings-invite-actions button { min-height:44px; padding:6px 10px; }
+    #tripInviteValue { flex:1 1 100px; min-width:0; width:100px; min-height:44px; text-align:center; font:700 17px ui-monospace,monospace; }
+    #tripInviteStatus:not(:empty) { margin-top:5px; }
+    #tripInviteCard[hidden], #tripInviteCard [hidden] { display:none !important; }
     .settings-quick-invite .settings-group-icon { background:var(--surface); }
-    .settings-quick-invite:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
     .settings-group > summary { list-style:none; min-height:58px; display:grid;
       grid-template-columns:36px minmax(0,1fr) 18px; align-items:center; gap:11px; padding:10px 12px; cursor:pointer;
       border-radius:14px; -webkit-tap-highlight-color:transparent; }
@@ -3858,7 +3861,7 @@
       transform: translate(18px, -50%);
     }
 
-    #screenPinDrive[hidden], #tripInviteCopy[hidden] { display:none !important; }
+    #screenPinDrive[hidden] { display:none !important; }
     #screenPinDrive { min-height:44px; }
     #screenPinControl {
       display:flex; align-items:center; justify-content:space-between; gap:8px;
@@ -5140,14 +5143,18 @@
     <span class="font-medium text-main flex-1 text-left" data-i18n="settings_failed_sync">รายการที่ sync ไม่สำเร็จ</span>
     <span class="text-xs px-2 py-0.5 rounded-full font-semibold" id="deadLetterCount" style="background: var(--danger, #dc2626); color: white;">0</span>
   </button>
-  <button type="button" id="tripInviteCopy" onclick="openTripInvite(true)" class="settings-quick-invite" aria-haspopup="dialog">
-    <span class="settings-group-icon" aria-hidden="true"><i data-lucide="ticket"></i></span>
-    <span>
-      <span class="settings-group-title" data-i18n="settings_invite_title">โค้ดเชิญทริป</span>
-      <small class="settings-group-hint" data-i18n="settings_invite_hint">ดูโค้ดปัจจุบันและคัดลอกไปชวนเพื่อน</small>
-    </span>
-    <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-right"></i></span>
-  </button>
+  <section id="tripInviteCard" class="settings-invite-card" aria-labelledby="tripInviteTitle" hidden>
+    <div class="settings-quick-invite">
+      <span class="settings-group-icon" aria-hidden="true"><i data-lucide="ticket"></i></span>
+      <span id="tripInviteTitle" class="settings-group-title" data-i18n="settings_invite_title">โค้ดเชิญทริป</span>
+    </div>
+    <div class="settings-invite-actions">
+      <input id="tripInviteValue" class="input-themed rounded-lg" aria-labelledby="tripInviteTitle" readonly hidden>
+      <button type="button" id="tripInviteCopy" class="btn-secondary rounded-lg" onclick="copySettingsInvite()" data-i18n="settings_invite_copy" hidden>คัดลอก</button>
+      <button type="button" id="tripInviteRotate" class="btn-secondary rounded-lg" onclick="actSettingsInvite()" hidden></button>
+    </div>
+    <p id="tripInviteStatus" class="settings-group-hint" role="status"></p>
+  </section>
   <div id="settingsMenu" class="settings-menu">
     <details id="settings-group-trip" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
       <summary>
@@ -5574,7 +5581,7 @@
       trip_categories_title: 'หมวดรายจ่ายของทริปนี้',
       settings_group_money_hint: 'หมวดของทริปนี้ · สกุลเงิน',
       settings_invite_title: 'โค้ดเชิญทริป',
-      settings_invite_hint: 'ดูโค้ดปัจจุบันและคัดลอกไปชวนเพื่อน',
+      settings_invite_copy: 'คัดลอก',
       settings_connect_drive: 'เชื่อม Drive สำหรับรูปแนบ',
       settings_group_app: 'ตัวแอป',
       settings_group_app_hint: 'ภาษา · ธีม · แชร์ · อัปเดต',
@@ -5860,7 +5867,7 @@
       trip_categories_title: 'Categories for this trip',
       settings_group_money_hint: 'This trip’s categories · currencies',
       settings_invite_title: 'Trip invite code',
-      settings_invite_hint: 'View and copy the current code',
+      settings_invite_copy: 'Copy',
       settings_connect_drive: 'Connect Drive for attachments',
       settings_group_app: 'App',
       settings_group_app_hint: 'Language · theme · share · updates',
@@ -6063,6 +6070,7 @@
     localStorage.setItem('trip_lang', lang);
     applyLang();
     updateSettingsBadges();
+    paintSettingsInvite();
     if (document.getElementById('installGate')) renderInstallGate();   // หน้าติดตั้งต้องเปลี่ยนภาษาตามทันที
   }
   function t(key, vars) {
@@ -7462,8 +7470,11 @@
       closePaidPhotoConfirm();
     }
     const modal = document.getElementById(id);
-    if(!show && id==='inputModal')document.getElementById('inputModalSubmit').textContent=t('save');
-    if(!show && id==='inputModal')document.getElementById('inputModalSubmit').textContent=t('save');
+    if(!show && id==='inputModal'){
+      const submit=document.getElementById('inputModalSubmit');
+      submit.textContent=t('save');
+      submit.disabled=false;
+    }
     if (!show && id === 'inputModal' && _calcActiveInput && modal.contains(_calcActiveInput)) hideCalcStrip();
     if (show) {
       if (id === 'inputModal') isolateAppTextFields(document.getElementById('inputModalBody'));
@@ -7474,6 +7485,7 @@
     } else {
       modal.classList.add('opacity-0');
       setTimeout(() => {
+        if(!modal.classList.contains('opacity-0'))return; // This instance was reopened during its close animation.
         modal.classList.add('hidden');
         modal.classList.remove('flex');
         maybePromptFirstTripName();
@@ -7810,6 +7822,7 @@ function settlementRowsSignature(rows) {
       if (typeof firebase.auth === 'function') {
         firebase.auth().onAuthStateChanged?.(user=>{
           zpicRememberIdentity(user?.uid);
+          refreshSettingsInvite(true);
           if(user?.uid)queueMicrotask(()=>{
             if(zphotoAuthUid()!==user.uid)return;
             warmTripChatPhotoAccess();
@@ -8511,6 +8524,7 @@ function settlementRowsSignature(rows) {
       const tripId = await read('trips/'+creation) ? creation : await reserveManagedTrip(creation);
       const name = String(tripName == null ? '' : tripName).trim();
       const path='trips/'+tripId;
+      let inviteSetupPending=false;
       // A queued create may retry after its write reached Firebase. Do not
       // replace a trip (or reset its catalog) if that id already exists.
       if (!await read(path)) {
@@ -8530,10 +8544,19 @@ function settlementRowsSignature(rows) {
         // สร้างทริปใหม่แทนทริปเดิมในถังขยะ → ลบของเก่าถาวรไปพร้อมกัน
         if (Array.isArray(discardTrashIds)) discardTrashIds.forEach(id => { updates['trash/' + id] = null; updates['trashData/' + id] = null; });
         await write(updates);
+        // Provision only on first successful creation. A queued replay or an
+        // existing trip must not generate (and possibly revoke) a code.
+        if(isManagedTripId(tripId)){
+          try {
+            const current=await tripInviteRequest(tripId,'inviteCurrent');
+            if(!current.hasCode&&!current.code)await issueTripInvite({id:tripId});
+          } catch (_) { inviteSetupPending=true; } // Keep the saved trip; Settings can recover.
+        }
       }
       rememberMyTrip(tripId);
       const res = await getAppData(tripId);
       res._newId = tripId;
+      if(inviteSetupPending)res._inviteSetupPending=true;
       return res;
     }
     // งบประมาณทริป (บาท) — 0 หรือเว้นว่าง = ลบงบ
@@ -9667,6 +9690,7 @@ function settlementRowsSignature(rows) {
     refreshToastContext();
     FB.noteTripApplied(appState);
     if(showScreenPinGate(screenTrip(appState),updateAllUI,appState?.trips)){
+      refreshSettingsInvite();
       paintPersonalSettlementBadge(0);
       stopTripChat();
       return;
@@ -9676,8 +9700,7 @@ function settlementRowsSignature(rows) {
     updatePoolUI();
     updatePlanUI();   // แท็บ/สวิตช์แผนการเดินทาง + วาด timeline
 
-    const inviteAction=document.getElementById('tripInviteCopy');
-    if(inviteAction)inviteAction.hidden=!screenTrip(appState);
+    refreshSettingsInvite();
     // Header trip selector
     const selector = document.getElementById('tripSelector');
     selector.innerHTML = myTripList(appState.trips).map(t =>
@@ -9999,7 +10022,8 @@ function settlementRowsSignature(rows) {
     document.querySelector(`[data-target="${tabId}"]`).classList.add('active');
     { const ts = document.getElementById('topSettingsBtn'); if (ts) ts.classList.toggle('active', tabId === 'view-settings'); }
     const scroller = document.getElementById('appContent');
-    if (tabId === 'view-settings') resetSettingsMenu(settingsGroup);
+    if(tabId==='view-settings')resetSettingsMenu(settingsGroup);
+    if(tabId==='view-settings'||previousTab==='view-settings')refreshSettingsInvite(true);
     if (scrollToTop && scroller) scroller.scrollTo({ top: 0, behavior: tabId === 'view-settle' || tabId === 'view-settings' ? 'instant' : 'smooth' });
     if (tabId === 'view-settings') { updateScreenPinControl(); void zpushRefresh(); void zledgerRefresh(); }
     if (tabId === 'view-add') paintReceiptPhoto();
@@ -11538,7 +11562,8 @@ function settlementRowsSignature(rows) {
           hideAppLoading();
         } else {
           hideAppLoading();
-          showToast('สร้างทริปสำเร็จ', 'success');
+          if(res._inviteSetupPending)showToast(zchatCopy('สร้างทริปแล้ว ตรวจโค้ดเชิญในหน้าตั้งค่า','Trip created. Check the invite code in Settings.'),'info');
+          else if(!res.trips?.some(x=>x.id===res.activeTripId&&x._pending))showToast(zchatCopy('สร้างทริปสำเร็จ','Trip created'),'success');
         }
       };
       setTimeout(finish, Math.max(0, MIN_LOADING_MS - (Date.now() - startedAt)));
@@ -11578,16 +11603,19 @@ function settlementRowsSignature(rows) {
 
   function openNewFriendModal({asSelf = false, firstVisit = false} = {}) {
     const trip = String(appState.activeTripId || '');
-    if (asSelf && !trip) return;
+    if (!trip || !screenUnlocked(screenTrip(appState))) return;
+    const submit=document.getElementById('inputModalSubmit');
+    submit.textContent=t('save');
+    submit.disabled=false;
     document.getElementById('inputModalTitle').innerText = asSelf ? zchatCopy('เพิ่มชื่อของฉัน','Add my name') : 'เพิ่มเพื่อนในทริปนี้';
     document.getElementById('inputModalBody').innerHTML =
       `<input type="text" id="modalInput1" class="w-full py-2 px-3 input-themed rounded-lg" placeholder="${asSelf ? zchatCopy('ชื่อของคุณ','Your name') : 'ชื่อเพื่อน...'}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" name="trip-friend-name">`;
     toggleModal('inputModal', true);
     setTimeout(() => document.getElementById('modalInput1').focus({ preventScroll: true }), 250);
-    document.getElementById('inputModalSubmit').onclick = () => {
+    submit.onclick = () => {
       const val = document.getElementById('modalInput1').value.trim();
       if (!val) return;
-      if (asSelf && String(appState.activeTripId || '') !== trip) return closeModal('inputModal');
+      if (String(appState.activeTripId || '') !== trip || !screenUnlocked(screenTrip(appState))) return closeModal('inputModal');
       if (asSelf && (val.length > 80 || ['__none__','__POOL__','_profiles'].includes(val) || /[\x00-\x1f\x7f]/.test(val))) {
         return showToast(zchatCopy('กรุณากรอกชื่ออื่น ไม่เกิน 80 ตัวอักษร','Enter another name, up to 80 characters.'),'info');
       }
@@ -11637,6 +11665,109 @@ function settlementRowsSignature(rows) {
     const id=String(tripId);
     if(salt)screenGrants.set(id,salt);else screenGrants.delete(id);
     try { if(salt) localStorage.setItem(screenGrantKey(id),salt);else localStorage.removeItem(screenGrantKey(id)); } catch {}
+  }
+  let settingsInvite=null;
+  const isTripInviteCode=code=>/^[A-Z]{3}-[A-Z]{3}$/.test(code||'');
+  async function tripInviteRequest(id,op,data={}){
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),6500);
+    try{return await zphotoRequest(String(id),op,data,controller.signal);}
+    finally{clearTimeout(timer);}
+  }
+  async function issueTripInvite(trip,stillValid=()=>true){
+    const version=await zEnableInviteOnly(trip);
+    if(!stillValid())return null;
+    const result=await tripInviteRequest(trip.id,'inviteIssue',{expectedVersion:version});
+    if(!isTripInviteCode(result.code))throw zphotoFailure('unavailable');
+    return result;
+  }
+  function settingsInviteTrip(){
+    if(!sp('view-settings')?.classList.contains('active'))return null;
+    const trip=screenTrip(appState);
+    return trip&&!screenPinGate&&screenUnlocked(trip)?trip:null;
+  }
+  function validSettingsInvite(entry){
+    return entry&&settingsInvite===entry&&String(settingsInviteTrip()?.id||'')===entry.id&&zphotoAuthUid()===entry.uid;
+  }
+  function paintSettingsInvite(){
+    const card=sp('tripInviteCard');
+    if(!card)return;
+    const trip=settingsInviteTrip(), entry=settingsInvite;
+    card.hidden=!trip;
+    const code=validSettingsInvite(entry)&&entry.state==='ready'?entry.code:'';
+    const value=sp('tripInviteValue'), copy=sp('tripInviteCopy'), action=sp('tripInviteRotate');
+    value.value=code;value.hidden=copy.hidden=!code;
+    const state=validSettingsInvite(entry)?entry.state:'loading';
+    const msg=zchatCopy;
+    const label={
+      ready:msg('รีโค้ด','Reset code'),
+      legacy:msg('รีโค้ด','Reset code'),
+      empty:msg('สร้างโค้ด','Generate code'),
+      error:msg('ลองอีกครั้ง','Retry'),
+    }[state];
+    action.hidden=!label;
+    action.textContent=label||'';
+    sp('tripInviteStatus').textContent={
+      loading:msg('กำลังโหลดโค้ด…','Checking invite…'),
+      saving:msg('กำลังสร้างโค้ด…','Generating code…'),
+      pending:msg('โค้ดจะขึ้นหลังทริปซิงก์','The code appears after the trip syncs.'),
+      offline:msg('ต่ออินเทอร์เน็ตเพื่อดูโค้ด','Go online to view the code.'),
+      member:msg('ให้เจ้าของทริปส่งโค้ดเชิญ','Ask the trip owner for the invite code.'),
+      legacy:msg('โค้ดเดิมยังใช้ได้ แต่เปิดดูไม่ได้','The older code still works but cannot be shown.'),
+      empty:msg('ทริปนี้ยังไม่มีโค้ดเชิญ','This trip has no invite code yet.'),
+      error:msg('ยังโหลดโค้ดไม่ได้','Could not check the invite code.'),
+    }[state]||'';
+  }
+  function refreshSettingsInvite(force=false){
+    const trip=settingsInviteTrip(), uid=zphotoAuthUid();
+    if(!trip){settingsInvite=null;paintSettingsInvite();return;}
+    const id=String(trip.id);
+    if(settingsInvite?.id===id&&settingsInvite.uid===uid&&
+      (!force||['loading','saving'].includes(settingsInvite.state))){paintSettingsInvite();return;}
+    const state=trip._pending||id.startsWith('off_')?'pending':!isOnline()?'offline':!uid?'error':'loading';
+    const entry=settingsInvite={id,uid,state};paintSettingsInvite();
+    if(state!=='loading')return;
+    void tripInviteRequest(id,'inviteCurrent').then(data=>{
+      entry.state=isTripInviteCode(data.code)?'ready':data.hasCode?'legacy':'empty';
+      entry.code=entry.state==='ready'?data.code:'';
+    }).catch(e=>{entry.state=e?.code==='auth'?'member':!isOnline()?'offline':'error';})
+      .finally(()=>{if(validSettingsInvite(entry))paintSettingsInvite();});
+  }
+  async function copySettingsInvite(){
+    const entry=settingsInvite;
+    if(!validSettingsInvite(entry)||entry.state!=='ready')return;
+    try{
+      await navigator.clipboard.writeText(entry.code);
+      if(validSettingsInvite(entry))showToast(zchatCopy('คัดลอกโค้ดแล้ว','Code copied'),'success');
+    }catch(_){
+      if(!validSettingsInvite(entry))return;
+      const value=sp('tripInviteValue');value.focus();value.select();
+    }
+  }
+  function actSettingsInvite(){
+    const entry=settingsInvite;
+    if(!validSettingsInvite(entry))return;
+    if(entry.state==='error')return refreshSettingsInvite(true);
+    if(!['ready','legacy','empty'].includes(entry.state))return;
+    const rotate=entry.state!=='empty';
+    const msg=zchatCopy;
+    const run=async()=>{
+      if(!validSettingsInvite(entry)||entry.state==='saving')return;
+      const trip=settingsInviteTrip();
+      entry.state='saving';entry.code='';paintSettingsInvite();
+      try{
+        const data=await issueTripInvite(trip,()=>validSettingsInvite(entry));
+        if(!validSettingsInvite(entry)||!data)return;
+        entry.state='ready';entry.code=data.code;paintSettingsInvite();
+      }catch(_){
+        // A network timeout can occur after the server has changed the code.
+        // Read back next time rather than leaving a stale copy button visible.
+        if(validSettingsInvite(entry)){entry.state='error';paintSettingsInvite();}
+      }
+    };
+    if(!rotate)return void run();
+    confirmAction(msg('รีโค้ดเชิญทริป?','Reset the trip invite code?'),
+      msg('โค้ดเดิมจะใช้เข้าทริปไม่ได้ แต่คนที่เข้าทริปแล้วจะยังอยู่','The old code will stop working. Existing members will stay in the trip.'),
+      run,{confirmLabel:msg('รีโค้ด','Reset code')});
   }
   function parseTripInvite(raw){
     const normalized=String(raw||'').trim().toUpperCase().replace(/[\s-]/g,'');
@@ -11696,10 +11827,9 @@ function settlementRowsSignature(rows) {
       status.textContent=create?msg('กำลังสร้างโค้ด…','Generating…'):msg('กำลังตรวจโค้ด…','Checking…');
       try{
         if(create){
-          const version=await zEnableInviteOnly(row);
-          if(!live())return;
-          const data=await zphotoRequest(String(openId),'inviteIssue',{expectedVersion:version});
-          if(live())display(data.code);
+          const data=await issueTripInvite(row,live);
+          if(data&&live())display(data.code);
+          refreshSettingsInvite(true);
           return;
         }
         const grant=await zphotoRequest('invite-code','inviteJoin',{secret:entered.secret});
@@ -23121,6 +23251,7 @@ function settlementRowsSignature(rows) {
     // Network listeners
     window.addEventListener('online', async () => {
       updateOfflineUI();
+      refreshSettingsInvite(true);
       const recovery=!document.getElementById('tripLoadRecovery')?.hidden;
       if(recovery)retryTripLoad();
       showToast(getLang() === 'en' ? 'Back online' : 'กลับมาออนไลน์แล้ว', 'success');
@@ -23139,6 +23270,7 @@ function settlementRowsSignature(rows) {
     });
     window.addEventListener('offline', () => {
       updateOfflineUI();
+      refreshSettingsInvite(true);
       showToast(t('offline_banner'), 'info');
     });
     updateOfflineUI();
@@ -23149,6 +23281,7 @@ function settlementRowsSignature(rows) {
       if (document.visibilityState === 'visible') {
         void zpicCacheSession(true);
         if(zphotoEndpoint)zpicCacheScheduleSweep();
+        if(sp('view-settings')?.classList.contains('active'))refreshSettingsInvite(true);
         // เช็คว่าเปลี่ยนประเทศ (timezone) ไหม → หน้าต้อนรับ
         checkCountryChange();
         if (isOnline() && appState && appState.activeTripId) {
