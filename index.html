@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.6">
+  <meta name="zplitz-build" content="v4.70.7">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -5236,6 +5236,7 @@
               </label>
             </div>
           </div>
+        <button type="button" id="tripInviteCopy" onclick="openTripInvite(true)" class="settings-card surface rounded-xl p-4 border border-themed text-main text-left">โค้ดเชิญทริป</button>
         <section class="settings-card surface rounded-xl p-4 shadow-soft border border-themed" id="zchatSettings" aria-labelledby="zchatSettingsTitle">
             <div class="flex items-center justify-between gap-3">
               <div class="flex items-start gap-3 min-w-0">
@@ -6585,7 +6586,7 @@
         </div>`;
       }
       if (s.type === 'trip') {
-        const pickExisting = s.picker || obTripOptions().length > 0 || !!appState?.trash?.length;
+        const pickExisting = s.picker || obTripOptions().length > 0 || myTripList(appState?.trash).length > 0;
         return `<div class="ob-slide">
           <div class="ob-icon">🧳</div>
           <div class="ob-title">${t(pickExisting?'ob_trip_picker_title':'ob_trip_title')}</div>
@@ -6603,7 +6604,47 @@
     renderObTripPicker();
   }
 
-  function obTripOptions() { return screenPickerTrips || appState?.trips || []; }
+  // This list is a device preference, not a change to database permissions.
+  const myTripsKey='zplitz_my_trips_v1';
+  const knownTripId=id=>/^(?:zt_[a-f0-9]{32}|[A-Za-z0-9_-]{1,80})$/.test(String(id||''));
+  const myTripsMemo=new Set();
+  function myTripIds(){
+    const ids=new Set(myTripsMemo);
+    try{
+      const saved=JSON.parse(localStorage.getItem(myTripsKey)||'[]');
+      if(Array.isArray(saved))saved.filter(knownTripId).forEach(x=>ids.add(x));
+      const active=localStorage.getItem('trip_last_id');
+      if(knownTripId(active))ids.add(active);
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i)||'';
+        if(key.startsWith('zplitz_me_') && !['','__none__',null].includes(localStorage.getItem(key))){
+          const id=key.slice('zplitz_me_'.length);
+          if(knownTripId(id))ids.add(id);
+        }else if(key.startsWith('zplitz_screen_pin_v1:') && localStorage.getItem(key)){
+          const id=key.slice('zplitz_screen_pin_v1:'.length);
+          if(knownTripId(id))ids.add(id);
+        }else if(key.startsWith('trip_cache_')){
+          try{
+            const old=JSON.parse(localStorage.getItem(key)||'null');
+            const id=old?.activeTripId;
+            if(knownTripId(id) && (key==='trip_cache_default'||key==='trip_cache_'+id) &&
+              cachedTripMatches(old,id))ids.add(String(id));
+          }catch{}
+        }
+      }
+    }catch{}
+    return ids;
+  }
+  function rememberMyTrip(id){
+    if(!knownTripId(id))return;
+    myTripsMemo.add(String(id));
+    try{localStorage.setItem(myTripsKey,JSON.stringify([...myTripIds()]));}catch{}
+  }
+  function myTripList(rows){
+    const ids=myTripIds();
+    return (rows||[]).filter(row=>ids.has(String(row.id)));
+  }
+  function obTripOptions() { return myTripList(screenPickerTrips || appState?.trips); }
   function obSelectedTrip() {
     const id = obPickedTripId ?? (screenPickerTrips ? null : appState?.activeTripId);
     return id == null ? null : obTripOptions().find(tr => String(tr.id) === String(id));
@@ -6624,7 +6665,7 @@
       </button>`;
     }).join('');
     const isEnP = getLang() === 'en';
-    const trash = (appState && appState.trash) || [];
+    const trash = myTripList(appState?.trash);
     const trashRows = trash.map(x => `
       <div class="flex items-center gap-2 p-2.5 rounded-xl surface-2 border border-themed">
         <div class="flex-1 min-w-0 text-left">
@@ -6635,6 +6676,9 @@
         <button onclick="purgeTrashedTrip('${x.id}')" aria-label="${isEnP ? 'Delete permanently' : 'ลบถาวร'}" class="p-2 rounded-lg danger-bg-soft shrink-0"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button>
       </div>`).join('');
     box.innerHTML = rows + `
+      <button type="button" onclick="openTripInvite()" class="w-full flex items-center justify-center gap-2 p-3 rounded-xl surface-2 border border-themed font-semibold text-main">
+        <i data-lucide="ticket" class="h-4 w-4 accent-text"></i> ${isEnP?'Enter invite code':'เข้าทริปด้วยโค้ดเชิญ'}
+      </button>
       <button onclick="obCreateTrip()" class="w-full flex items-center justify-center gap-2 p-3 rounded-xl accent-bg-soft border border-themed border-dashed font-semibold text-main">
         <i data-lucide="plus-circle" class="h-4 w-4 accent-text"></i> ${t('ob_trip_new')}
       </button>` + (trash.length ? `
@@ -6729,7 +6773,9 @@
     const txt = document.getElementById('obNextText');
     const icon = document.getElementById('obNextIcon');
     const slide = OB_SLIDES[_obIndex];
-    if (txt) txt.innerText = isLast ? t(slide?.type === 'trip' && (slide.picker || obTripOptions().length) ? 'ob_trip_picker_enter' : 'ob_start') : t('ob_next');
+    if (txt) txt.innerText = isLast && slide?.type==='trip' && !obTripOptions().length
+      ? zchatCopy('เข้าด้วยโค้ดเชิญ','Enter invite code')
+      : isLast ? t(slide?.type === 'trip' && (slide.picker || obTripOptions().length) ? 'ob_trip_picker_enter' : 'ob_start') : t('ob_next');
     if (icon) {
       icon.setAttribute('data-lucide', isLast ? 'check' : 'arrow-right');
       if (window.lucide) lucide.createIcons();
@@ -6773,7 +6819,7 @@
     const track = document.getElementById('obTrack');
     if (_obIndex >= OB_SLIDES.length - 1) {
       if (OB_SLIDES[_obIndex]?.type !== 'trip') { finishOnboarding(); return; }
-      if (!obTripOptions().length) { openNewTripModal(); return; }
+      if (!obTripOptions().length) { openTripInvite(); return; }
       const selected = obSelectedTrip();
       if (!selected) { showToast(t('sp_choose_first'), 'info'); return; }
       loadInitialData(selected.id, {pickedScreenTrip:true});
@@ -7437,6 +7483,7 @@
       closePaidPhotoConfirm();
     }
     const modal = document.getElementById(id);
+    if(!show && id==='inputModal')document.getElementById('inputModalSubmit').textContent=t('save');
     if (!show && id === 'inputModal' && _calcActiveInput && modal.contains(_calcActiveInput)) hideCalcStrip();
     if (show) {
       if (id === 'inputModal') isolateAppTextFields(document.getElementById('inputModalBody'));
@@ -7523,6 +7570,9 @@
       try{
         const state=JSON.parse(localStorage.getItem(key)||'null');
         if(cachedTripMatches(state,target)){
+          if(state.activeTripId && !myTripIds().has(String(state.activeTripId)))continue;
+          state.trips=myTripList(state.trips);
+          state.trash=myTripList(state.trash);
           if(state.balances && typeof state.balances==='object')state.settlements=FB.computeSettlements(state.balances);
           return state;
         }
@@ -8165,6 +8215,7 @@ function settlementRowsSignature(rows) {
         const now = Date.now(), trash = [], expired = [];
         Object.keys(trashObj || {}).forEach(id => {
           const tr = trashObj[id] || {}, at = Number(tr.deletedAt) || 0;
+          if(!myTripIds().has(id))return;
           if (at && now - at > TRASH_DAYS * DAY_MS) { expired.push(id); return; }
           trash.push({ id, name: String(tr.name == null ? '' : tr.name), deletedAt: at, expenseCount: tr.expenseCount || 0,
                        daysLeft: at ? Math.max(0, Math.ceil((at + TRASH_DAYS * DAY_MS - now) / DAY_MS)) : TRASH_DAYS });
@@ -8174,7 +8225,8 @@ function settlementRowsSignature(rows) {
           const u = {}; expired.forEach(id => { u['trash/' + id] = null; u['trashData/' + id] = null; });
           write(u).catch(e => console.warn('purge trash failed', e));
         }
-        const trips = Object.keys(tripsObj || {}).sort(byKey).map(id => {
+        const known=myTripIds();
+        const trips = Object.keys(tripsObj || {}).filter(id=>known.has(id)).sort(byKey).map(id => {
           const t = tripsObj[id] || {};
           return { id: String(id), name: String(t.name == null ? '' : t.name), createdAt: t.createdAt || null,
                    hasPool: t.hasPool === true || t.hasPool === 'true', budget: Number(t.budget) || 0, hasPlan: t.hasPlan === true, hasChat: t.hasChat === true, screenPin: screenPinRecord(t.screenPin) };
@@ -8499,6 +8551,7 @@ function settlementRowsSignature(rows) {
         if (Array.isArray(discardTrashIds)) discardTrashIds.forEach(id => { updates['trash/' + id] = null; updates['trashData/' + id] = null; });
         await write(updates);
       }
+      rememberMyTrip(tripId);
       const res = await getAppData(tripId);
       res._newId = tripId;
       return res;
@@ -8691,7 +8744,7 @@ function settlementRowsSignature(rows) {
     async function readTripTemplateSource(tripId) {
       await online();
       const id=String(tripId??'');
-      if(!/^[A-Za-z0-9_-]{1,100}$/.test(id)||id.startsWith('off_'))
+      if(!knownTripId(id)||id.startsWith('off_')||!myTripIds().has(id))
         throw Error(mixedText('ไม่พบทริปต้นทาง','Source trip not found.'));
       const trip=await read('trips/'+id);
       if(!trip)throw Error(mixedText('ไม่พบทริปต้นทาง','Source trip not found.'));
@@ -9036,6 +9089,12 @@ function settlementRowsSignature(rows) {
     }
     return { call, onRemoteChange, noteTripApplied, requestTripRefresh,
       computeSettlements, tripChatRef, writeTripChat, readTripChatPage,
+      async inviteTrip(id){
+        await online();
+        if(!knownTripId(id))return null;
+        const row=await read('trips/'+id);
+        return row&&!row.adminTrashAt?{id,screenPin:screenPinRecord(row.screenPin)}:null;
+      },
       reserveRefundBatch: () => String(uniqueTs(50)), isConnected: () => connected };
   })();
 
@@ -9166,6 +9225,7 @@ function settlementRowsSignature(rows) {
       const name = args[0];
       const tempTripId = newTempId();
       appState.trips = appState.trips || [];
+      rememberMyTrip(tempTripId);
       appState.trips.push({ id: tempTripId, name: String(name || ''), createdAt: new Date().toISOString(), hasPool: false, _pending: true });
       // ผูก temp trip id เข้ากับ item ล่าสุดใน queue (addTrip) เพื่อให้ remap ตอน sync ได้
       updateQueueHeadTail('addTrip', it => { it._optimisticTripId = tempTripId; });
@@ -9649,11 +9709,13 @@ function settlementRowsSignature(rows) {
     updatePoolUI();
     updatePlanUI();   // แท็บ/สวิตช์แผนการเดินทาง + วาด timeline
 
+    const inviteAction=document.getElementById('tripInviteCopy');
+    if(inviteAction)inviteAction.textContent=zchatCopy('โค้ดเชิญทริป','Trip invite code');
     // Header trip selector
     const selector = document.getElementById('tripSelector');
-    selector.innerHTML = appState.trips.map(t =>
+    selector.innerHTML = myTripList(appState.trips).map(t =>
       `<option value="${t.id}" ${t.id === appState.activeTripId ? 'selected' : ''}>${escapeHtml(t.name)}</option>`
-    ).join('');
+    ).join('') + '<option value="__join__">'+escapeHtml(zchatCopy('เข้าทริปด้วยโค้ดเชิญ','Enter invite code'))+'</option>';
     // อัปเดต display ของ trip name (ตัว pill)
     const tripNameEl = document.getElementById('tripNameDisplay');
     if (tripNameEl) {
@@ -9731,6 +9793,11 @@ function settlementRowsSignature(rows) {
   function switchTrip() {
     const selector = document.getElementById('tripSelector');
     const newTripId = selector.value;
+    if(newTripId==='__join__'){
+      selector.value=appState.activeTripId||'';
+      openTripInvite();
+      return;
+    }
     if (newTripId && String(newTripId) !== String(appState.activeTripId)) {
       if (!screenUnlocked(screenTrip(appState,newTripId))) {
         selector.value = appState.activeTripId;
@@ -11475,7 +11542,7 @@ function settlementRowsSignature(rows) {
       }
       if(!stillOpen())return;
       closeModal('inputModal');
-      const trashMatch=(appState?.trash||[]).filter(x=>normalName(x.name)===normalName(val));
+      const trashMatch=myTripList(appState?.trash).filter(x=>normalName(x.name)===normalName(val));
       if(trashMatch.length){askTrashMatch(val,trashMatch,template);return;}
       createTripNow(val,null,template);
     };
@@ -11611,6 +11678,66 @@ function settlementRowsSignature(rows) {
     const id=String(tripId);
     if(salt)screenGrants.set(id,salt);else screenGrants.delete(id);
     try { if(salt) localStorage.setItem(screenGrantKey(id),salt);else localStorage.removeItem(screenGrantKey(id)); } catch {}
+  }
+  function parseTripInvite(raw){
+    const normalized=String(raw||'').trim().toUpperCase().replace(/[\s-]/g,'');
+    return /^[A-Z]{6}$/.test(normalized)?{id:null,secret:normalized.slice(0,3)+'-'+normalized.slice(3)}:null;
+  }
+  function openTripInvite(create=false){
+    const row=create?screenTrip(appState):null, openId=row?.id;
+    const msg=(th,en)=>zchatCopy(th,en);
+    if(create && (!row || !screenUnlocked(row))){
+      showToast(msg('เปิดทริปนี้ก่อนสร้างโค้ดเชิญ','Open this trip before creating its invite.'),'info');return;
+    }
+    const title=sp('inputModalTitle'),body=sp('inputModalBody'),submit=sp('inputModalSubmit'),modal=sp('inputModal');
+    title.textContent=create?msg('สร้างโค้ดเชิญทริป','Create a trip invite'):msg('เข้าทริปด้วยโค้ดเชิญ','Join with an invite code');
+    const input=document.createElement('input');
+    input.className='w-full py-2 px-3 input-themed rounded-lg';
+    input.type='text';input.autocomplete='off';input.autocapitalize='characters';input.spellcheck=false;input.maxLength=107;
+    input.placeholder=msg('เช่น ATY-OHN','e.g. ATY-OHN');
+    input.setAttribute('aria-label',input.placeholder);
+    const note=document.createElement('p');note.className='text-xs text-soft';
+    note.textContent=create?msg('โค้ดไม่หมดอายุ สร้างโค้ดใหม่เมื่อไหร่ โค้ดเดิมจะใช้ไม่ได้ทันที','The code does not expire. Creating a new code disables the previous one.'):msg('ใช้โค้ดที่คนในทริปส่งมา ไม่ต้องกรอก PIN','Use the invite code shared with you. No PIN needed.');
+    const status=document.createElement('p');status.setAttribute('role','status');status.className='text-sm text-soft';
+    body.replaceChildren(...(create?[]:[input]),note,status);
+    const live=()=>submit.onclick===go&&status.isConnected&&!modal.classList.contains('opacity-0')&&!modal.classList.contains('hidden');
+    async function go(){
+      if(!live()||submit.disabled)return;
+      if(create && String(appState.activeTripId)!==String(openId))return;
+      if(!isOnline()){status.textContent=msg('ต่ออินเทอร์เน็ตแล้วลองใหม่','Connect and try again.');return;}
+      const entered=create?{id:String(openId)}:parseTripInvite(input.value);
+      input.value='';
+      if(!entered){status.textContent=msg('โค้ดเชิญไม่ถูกต้อง','Invalid invite code.');return;}
+      submit.disabled=true;
+      status.textContent=msg('กำลังตรวจโค้ด…','Checking…');
+      try{
+        if(create){
+          const data=await zphotoRequest(entered.id,'inviteIssue',{expectedVersion:screenPinRecord(row.screenPin)?.salt||null});
+          if(!live()||String(appState.activeTripId)!==String(openId))return;
+          if(!/^[A-Z]{3}-[A-Z]{3}$/.test(data.code))throw Error('invalid response');
+          const output=document.createElement('input');output.readOnly=true;output.className=input.className;
+          output.value=data.code;output.setAttribute('aria-label',msg('โค้ดเชิญทริป','Trip invite code'));
+          const copy=document.createElement('button');copy.type='button';copy.className='btn-primary rounded-lg p-2';
+          copy.textContent=msg('คัดลอกโค้ด','Copy code');
+          copy.onclick=async()=>{try{await navigator.clipboard.writeText(output.value);status.textContent=msg('คัดลอกแล้ว','Copied');}catch{output.focus();output.select();}};
+          body.replaceChildren(output,copy,note,status);status.textContent='';return;
+        }
+        const grant=await zphotoRequest('invite-code','inviteJoin',{secret:entered.secret});
+        if(!live())return;
+        if(grant.joined!==true || typeof grant.trip!=='string' || !/^[A-Za-z0-9_-]{1,80}$/.test(grant.trip))throw Error('invalid response');
+        const target=await FB.inviteTrip(grant.trip);
+        if(!live())return;
+        if(!target || grant.version!==(target.screenPin?.salt||null))throw Error('trip updated');
+        if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
+        rememberMyTrip(target.id);
+        closeModal('inputModal');resetTripFormBeforeSwitch();
+        loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true});
+      }catch(e){if(live())status.textContent=e?.code==='rate'?msg('ลองหลายครั้งเกินไป รอสักครู่','Too many attempts. Try again shortly.'):create?msg('ยังสร้างโค้ดไม่ได้','Could not create invite.'):msg('โค้ดไม่ถูกต้องหรือใช้ไม่ได้แล้ว','This invite code is invalid or no longer works.');}
+      finally {if(live()&&!body.querySelector('input[readonly]'))submit.disabled=false;}
+    }
+    submit.textContent=create?msg('สร้างโค้ดใหม่','Generate new code'):msg('เข้าทริป','Join trip');
+    submit.disabled=false;submit.onclick=go;
+    toggleModal('inputModal',true);
   }
   // In-app keypad shared by entry, PIN setup, confirmation and change.
   function screenPadPaint(panel) {
