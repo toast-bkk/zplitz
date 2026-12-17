@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.31">
+  <meta name="zplitz-build" content="v4.70.32">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -90,6 +90,9 @@
         (/Macintosh/i.test(agent) && !/iPhone|iPod/i.test(agent) && nav.maxTouchPoints > 1);
     }
     if (isZplitzIPad()) document.documentElement.classList.add('zp-ipad');
+    if (navigator.standalone===true ||
+        ((/iPhone|iPod/i.test(navigator.userAgent)||isZplitzIPad()) && window.matchMedia?.('(display-mode: standalone)').matches))
+      document.documentElement.classList.add('zp-ios-home');
   </script>
 
   <!-- Track visual viewport → ให้ modal ที่มี input จัดกึ่งกลางในพื้นที่เหนือคีย์บอร์ดเสมอ -->
@@ -421,6 +424,7 @@
       transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
     }
     :root {
+      --ios-app-chrome:var(--surface);
       /* Warm tone light theme — สบายตา ไม่หนักเหมือนเทาเย็น */
       --bg: #faf7f2;
       --surface: #ffffff;
@@ -699,7 +703,7 @@
         .app-header {
           position: sticky;
           top: 0;
-          background: var(--surface);
+          background: var(--ios-app-chrome);
           -webkit-backdrop-filter: none;
           backdrop-filter: none;
         }
@@ -1445,6 +1449,20 @@
     .settings-share-block:has(#tripInviteCard[hidden]) { padding-block:0; }
     .settings-share-block:has(#tripInviteCard[hidden]) .settings-quick-invite { display:none; }
     #settingsShareFallback:not([hidden]) { margin-top:6px; border:1px solid var(--border); border-radius:9px; }
+    .settings-share-block:has(#tripInviteCard:not([hidden])) {
+      border-color:color-mix(in srgb,var(--primary) 75%,var(--border));
+      background:linear-gradient(120deg,color-mix(in srgb,var(--primary) 15%,var(--surface)),var(--surface) 72%);
+    }
+    #tripInviteValue {
+      font-size:clamp(16px,4.8vw,22px); border-color:color-mix(in srgb,var(--primary) 52%,var(--border));
+      background:color-mix(in srgb,var(--surface-2) 70%,var(--surface));
+    }
+    .settings-invite-actions #tripInviteCopy {
+      border-color:transparent; background:var(--primary-hover); color:#fff;
+    }
+    html.dark .settings-invite-actions #tripInviteCopy {
+      background:var(--primary); color:var(--primary-text);
+    }
     .settings-group > summary { list-style:none; min-height:58px; display:grid;
       grid-template-columns:36px minmax(0,1fr) 18px; align-items:center; gap:11px; padding:10px 12px; cursor:pointer;
       border-radius:14px; -webkit-tap-highlight-color:transparent; }
@@ -2107,9 +2125,8 @@
       top: var(--vv-top, 0px);
     }
     #onboarding.show { display: flex; }
-    /* The installed iOS app samples its opaque header surface for the system status bar.
-       Use that same surface for the trip picker without changing the viewport or chrome. */
-    #onboarding.ob-ios-trip-picker { background-color:var(--surface); }
+    /* Match the opaque app chrome on every onboarding slide, not just the trip picker. */
+    html.zp-ios-home #onboarding { background-color:var(--ios-app-chrome); }
     .ob-skip {
       position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 2;
       padding: 6px 14px; border-radius: 999px;
@@ -2693,6 +2710,12 @@
     .plan-card { margin-bottom: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
     .plan-item.past .plan-card { opacity: .62; }
     .plan-item.next .plan-card { border-color: var(--primary); }
+    .plan-item.clock-current .plan-card { opacity:1; border-color:var(--primary);
+      box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--primary) 55%,transparent); }
+    .plan-item.clock-current .plan-time { position:relative; color:var(--primary-hover); }
+    .plan-item.clock-current .plan-time::after { position:absolute; content:attr(data-now-label);
+      top:29px; inset-inline-end:0; font-size:9px; line-height:1; font-weight:800; }
+    .plan-now-marker.plan-clock-zone-change { transition:none; }
     .plan-place { display: flex; align-items: flex-start; gap: 6px; font-weight: 700; color: var(--text); text-decoration: none; word-break: break-word; line-height: 1.35; }
     .plan-place .pin { flex: none; }
     .plan-place .go { flex: none; color: var(--primary); margin-top: 2px; }
@@ -7201,9 +7224,6 @@
     const txt = document.getElementById('obNextText');
     const icon = document.getElementById('obNextIcon');
     const slide = OB_SLIDES[_obIndex];
-    const iosHomeApp = navigator.standalone === true ||
-      ((/iPhone|iPod/i.test(navigator.userAgent) || isZplitzIPad()) && isStandalone());
-    document.getElementById('onboarding')?.classList.toggle('ob-ios-trip-picker', iosHomeApp && slide?.type === 'trip');
     if (txt) txt.innerText = isLast && slide?.type==='trip' && !obTripOptions().length
       ? zchatCopy('เข้าด้วยโค้ดเชิญ','Enter invite code')
       : isLast ? t(slide?.type === 'trip' && (slide.picker || obTripOptions().length) ? 'ob_trip_picker_enter' : 'ob_start') : t('ob_next');
@@ -16891,34 +16911,48 @@ function settlementRowsSignature(rows) {
       const [h,m]=row.dataset.planTime.split(':').map(Number);
       return {row,time:h*60+m};
     });
-    if(planClockMinute!==hm){
-      planClockMinute=hm;
-      const next=rows.find(row=>!row.classList.contains('checked-in')&&(!row.dataset.planTime||row.dataset.planTime>=hm));
-      for(const row of rows){
-        const isNext=row===next;
-        row.classList.toggle('next',isNext);
-        row.classList.toggle('past',!!row.dataset.planTime&&row.dataset.planTime<hm);
-        if(isNext)row.id='plan-next';else if(row.id==='plan-next')row.removeAttribute('id');
-        const label=row.querySelector('.plan-stop-next');
-        if(label)label.hidden=!isNext;
-      }
-    }
     const marker=day.querySelector('.plan-now-marker'), label=day.querySelector('.plan-now-label');
     if(!marker||!label)return;
     const at=timeOnPlanRail(anchors,now.getHours()*60+now.getMinutes()+now.getSeconds()/60);
+    const a=at?.a.row.querySelector('.plan-dot')?.getBoundingClientRect();
+    const b=at?.b.row.querySelector('.plan-dot')?.getBoundingClientRect();
+    const wrap=day.getBoundingClientRect();
+    const usable=!!(at&&a?.width&&b?.width);
+    const pointY=usable?(a.top+a.height/2)+((b.top+b.height/2)-(a.top+a.height/2))*at.progress:0;
+    const nextCard=usable&&at.b!==at.a?at.b.row.querySelector('.plan-card')?.getBoundingClientRect():null;
+    const current=usable&&at.state!=='before'
+      ? (nextCard&&pointY>=nextCard.top?at.b.row:at.a.row)
+      : null;
+    const previous=rows.find(row=>row.classList.contains('clock-current'))||null;
+    const zoneChanged=current!==previous;
+    if(planClockMinute!==hm||zoneChanged){
+      planClockMinute=hm;
+      const candidates=current?rows.slice(rows.indexOf(current)+1):rows;
+      const next=candidates.find(row=>!row.classList.contains('checked-in')&&(!row.dataset.planTime||row.dataset.planTime>=hm));
+      for(const row of rows){
+        const isNext=row===next;
+        row.classList.toggle('clock-current',row===current);
+        row.classList.toggle('next',isNext);
+        row.classList.toggle('past',!!row.dataset.planTime&&row.dataset.planTime<hm&&row!==current);
+        const place=row.querySelector('.plan-place');
+        if(row===current)place?.setAttribute('aria-current','location');
+        else place?.removeAttribute('aria-current');
+        if(isNext)row.id='plan-next';else if(row.id==='plan-next')row.removeAttribute('id');
+        const nextLabel=row.querySelector('.plan-stop-next');
+        if(nextLabel)nextLabel.hidden=!isNext;
+      }
+    }
     if(!at){marker.hidden=label.hidden=true;return;}
     const en=getLang()==='en';
     const when=at.state==='before'?(en?'Before the first stop':'ก่อนจุดแรก')
       :at.state==='after'?(en?'After the last stop':'เลยเวลาจุดสุดท้าย'):(en?'Now':'ตอนนี้');
     const labelText=when+' · '+hm;
-    if(label.textContent!==labelText)label.textContent=labelText;
+    if(label.textContent!==labelText){label.textContent=labelText;label.dateTime=hm;}
     label.hidden=false;
-    const a=at.a.row.querySelector('.plan-dot')?.getBoundingClientRect(), b=at.b.row.querySelector('.plan-dot')?.getBoundingClientRect();
-    if(!a?.width||!b?.width){marker.hidden=true;return;}
-    const wrap=day.getBoundingClientRect();
-    const y0=a.top+a.height/2, y1=b.top+b.height/2;
+    if(!usable){marker.hidden=true;return;}
+    marker.classList.toggle('plan-clock-zone-change',zoneChanged);
     marker.style.left=(a.left+a.width/2-wrap.left)+'px';
-    marker.style.top=(y0+(y1-y0)*at.progress-wrap.top)+'px';
+    marker.style.top=(pointY-wrap.top)+'px';
     marker.hidden=false;
   }
   addEventListener('resize',queuePlanClock,{passive:true});
@@ -16960,7 +16994,7 @@ function settlementRowsSignature(rows) {
         const sid = planIdSafe(it.id), href = planMapsLink(it);
         const arrived = checked.has(String(it.id)), checkable = !!appState.activeTripId && planCheckInId(it.id);
         return `<div class="plan-item${past ? ' past' : ''}${arrived ? ' checked-in' : ''}${isNext ? ' next' : ''}${ri === 0 ? ' plan-first' : ''}${ri === arr.length - 1 ? ' plan-last' : ''}" ${isNext ? 'id="plan-next"' : ''} ${checkable ? `data-plan-stop="${sid}"` : ''} data-plan-time="${planClockTimeRE.test(it.time||'')?it.time:''}">
-          <div class="plan-time">${it.time ? escapeHtml(it.time) : '<span style="font-weight:500;opacity:.7">' + (en ? 'All day' : 'ทั้งวัน') + '</span>'}</div>
+          <div class="plan-time" data-now-label="${en?'NOW':'ตอนนี้'}">${it.time ? escapeHtml(it.time) : '<span style="font-weight:500;opacity:.7">' + (en ? 'All day' : 'ทั้งวัน') + '</span>'}</div>
           <div class="plan-rail"><span class="plan-dot"></span></div>
           <div class="plan-card">
             <a class="plan-place" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">
