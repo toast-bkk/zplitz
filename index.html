@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.7">
+  <meta name="zplitz-build" content="v4.70.9">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -835,6 +835,7 @@
     }
 
     #screenPinGate[hidden], #screenPinGate [hidden] { display:none !important; }
+    #inviteGateForm[hidden], #inviteGateOwner[hidden], #screenPinKeys[hidden], #screenPinDots[hidden], #legacyPinSettings[hidden] {display:none !important;}
     body.screen-pin-locked > :not(#screenPinGate):not(script):not(style) { display:none !important; }
     #screenPinGate {
       position:fixed; inset:0; z-index:13000; display:flex; align-items:center; justify-content:center;
@@ -4329,6 +4330,11 @@
     <p id="screenPinGateName" data-screen-pin-literal></p>
     <p id="screenPinHint" class="sp-caption"></p>
     <div id="screenPinDots" class="sp-dots"></div>
+    <form id="inviteGateForm" onsubmit="submitInviteGate(event)" hidden>
+      <input id="inviteGateCode" class="w-full input-themed rounded-lg p-3" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" aria-label="โค้ดเชิญทริป" placeholder="เช่น ATY-OHN">
+      <button type="submit" id="inviteGateJoin" class="btn-primary w-full rounded-xl p-3 mt-3">เข้าด้วยโค้ดเชิญ</button>
+      <button type="button" id="inviteGateOwner" class="btn-secondary w-full rounded-xl p-3 mt-2" onclick="enableKnownInviteTrip()" hidden>เปิดทริปของฉัน</button>
+    </form>
     <p id="screenPinGateError" aria-live="polite"></p>
     <div id="screenPinKeys" class="sp-key-grid" role="group" aria-label="PIN keypad">
       <button type="button" class="sp-key" data-sp-key="1" onclick="screenPadKey('1')">1</button>
@@ -5361,12 +5367,12 @@
         <span class="settings-group-icon" aria-hidden="true"><i data-lucide="lock-keyhole"></i></span>
         <span>
           <span class="settings-group-title" data-i18n="settings_group_privacy">ความเป็นส่วนตัว</span>
-          <small class="settings-group-hint" data-i18n="settings_group_privacy_hint">PIN · การเข้าถึงรูปแนบ</small>
+          <small class="settings-group-hint" data-i18n="settings_group_privacy_hint">การเข้าถึงรูปแนบ</small>
         </span>
         <span class="settings-group-arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
       </summary>
       <div class="settings-group-content">
-        <section class="settings-card surface rounded-xl p-4 shadow-soft border border-themed" aria-labelledby="screenPinSettingTitle">
+        <section id="legacyPinSettings" hidden><div>
             <div class="flex items-center justify-between gap-3">
               <div class="flex items-start gap-3 min-w-0">
                 <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-lg accent-bg-soft" aria-hidden="true">🔒</div>
@@ -5384,8 +5390,8 @@
               <span data-i18n="sp_manage">จัดการ PIN</span>
               <i data-lucide="chevron-right" aria-hidden="true"></i>
             </button>
-            <button type="button" id="screenPinDrive" class="zchat-quiet-btn" onclick="openZPhotoAccess('settings')" aria-haspopup="dialog" hidden></button>
-          </section>
+          </div></section>
+          <button type="button" id="screenPinDrive" class="zchat-quiet-btn" onclick="openZPhotoAccess('settings')" aria-haspopup="dialog" hidden></button>
       </div>
     </details>
     <details id="settings-group-app" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
@@ -5545,7 +5551,8 @@
       nav_chat: "แชท",
       zchat_title: "แชททริป",
       zchat_setting_hint: "เปิดแชทให้คนที่เข้าทริปนี้ได้",
-      zchat_needs_pin: "ตั้ง PIN ที่ “ล็อคทริปนี้” ก่อนเปิดแชท",
+      ob_code_only_title: "เข้าทริปด้วยโค้ดเชิญ",
+      zchat_needs_pin: "ให้เจ้าของตั้งค่าโค้ดเชิญก่อนเปิดแชท",
       sp_disable_with_chat: "ปิด PIN และซ่อนแชท",
       sp_removed_with_chat: "ปิด PIN และซ่อนแชทแล้ว ข้อความเดิมยังอยู่",
       zchat_access_note: "หลีกเลี่ยงการส่งรหัสผ่านหรือข้อมูลอ่อนไหว",
@@ -5598,7 +5605,7 @@
       trip_categories_title: 'หมวดรายจ่ายของทริปนี้',
       settings_group_money_hint: 'หมวดของทริปนี้ · สกุลเงิน',
       settings_group_privacy: 'ความเป็นส่วนตัว',
-      settings_group_privacy_hint: 'PIN · การเข้าถึงรูปแนบ',
+      settings_group_privacy_hint: 'การเข้าถึงรูปแนบ',
       settings_group_app: 'ตัวแอป',
       settings_group_app_hint: 'ภาษา · ธีม · แชร์ · อัปเดต',
       settings_trip: 'ทริป',
@@ -5829,7 +5836,8 @@
       nav_chat: "Chat",
       zchat_title: "Trip chat",
       zchat_setting_hint: "Turn on chat for this trip",
-      zchat_needs_pin: "Set a trip PIN before turning on chat.",
+      ob_code_only_title: "Join with an invite code",
+      zchat_needs_pin: "Ask the owner to set up invites before turning on chat.",
       sp_disable_with_chat: "Remove PIN and hide chat",
       sp_removed_with_chat: "PIN removed and chat hidden. Messages were kept.",
       zchat_access_note: "Avoid sharing passwords or sensitive information.",
@@ -5882,7 +5890,7 @@
       trip_categories_title: 'Categories for this trip',
       settings_group_money_hint: 'This trip’s categories · currencies',
       settings_group_privacy: 'Privacy',
-      settings_group_privacy_hint: 'PIN · access to attachments',
+      settings_group_privacy_hint: 'Attachment access',
       settings_group_app: 'App',
       settings_group_app_hint: 'Language · theme · share · updates',
       settings_trip: 'Trip',
@@ -7483,6 +7491,7 @@
       closePaidPhotoConfirm();
     }
     const modal = document.getElementById(id);
+    if(!show && id==='inputModal')document.getElementById('inputModalSubmit').textContent=t('save');
     if(!show && id==='inputModal')document.getElementById('inputModalSubmit').textContent=t('save');
     if (!show && id === 'inputModal' && _calcActiveInput && modal.contains(_calcActiveInput)) hideCalcStrip();
     if (show) {
@@ -11656,7 +11665,7 @@ function settlementRowsSignature(rows) {
   const pinRegex = /^\d{4,6}$/;
   const screenBytes = new TextEncoder();
   function screenPinRecord(v) {
-    if(v?.v===2 && v.len===6 && typeof v.salt==='string' && /^[A-Za-z0-9_-]{32}$/.test(v.salt))return {v:2,salt:v.salt,len:6};
+    if(v?.v===2 && v.len===6 && typeof v.salt==='string' && /^[A-Za-z0-9_-]{32}$/.test(v.salt))return {v:2,salt:v.salt,len:6,...(v.mode==='invite'?{mode:'invite'}:{})};
     return v?.v===1 && typeof v.salt==='string' && /^[a-f0-9]{32}$/.test(v.salt) &&
       typeof v.hash==='string' && /^[a-f0-9]{64}$/.test(v.hash)
       ? {v:1,salt:v.salt,hash:v.hash,...(v.len===6?{len:6}:{})} : null;
@@ -11687,40 +11696,61 @@ function settlementRowsSignature(rows) {
     const row=create?screenTrip(appState):null, openId=row?.id;
     const msg=(th,en)=>zchatCopy(th,en);
     if(create && (!row || !screenUnlocked(row))){
-      showToast(msg('เปิดทริปนี้ก่อนสร้างโค้ดเชิญ','Open this trip before creating its invite.'),'info');return;
+      showToast(msg('เปิดทริปนี้ก่อนดูโค้ดเชิญ','Open this trip before viewing its invite.'),'info');return;
     }
     const title=sp('inputModalTitle'),body=sp('inputModalBody'),submit=sp('inputModalSubmit'),modal=sp('inputModal');
-    title.textContent=create?msg('สร้างโค้ดเชิญทริป','Create a trip invite'):msg('เข้าทริปด้วยโค้ดเชิญ','Join with an invite code');
+    title.textContent=create?msg('โค้ดเชิญทริป','Trip invite code'):msg('เข้าทริปด้วยโค้ดเชิญ','Join with an invite code');
     const input=document.createElement('input');
     input.className='w-full py-2 px-3 input-themed rounded-lg';
-    input.type='text';input.autocomplete='off';input.autocapitalize='characters';input.spellcheck=false;input.maxLength=107;
+    input.type='text';input.autocomplete='off';input.autocapitalize='characters';input.spellcheck=false;input.maxLength=16;
     input.placeholder=msg('เช่น ATY-OHN','e.g. ATY-OHN');
     input.setAttribute('aria-label',input.placeholder);
     const note=document.createElement('p');note.className='text-xs text-soft';
-    note.textContent=create?msg('โค้ดไม่หมดอายุ สร้างโค้ดใหม่เมื่อไหร่ โค้ดเดิมจะใช้ไม่ได้ทันที','The code does not expire. Creating a new code disables the previous one.'):msg('ใช้โค้ดที่คนในทริปส่งมา ไม่ต้องกรอก PIN','Use the invite code shared with you. No PIN needed.');
+    note.textContent=create?msg('โค้ดไม่หมดอายุตามเวลา กดสร้างใหม่แล้วโค้ดเดิมจะใช้ไม่ได้','The code does not expire. Creating a new code disables the previous one.'):msg('ใช้โค้ดที่เจ้าของทริปส่งมา','Enter the code from the trip owner.');
     const status=document.createElement('p');status.setAttribute('role','status');status.className='text-sm text-soft';
     body.replaceChildren(...(create?[]:[input]),note,status);
-    const live=()=>submit.onclick===go&&status.isConnected&&!modal.classList.contains('opacity-0')&&!modal.classList.contains('hidden');
+    let owner=true;
+    const live=()=>submit.onclick===go&&status.isConnected&&!modal.classList.contains('opacity-0')&&!modal.classList.contains('hidden')&&(!create||String(appState.activeTripId)===String(openId));
+    function display(code){
+      if(!/^[A-Z]{3}-[A-Z]{3}$/.test(code))throw Error('invalid response');
+      const output=document.createElement('input');output.readOnly=true;output.className=input.className;
+      output.value=code;output.setAttribute('aria-label',msg('โค้ดเชิญปัจจุบัน','Current invite code'));
+      const copy=document.createElement('button');copy.type='button';copy.className='btn-secondary rounded-lg p-2';
+      copy.textContent=msg('คัดลอกโค้ด','Copy code');
+      copy.onclick=async()=>{try{await navigator.clipboard.writeText(output.value);status.textContent=msg('คัดลอกแล้ว','Copied');}catch{output.focus();output.select();}};
+      body.replaceChildren(output,copy,note,status);status.textContent='';
+    }
+    async function peek(){
+      status.textContent=msg('กำลังดูโค้ดปัจจุบัน…','Checking the current code…');
+      try{
+        const data=await zphotoRequest(String(openId),'inviteCurrent',{});
+        if(!live())return;
+        if(data.code)display(data.code);
+        else status.textContent=data.hasCode
+          ?msg('เปิดดูโค้ดรุ่นเดิมไม่ได้ โค้ดเดิมยังใช้ได้จนกว่าจะกดสร้างใหม่','This older code cannot be shown. It still works until you generate a new one.')
+          :msg('ยังไม่มีโค้ดเชิญ','No invite code yet.');
+      }catch(e){
+        if(live()){
+          owner=e?.code!=='auth';
+          status.textContent=owner?msg('ยังดูโค้ดไม่ได้ ลองเปิดใหม่อีกครั้ง','Could not load the code. Reopen to try again.')
+            :msg('เฉพาะเจ้าของทริปที่ดูหรือสร้างโค้ดได้','Only the trip owner can view or generate the code.');
+        }
+      }finally{if(live())submit.disabled=!owner;}
+    }
     async function go(){
       if(!live()||submit.disabled)return;
-      if(create && String(appState.activeTripId)!==String(openId))return;
       if(!isOnline()){status.textContent=msg('ต่ออินเทอร์เน็ตแล้วลองใหม่','Connect and try again.');return;}
-      const entered=create?{id:String(openId)}:parseTripInvite(input.value);
-      input.value='';
-      if(!entered){status.textContent=msg('โค้ดเชิญไม่ถูกต้อง','Invalid invite code.');return;}
+      const entered=create?null:parseTripInvite(input.value);
+      if(!create&&!entered){status.textContent=msg('โค้ดเชิญไม่ถูกต้อง','Invalid invite code.');return;}
       submit.disabled=true;
-      status.textContent=msg('กำลังตรวจโค้ด…','Checking…');
+      status.textContent=create?msg('กำลังสร้างโค้ด…','Generating…'):msg('กำลังตรวจโค้ด…','Checking…');
       try{
         if(create){
-          const data=await zphotoRequest(entered.id,'inviteIssue',{expectedVersion:screenPinRecord(row.screenPin)?.salt||null});
-          if(!live()||String(appState.activeTripId)!==String(openId))return;
-          if(!/^[A-Z]{3}-[A-Z]{3}$/.test(data.code))throw Error('invalid response');
-          const output=document.createElement('input');output.readOnly=true;output.className=input.className;
-          output.value=data.code;output.setAttribute('aria-label',msg('โค้ดเชิญทริป','Trip invite code'));
-          const copy=document.createElement('button');copy.type='button';copy.className='btn-primary rounded-lg p-2';
-          copy.textContent=msg('คัดลอกโค้ด','Copy code');
-          copy.onclick=async()=>{try{await navigator.clipboard.writeText(output.value);status.textContent=msg('คัดลอกแล้ว','Copied');}catch{output.focus();output.select();}};
-          body.replaceChildren(output,copy,note,status);status.textContent='';return;
+          const version=await zEnableInviteOnly(row);
+          if(!live())return;
+          const data=await zphotoRequest(String(openId),'inviteIssue',{expectedVersion:version});
+          if(live())display(data.code);
+          return;
         }
         const grant=await zphotoRequest('invite-code','inviteJoin',{secret:entered.secret});
         if(!live())return;
@@ -11733,11 +11763,12 @@ function settlementRowsSignature(rows) {
         closeModal('inputModal');resetTripFormBeforeSwitch();
         loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true});
       }catch(e){if(live())status.textContent=e?.code==='rate'?msg('ลองหลายครั้งเกินไป รอสักครู่','Too many attempts. Try again shortly.'):create?msg('ยังสร้างโค้ดไม่ได้','Could not create invite.'):msg('โค้ดไม่ถูกต้องหรือใช้ไม่ได้แล้ว','This invite code is invalid or no longer works.');}
-      finally {if(live()&&!body.querySelector('input[readonly]'))submit.disabled=false;}
+      finally {if(live())submit.disabled=!owner;}
     }
     submit.textContent=create?msg('สร้างโค้ดใหม่','Generate new code'):msg('เข้าทริป','Join trip');
-    submit.disabled=false;submit.onclick=go;
+    submit.disabled=create;submit.onclick=go;
     toggleModal('inputModal',true);
+    if(create)void peek();
   }
   // In-app keypad shared by entry, PIN setup, confirmation and change.
   function screenPadPaint(panel) {
@@ -11776,7 +11807,7 @@ function settlementRowsSignature(rows) {
   }
   function screenPadKey(which){
     const panel=screenPinSetup||screenPinGate;
-    if(!panel||panel.busy||panel.step==='remove-confirm'||sp('screenPinGate').hidden)return;
+    if(!panel||panel.codeOnly||panel.busy||panel.step==='remove-confirm'||sp('screenPinGate').hidden)return;
     if(which==='delete'){
       panel.digits=panel.digits.slice(0,-1);
       screenPadPaint(panel);
@@ -11801,6 +11832,7 @@ function settlementRowsSignature(rows) {
     openScreenTripPicker(options,gate.id);
   }
   function closeScreenPinGate() {
+    sp('inviteGateForm').hidden=true;
     if(screenPinGate)screenPinGate.digits='';
     if(screenPinSetup){screenPinSetup.digits='';screenPinSetup.first='';}
     screenPinGate=null;screenPinSetup=null;
@@ -11808,7 +11840,7 @@ function settlementRowsSignature(rows) {
     screenPadVerifyStatus(false);
     document.body.classList.remove('screen-pin-locked');
   }
-  function showScreenPinGate(trip,resume,trips=[],refreshResume=false) {
+  function showUnconvertedLegacyGate(trip,resume,trips=[],refreshResume=false) {
     if(!trip || screenUnlocked(trip))return false;
     const pin=screenPinRecord(trip.screenPin);
     if(!pin)return false;
@@ -11824,11 +11856,100 @@ function settlementRowsSignature(rows) {
     screenPadOpen(gate,'sp_title',pin.len?'sp_remember_hint':'sp_legacy_hint');
     return true;
   }
+  async function zEnableInviteOnly(trip){
+    const id=String(trip.id), prior=screenPinRecord(trip.screenPin);
+    if(prior?.mode!=='invite'&&(prior||!isManagedTripId(id)))return prior?.salt||null;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9000);
+    try{
+      const answer=await zphotoRequest(id,'inviteMode',{expected:prior?.salt||null},controller.signal);
+      if(answer.mode!=='invite'||!/^[A-Za-z0-9_-]{32}$/.test(answer.version))throw zphotoFailure('changed');
+      screenRemember(id,answer.version);
+      return answer.version;
+    }finally{clearTimeout(timer);}
+  }
+  function showScreenPinGate(trip,resume,trips=[],refreshResume=false) {
+    if(!trip || screenUnlocked(trip))return false;
+    const pin=screenPinRecord(trip.screenPin);
+    if(!pin)return false;
+    if(pin.mode!=='invite')return showUnconvertedLegacyGate(trip,resume,trips,refreshResume);
+    const id=String(trip.id);
+    if(screenPinGate?.id===id && screenPinGate.pin.salt===pin.salt){
+      if(refreshResume)screenPinGate.resume=resume;
+      return true;
+    }
+    const gate=screenPinGate={id,pin,resume,trips,trip,codeOnly:true,busy:false};
+    sp('screenPinGate').hidden=false;
+    document.body.classList.add('screen-pin-locked');
+    sp('screenPinGateName').textContent=trip.name||'';
+    const title=sp('screenPinTitle');
+    title.dataset.i18n='ob_code_only_title';
+    title.textContent=zchatCopy('เข้าทริปด้วยโค้ดเชิญ','Join with an invite code');
+    sp('screenPinHint').textContent=zchatCopy('ขอโค้ดจากเจ้าของทริป','Ask the trip owner for the invite code.');
+    sp('screenPinBack').textContent=t('sp_pick_other');
+    for(const key of ['screenPinDots','screenPinKeys','screenPinEnter','screenPinRemove','inviteGateOwner'])sp(key).hidden=true;
+    screenPadVerifyStatus(false);
+    sp('inviteGateForm').hidden=false;
+    const field=sp('inviteGateCode');
+    field.value='';field.disabled=false;sp('inviteGateJoin').disabled=false;
+    title.focus({preventScroll:true});
+    void zphotoRequest(id,'access',{}).then(info=>{
+      if(screenPinGate!==gate||gate.busy)return;
+      if(info.allowed===true&&info.version===pin.salt){
+        screenRemember(id,pin.salt);closeScreenPinGate();gate.resume?.();
+      }else if(info.owner===true){
+        const button=sp('inviteGateOwner');
+        button.textContent=zchatCopy('เปิดทริปของฉัน','Open my trip');
+        button.hidden=false;button.disabled=false;
+      }
+    }).catch(()=>{});
+    return true;
+  }
+  function inviteGateBusy(gate,busy){
+    if(screenPinGate!==gate)return;
+    gate.busy=busy;
+    for(const id of ['inviteGateCode','inviteGateJoin','inviteGateOwner'])sp(id).disabled=busy;
+  }
+  async function submitInviteGate(event){
+    event?.preventDefault();
+    const gate=screenPinGate,error=sp('screenPinGateError');
+    if(!gate?.codeOnly||gate.busy)return;
+    const entered=parseTripInvite(sp('inviteGateCode').value);
+    if(!entered){error.textContent=zchatCopy('ตรวจโค้ดเชิญอีกครั้ง','Check the invite code.');return;}
+    inviteGateBusy(gate,true);
+    try{
+      const grant=await zphotoRequest('invite-code','inviteJoin',{secret:entered.secret,expectedTrip:gate.id});
+      if(screenPinGate!==gate)return;
+      if(grant.joined!==true||grant.trip!==gate.id)throw zphotoFailure('invite');
+      const target=await FB.inviteTrip(grant.trip);
+      if(screenPinGate!==gate||!target||grant.version!==(target.screenPin?.salt||null))throw zphotoFailure('changed');
+      if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
+      rememberMyTrip(target.id);
+      closeScreenPinGate();
+      loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true});
+    }catch(e){
+      if(screenPinGate===gate)error.textContent=e?.code==='rate'
+        ?zchatCopy('ลองหลายครั้งเกินไป รอสักครู่','Too many attempts. Try again shortly.')
+        :zchatCopy('โค้ดนี้ใช้เปิดทริปนี้ไม่ได้','This code cannot open this trip.');
+    }finally{inviteGateBusy(gate,false);}
+  }
+  async function enableKnownInviteTrip(){
+    const gate=screenPinGate,error=sp('screenPinGateError');
+    if(!gate?.codeOnly||gate.busy||sp('inviteGateOwner').hidden)return;
+    inviteGateBusy(gate,true);
+    try{
+      await zEnableInviteOnly(gate.trip);
+      if(screenPinGate!==gate)return;
+      closeScreenPinGate();
+      loadInitialData(gate.id,{pickedScreenTrip:true,showLoading:true});
+    }catch{
+      if(screenPinGate===gate)error.textContent=zchatCopy('ยังเปิดทริปไม่ได้ ลองใหม่เมื่อออนไลน์','Could not open this trip. Try again online.');
+    }finally{inviteGateBusy(gate,false);}
+  }
   async function submitScreenPin(event) {
     event?.preventDefault();
     if(screenPinSetup)return screenPadAdvanceSetup();
     const gate=screenPinGate,error=sp('screenPinGateError');
-    if(!gate||gate.busy)return;
+    if(!gate||gate.codeOnly||gate.busy)return;
     if(!pinRegex.test(gate.digits))return;
     if(Date.now()<gate.until){gate.digits='';screenPadPaint(gate);error.textContent=t('sp_retry');return;}
     const pin=gate.digits;
@@ -13002,7 +13123,7 @@ function settlementRowsSignature(rows) {
     const a=zphotoAccess.get(trip), pin=screenPinRecord(screenTrip(appState,trip)?.screenPin);
     button.hidden=!zphotoEndpoint || !a || a.uid!==uid || (a.ownerReady && !a.owner) ||
       (!!a.owner && a.pinEnabled && pin?.v===2 && pin.salt===a.version);
-    button.textContent=a?.owner?zchatCopy('อัปเกรด PIN ทริป','Upgrade trip PIN'):label;
+    button.textContent=a?.owner?zchatCopy('ตั้งค่าโค้ดเชิญทริป','Set up trip invites'):label;
   }
   function zphotoSetupEntry(trip,source){
     const current=screenTrip(appState);
@@ -13014,7 +13135,7 @@ function settlementRowsSignature(rows) {
     const trip=source==='settings'?String(appState.activeTripId):tripChatDraftId;
     const a=zphotoAccess.get(trip), view=tc('zphotoAccess');
     if(!a || a.uid!==zphotoAuthUid() || !zphotoSetupEntry(trip,source) || !view || view.open)return;
-    if(a.owner)return openScreenPinSettings('photo');
+    if(a.owner)return openTripInvite(true);
     if(a.ownerReady)return;
     view.dataset.trip=trip;view.dataset.source=source;
     tc('zphotoAccessTitle').textContent=zchatCopy('เชื่อม Drive ของเจ้าของ','Connect owner Drive');
@@ -15108,26 +15229,21 @@ function settlementRowsSignature(rows) {
     button.disabled=route==='checking';
     if(!route)return;
     const messages={
-      upgrade:['ทริปนี้ใช้ PIN แบบล็อกหน้าจอ อัปเกรดเพื่อเปิดรูปแนบและแจ้งเตือนรายการ','Upgrade this trip’s screen-lock PIN to enable photos and trip alerts.','อัปเกรด PIN ทริป','Upgrade trip PIN'],
-      connect:['ทริปนี้ใช้ PIN แบบล็อกหน้าจอ เจ้าของต้องเชื่อม Drive ก่อนอัปเกรด','The owner needs to connect Drive before upgrading this trip’s PIN.','เชื่อม Drive ของเจ้าของ','Connect owner Drive'],
-      other:['ทริปนี้ใช้ PIN แบบล็อกหน้าจอ ให้เครื่องที่เชื่อม Drive ของเจ้าของอัปเกรด PIN ครั้งเดียว สมาชิกไม่ต้องเปลี่ยน PIN เอง','Upgrade the PIN once on the device connected to the owner’s Drive. Members do not need to change it themselves.'],
-      retry:['ทริปนี้ใช้ PIN แบบล็อกหน้าจอ ยังตรวจสิทธิ์เครื่องนี้ไม่ได้','This trip uses a screen-lock PIN. This device’s access is not verified yet.','ตรวจสิทธิ์เครื่องนี้อีกครั้ง','Check this device again'],
+      upgrade:['ตั้งค่าโค้ดเชิญเพื่อใช้รูปแนบและแจ้งเตือนทริป','Set up trip invites to use photos and trip alerts.','ตั้งค่าโค้ดเชิญทริป','Set up trip invites'],
+      connect:['ให้เจ้าของเชื่อม Drive สำหรับรูปแนบ','Ask the owner to connect Drive for attachments.','เชื่อม Drive ของเจ้าของ','Connect owner Drive'],
+      other:['ให้เจ้าของเปิดใช้โค้ดเชิญทริป','Ask the trip owner to set up invites.'],
+      retry:['ยังตรวจสิทธิ์เครื่องนี้ไม่ได้','This device’s access is not verified yet.','ตรวจสิทธิ์เครื่องนี้อีกครั้ง','Check this device again'],
       checking:['กำลังตรวจสิทธิ์เครื่องนี้…','Checking this device…','กำลังตรวจสอบ…','Checking…'],
-      offline:['ต่ออินเทอร์เน็ตเพื่อตรวจสิทธิ์ก่อนอัปเกรด PIN ทริป','Go online to check access before upgrading the trip PIN.']
+      offline:['ต่ออินเทอร์เน็ตเพื่อตรวจสิทธิ์ทริป','Go online to check access to this trip.']
     };
     const m=messages[route];
-    if(route==='other' && isManagedTripId(tcTrip()?.id)){
-      hint.textContent=zchatCopy('ให้คนที่สร้างทริปตั้งหรืออัปเกรด PIN ครั้งเดียว สมาชิกไม่ต้องเชื่อม Drive',
-        'Ask the trip creator to set or upgrade the PIN once. Members do not need to connect Drive.');
-      return;
-    }
     hint.textContent=zchatCopy(m[0],m[1]);
     if(!button.hidden)button.textContent=zchatCopy(m[2],m[3]);
   }
   function handleTripNotifyPinAction(){
     if(!sp('view-settings')?.classList.contains('active'))return;
     const trip=tcTrip(), route=tripNotifyPinRoute(trip);
-    if(route==='upgrade')return openScreenPinSettings('photo');
+    if(route==='upgrade')return openTripInvite(true);
     if(route==='connect')return openZPhotoAccess('settings');
     if(route==='retry'){
       const pending=syncZPhotoAccess(String(trip.id),{force:true});
@@ -15141,12 +15257,8 @@ function settlementRowsSignature(rows) {
       'Open Zplitz from its Home Screen icon to use trip alerts.');
     if(!zpushSupports())return zchatCopy('เครื่องนี้ยังไม่รองรับการแจ้งเตือนทริป','Trip alerts are not supported on this device.');
     const pin=screenPinRecord(trip?.screenPin);
-    if(!pin)return zchatCopy('ตั้ง PIN ที่ความเป็นส่วนตัว → ล็อคทริปนี้ ก่อนเปิดแจ้งเตือน',
-      'Set a PIN under Privacy → Lock this trip to enable trip alerts.');
-    if(pin.v!==2)return zchatCopy('อัปเดต PIN ที่ความเป็นส่วนตัว → จัดการ PIN ก่อนเปิดแจ้งเตือน',
-      'Update the PIN under Privacy → Manage PIN to enable trip alerts.');
-    if(screenPinGate||!screenUnlocked(trip))return zchatCopy('ปลดล็อกทริปด้วย PIN ก่อนเปิดแจ้งเตือน',
-      'Unlock the trip with its PIN to enable alerts.');
+    if(!pin||pin.v!==2)return zchatCopy('ให้เจ้าของตั้งค่าโค้ดเชิญก่อนเปิดแจ้งเตือน','Ask the owner to set up trip invites to enable alerts.');
+    if(screenPinGate||!screenUnlocked(trip))return zchatCopy('เข้าทริปด้วยโค้ดเชิญก่อนเปิดแจ้งเตือน','Join using the code to enable alerts.');
     return zchatCopy('ยังตรวจสอบทริปไม่สำเร็จ ลองเปิดทริปใหม่อีกครั้ง','Could not verify this trip yet. Reopen the trip to try again.');
   }
   function paintTripNotifySettings(view){
@@ -23376,7 +23488,7 @@ function settlementRowsSignature(rows) {
     initSummaryDeck();
     initSummaryDeck('summaryAverageDeck');
     document.addEventListener('keydown',e=>{
-      if(sp('screenPinGate').hidden || e.altKey || e.ctrlKey || e.metaKey)return;
+      if(sp('screenPinGate').hidden || screenPinGate?.codeOnly || e.altKey || e.ctrlKey || e.metaKey)return;
       if(/^\d$/.test(e.key) || e.key==='Backspace'){e.preventDefault();screenPadKey(e.key==='Backspace'?'delete':e.key);}
     });
 
