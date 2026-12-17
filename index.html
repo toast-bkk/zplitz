@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.12">
+  <meta name="zplitz-build" content="v4.70.13">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -11668,16 +11668,35 @@ function settlementRowsSignature(rows) {
   }
   let settingsInvite=null;
   const isTripInviteCode=code=>/^[A-Z]{3}-[A-Z]{3}$/.test(code||'');
+  const tripInviteCacheKey=(id,uid)=>'zplitz_invite_code_v1:'+uid+':'+id;
+  const tripInviteCacheEpoch=trip=>screenPinRecord(trip?.screenPin)?.salt||null;
+  function cacheTripInvite(id,uid,epoch,code){
+    if(!uid||uid!==zphotoAuthUid())return;
+    try{
+      const key=tripInviteCacheKey(id,uid);
+      if(isTripInviteCode(code))localStorage.setItem(key,JSON.stringify({epoch,code,checkedAt:Date.now()}));
+      else localStorage.removeItem(key);
+    }catch(_){}
+  }
+  function readCachedTripInvite(id,uid,epoch){
+    if(!uid||uid!==zphotoAuthUid())return null;
+    try{
+      const row=JSON.parse(localStorage.getItem(tripInviteCacheKey(id,uid))||'null');
+      return row?.epoch===epoch&&isTripInviteCode(row?.code)&&Number.isFinite(row.checkedAt)?row:null;
+    }catch(_){return null;}
+  }
   async function tripInviteRequest(id,op,data={}){
     const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),6500);
     try{return await zphotoRequest(String(id),op,data,controller.signal);}
     finally{clearTimeout(timer);}
   }
   async function issueTripInvite(trip,stillValid=()=>true){
-    const version=await zEnableInviteOnly(trip);
+    const uid=zphotoAuthUid(), epoch=screenPinRecord(trip.screenPin);
+    const version=epoch?.mode==='invite'?epoch.salt:await zEnableInviteOnly(trip);
     if(!stillValid())return null;
     const result=await tripInviteRequest(trip.id,'inviteIssue',{expectedVersion:version});
     if(!isTripInviteCode(result.code))throw zphotoFailure('unavailable');
+    cacheTripInvite(trip.id,uid,version,result.code);
     return result;
   }
   function settingsInviteTrip(){
@@ -11704,33 +11723,47 @@ function settlementRowsSignature(rows) {
       empty:msg('สร้างโค้ด','Generate code'),
       error:msg('ลองอีกครั้ง','Retry'),
     }[state];
-    action.hidden=!label;
+    action.hidden=!label;action.disabled=!isOnline();
     action.textContent=label||'';
     sp('tripInviteStatus').textContent={
+      ready:!isOnline()?msg('โค้ดที่บันทึกไว้ · ออฟไลน์','Saved code · Offline'):'',
       loading:msg('กำลังโหลดโค้ด…','Checking invite…'),
       saving:msg('กำลังสร้างโค้ด…','Generating code…'),
       pending:msg('โค้ดจะขึ้นหลังทริปซิงก์','The code appears after the trip syncs.'),
       offline:msg('ต่ออินเทอร์เน็ตเพื่อดูโค้ด','Go online to view the code.'),
-      member:msg('ให้เจ้าของทริปส่งโค้ดเชิญ','Ask the trip owner for the invite code.'),
+      member:msg('ให้สมาชิกในทริปส่งโค้ดเชิญ','Ask a trip member for the invite code.'),
       legacy:msg('โค้ดเดิมยังใช้ได้ แต่เปิดดูไม่ได้','The older code still works but cannot be shown.'),
       empty:msg('ทริปนี้ยังไม่มีโค้ดเชิญ','This trip has no invite code yet.'),
       error:msg('ยังโหลดโค้ดไม่ได้','Could not check the invite code.'),
     }[state]||'';
   }
-  function refreshSettingsInvite(force=false){
+  function refreshSettingsInvite(force=false,bypassFresh=false){
     const trip=settingsInviteTrip(), uid=zphotoAuthUid();
     if(!trip){settingsInvite=null;paintSettingsInvite();return;}
-    const id=String(trip.id);
-    if(settingsInvite?.id===id&&settingsInvite.uid===uid&&
-      (!force||['loading','saving'].includes(settingsInvite.state))){paintSettingsInvite();return;}
-    const state=trip._pending||id.startsWith('off_')?'pending':!isOnline()?'offline':!uid?'error':'loading';
-    const entry=settingsInvite={id,uid,state};paintSettingsInvite();
-    if(state!=='loading')return;
+    const id=String(trip.id), epoch=tripInviteCacheEpoch(trip);
+    if(settingsInvite?.id===id&&settingsInvite.uid===uid&&settingsInvite.epoch===epoch&&
+      (!force||settingsInvite.checking||settingsInvite.state==='saving')){paintSettingsInvite();return;}
+    const pending=trip._pending||id.startsWith('off_');
+    const cached=pending?null:readCachedTripInvite(id,uid,epoch);
+    const state=pending?'pending':cached?'ready':!isOnline()?'offline':!uid?'error':'loading';
+    const entry=settingsInvite={id,uid,epoch,state,code:cached?.code};paintSettingsInvite();
+    if(!isOnline()||!uid||pending)return;
+    // Show the authorized cache immediately. Only revalidate on entry/foreground
+    // or reconnect, and coalesce repeated opens. Read-only; never rotates a code.
+    if(!bypassFresh&&cached&&Date.now()-cached.checkedAt>=0&&Date.now()-cached.checkedAt<30000)return;
+    entry.checking=true;
     void tripInviteRequest(id,'inviteCurrent').then(data=>{
+      if(!validSettingsInvite(entry)||!entry.checking||entry.state==='saving')return;
       entry.state=isTripInviteCode(data.code)?'ready':data.hasCode?'legacy':'empty';
       entry.code=entry.state==='ready'?data.code:'';
-    }).catch(e=>{entry.state=e?.code==='auth'?'member':!isOnline()?'offline':'error';})
-      .finally(()=>{if(validSettingsInvite(entry))paintSettingsInvite();});
+      cacheTripInvite(id,uid,epoch,entry.code);
+    }).catch(e=>{
+      if(!validSettingsInvite(entry)||!entry.checking||entry.state==='saving')return;
+      if(e?.code==='auth'){
+        entry.state='member';entry.code='';
+        cacheTripInvite(id,uid,epoch,null);
+      }else if(!entry.code)entry.state=!isOnline()?'offline':'error';
+    }).finally(()=>{entry.checking=false;if(validSettingsInvite(entry))paintSettingsInvite();});
   }
   async function copySettingsInvite(){
     const entry=settingsInvite;
@@ -11751,9 +11784,10 @@ function settlementRowsSignature(rows) {
     const rotate=entry.state!=='empty';
     const msg=zchatCopy;
     const run=async()=>{
-      if(!validSettingsInvite(entry)||entry.state==='saving')return;
+      if(!validSettingsInvite(entry)||entry.state==='saving'||!isOnline())return;
       const trip=settingsInviteTrip();
-      entry.state='saving';entry.code='';paintSettingsInvite();
+      entry.state='saving';entry.checking=false;entry.code='';
+      cacheTripInvite(entry.id,entry.uid,entry.epoch,null);paintSettingsInvite();
       try{
         const data=await issueTripInvite(trip,()=>validSettingsInvite(entry));
         if(!validSettingsInvite(entry)||!data)return;
@@ -11787,7 +11821,7 @@ function settlementRowsSignature(rows) {
     input.placeholder=msg('เช่น ATY-OHN','e.g. ATY-OHN');
     input.setAttribute('aria-label',input.placeholder);
     const note=document.createElement('p');note.className='text-xs text-soft';
-    note.textContent=create?msg('โค้ดไม่หมดอายุตามเวลา กดสร้างใหม่แล้วโค้ดเดิมจะใช้ไม่ได้','The code does not expire. Creating a new code disables the previous one.'):msg('ใช้โค้ดที่เจ้าของทริปส่งมา','Enter the code from the trip owner.');
+    note.textContent=create?msg('โค้ดไม่หมดอายุตามเวลา กดสร้างใหม่แล้วโค้ดเดิมจะใช้ไม่ได้','The code does not expire. Creating a new code disables the previous one.'):msg('ใช้โค้ดที่สมาชิกในทริปส่งมา','Enter the code from a trip member.');
     const status=document.createElement('p');status.setAttribute('role','status');status.className='text-sm text-soft';
     body.replaceChildren(...(create?[]:[input]),note,status);
     let owner=true;
@@ -11814,7 +11848,7 @@ function settlementRowsSignature(rows) {
         if(live()){
           owner=e?.code!=='auth';
           status.textContent=owner?msg('ยังดูโค้ดไม่ได้ ลองเปิดใหม่อีกครั้ง','Could not load the code. Reopen to try again.')
-            :msg('เฉพาะเจ้าของทริปที่ดูหรือสร้างโค้ดได้','Only the trip owner can view or generate the code.');
+            :msg('ยังไม่ได้ยืนยันสิทธิ์สมาชิกทริปนี้','Trip membership is not verified on this device.');
         }
       }finally{if(live())submit.disabled=!owner;}
     }
@@ -11832,6 +11866,7 @@ function settlementRowsSignature(rows) {
           refreshSettingsInvite(true);
           return;
         }
+        const uid=zphotoAuthUid();
         const grant=await zphotoRequest('invite-code','inviteJoin',{secret:entered.secret});
         if(!live())return;
         if(grant.joined!==true || typeof grant.trip!=='string' || !/^[A-Za-z0-9_-]{1,80}$/.test(grant.trip))throw Error('invalid response');
@@ -11839,6 +11874,7 @@ function settlementRowsSignature(rows) {
         if(!live())return;
         if(!target || grant.version!==(target.screenPin?.salt||null))throw Error('trip updated');
         if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
+        cacheTripInvite(target.id,uid,grant.version,entered.secret);
         rememberMyTrip(target.id);
         closeModal('inputModal');resetTripFormBeforeSwitch();
         loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true});
@@ -11923,12 +11959,14 @@ function settlementRowsSignature(rows) {
     if(!entered){error.textContent=zchatCopy('ตรวจโค้ดเชิญอีกครั้ง','Check the invite code.');return;}
     inviteGateBusy(gate,true);
     try{
+      const uid=zphotoAuthUid();
       const grant=await zphotoRequest('invite-code','inviteJoin',{secret:entered.secret,expectedTrip:gate.id});
       if(screenPinGate!==gate)return;
       if(grant.joined!==true||grant.trip!==gate.id)throw zphotoFailure('invite');
       const target=await FB.inviteTrip(grant.trip);
       if(screenPinGate!==gate||!target||grant.version!==(target.screenPin?.salt||null))throw zphotoFailure('changed');
       if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
+      cacheTripInvite(target.id,uid,grant.version,entered.secret);
       rememberMyTrip(target.id);
       closeScreenPinGate();
       loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true});
@@ -23251,7 +23289,7 @@ function settlementRowsSignature(rows) {
     // Network listeners
     window.addEventListener('online', async () => {
       updateOfflineUI();
-      refreshSettingsInvite(true);
+      refreshSettingsInvite(true,true);
       const recovery=!document.getElementById('tripLoadRecovery')?.hidden;
       if(recovery)retryTripLoad();
       showToast(getLang() === 'en' ? 'Back online' : 'กลับมาออนไลน์แล้ว', 'success');
