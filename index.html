@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.23">
+  <meta name="zplitz-build" content="v4.70.24">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1285,15 +1285,17 @@
     #tripNotifySetting [hidden], #tripNotifySetting[hidden], #zpushSetup [hidden] { display:none !important; }
     #zpushSetupStatus:empty { display:none; }
     .settings-page-title { margin:0; font-size:1.25rem; line-height:1.35; font-weight:800; letter-spacing:-.012em; }
-    #ownerInApp { box-sizing:border-box; width:min(470px,calc(100vw - 20px)); max-width:none;
-      max-height:calc(100vh - 34px); max-height:calc(100dvh - 34px); margin:auto; border:1px solid var(--border);
-      border-radius:21px; padding:clamp(12px,3vw,20px); background:var(--surface); color:var(--text);
-      overflow:auto; overscroll-behavior:contain; box-shadow:0 24px 60px #0004; }
+    #ownerInApp { position:fixed; inset:0; box-sizing:border-box; width:100%; max-width:none;
+      height:100vh; height:100dvh; max-height:none; margin:0; border:0; border-radius:0; padding:0;
+      background:var(--bg); color:var(--text); overflow:auto; overscroll-behavior:contain; }
+    #ownerInApp .owner-inline-shell { max-width:1120px; margin-inline:auto;
+      padding:0 max(14px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px)); }
     #ownerInApp *, #ownerInApp *::before, #ownerInApp *::after { box-sizing:border-box; }
     #ownerInApp::backdrop { background:rgba(16,12,9,.58); }
     #ownerInApp [hidden] { display:none !important; }
     #ownerInApp .owner-inline-head { display:flex; gap:8px; justify-content:space-between; align-items:flex-start; margin-bottom:14px;
-      padding-bottom:12px; border-bottom:1px solid var(--border); }
+      position:sticky; top:0; z-index:4; background:var(--bg);
+      padding-top:max(12px,env(safe-area-inset-top,0px)); padding-bottom:12px; border-bottom:1px solid var(--border); }
     #ownerInApp h2 { margin:1px 0 0; font-size:clamp(1.3rem,4vw,1.72rem); font-weight:820; line-height:1.25; }
     #ownerInApp h3 { font-size:1rem; font-weight:760; margin:0 0 7px; overflow-wrap:anywhere; }
     #ownerInApp p { margin:0 0 7px; overflow-wrap:anywhere; }
@@ -1340,6 +1342,7 @@
       background:var(--surface); min-width:0; display:flex; flex-direction:column-reverse; gap:2px; }
     #ownerInApp .owner-inline-stats dt { font-size:.72rem; color:var(--text-2); overflow-wrap:anywhere; }
     #ownerInApp .owner-inline-stats dd { margin:0; font-size:1.04rem; font-weight:760; font-variant-numeric:tabular-nums; }
+    #ownerInApp .owner-inline-media { grid-template-columns:repeat(2,minmax(0,1fr)); }
     #ownerInApp #ownerInlineInvite { border-top:1px solid var(--border); padding-top:10px; }
     #ownerInApp #ownerInlineInvite > p:first-child { font-size:.83rem; font-weight:740; }
     #ownerInApp .owner-inline-invite { display:flex; align-items:center; gap:5px; min-width:0; }
@@ -1359,7 +1362,6 @@
     #ownerInApp .owner-inline-invite:not(:has(> :not([hidden]))) { display:none; }
     #ownerInApp #ownerInlineInviteStatus:not(:empty) { margin:6px 0 0; }
     @media (min-width:820px) {
-      #ownerInApp:has(#ownerInlineContent:not([hidden])) { width:min(940px,calc(100vw - 56px)); }
       #ownerInApp .owner-inline-workspace { grid-template-columns:minmax(230px, .85fr) minmax(0,1.75fr); align-items:start; gap:13px; }
       #ownerInApp .owner-inline-picker label, #ownerInApp .owner-inline-picker select { display:none; }
       #ownerInApp .owner-inline-desktop-list { display:grid; align-content:start; gap:4px; max-height:min(43vh,410px);
@@ -4573,8 +4575,9 @@
 </div>
 
 <dialog id="ownerInApp" aria-labelledby="ownerInAppTitle">
+ <div class="owner-inline-shell">
   <header class="owner-inline-head">
-    <div class="owner-inline-head-copy"><p class="owner-inline-kicker">Zplitz · สำหรับเจ้าของแอป</p><h2 id="ownerInAppTitle" tabindex="-1">จัดการแอป</h2></div>
+    <div class="owner-inline-head-copy"><p class="owner-inline-kicker">Zplitz · สำหรับ Admin</p><h2 id="ownerInAppTitle" tabindex="-1">จัดการแอป</h2></div>
     <button type="button" id="ownerInlineBack">← กลับแอป</button>
   </header>
   <div id="ownerInlinePair" class="owner-inline-box" hidden>
@@ -4618,6 +4621,10 @@
           <div><dt>รายการ</dt><dd id="ownerInlineExpenses"></dd></div>
           <div><dt>แผนเดินทาง</dt><dd id="ownerInlinePlans"></dd></div>
         </dl>
+        <dl class="owner-inline-stats owner-inline-media" aria-label="พื้นที่เก็บรูปของทริป">
+          <div><dt>รูปที่เก็บ</dt><dd id="ownerInlinePhotos">—</dd></div>
+          <div><dt>พื้นที่ที่รูปใช้</dt><dd id="ownerInlinePhotoBytes">—</dd></div>
+        </dl>
         <section id="ownerInlineInvite" aria-label="โค้ดเชิญทริป">
           <p>โค้ดเชิญทริป</p>
           <div class="owner-inline-invite">
@@ -4639,6 +4646,7 @@
     </div>
   </section>
   <p id="ownerInlineStatus" class="owner-inline-soft" role="status"></p>
+ </div>
 </dialog>
 <!-- ===== Onboarding (วิธีใช้งาน) — สร้างสไลด์ด้วย JS ===== -->
 <div id="onboarding" aria-hidden="true">
@@ -10454,6 +10462,11 @@ function settlementRowsSignature(rows) {
       zOwnerPairPoll(state);
     },Math.min(8000,state.pairExpires-Date.now()));
   }
+  function zOwnerFormatPhotoSize(n){
+    if(!Number.isSafeInteger(n)||n<0)return '—';
+    const f=(v)=>new Intl.NumberFormat('th-TH',{maximumFractionDigits:1}).format(v);
+    return n>=1e9?f(n/1e9)+' GB':n>=1e6?f(n/1e6)+' MB':n>=1e3?f(n/1e3)+' KB':f(n)+' B';
+  }
   function zOwnerShowDetail(state,row){
     state.row=row;
     zOwnerEl('ownerInlineDetail').hidden=!row;
@@ -10469,6 +10482,9 @@ function settlementRowsSignature(rows) {
     zOwnerEl('ownerInlinePeople').textContent=row?.counts?.participants??'—';
     zOwnerEl('ownerInlineExpenses').textContent=row?.counts?.expenses??'—';
     zOwnerEl('ownerInlinePlans').textContent=row?.counts?.plans??'—';
+    const media=row?.media;
+    zOwnerEl('ownerInlinePhotos').textContent=Number.isSafeInteger(media?.count)&&media.count>=0?media.count:'—';
+    zOwnerEl('ownerInlinePhotoBytes').textContent=zOwnerFormatPhotoSize(media?.bytes);
     zOwnerEl('ownerInlineInvite').hidden=!row||row.inTrash;
     const code=!row?.inTrash&&/^[A-Z]{3}-[A-Z]{3}$/.test(row?.invite?.code||'')?row.invite.code:'';
     zOwnerEl('ownerInlineCode').value=code;
@@ -10560,7 +10576,14 @@ function settlementRowsSignature(rows) {
       if(['auth','forbidden','unlinked','not-linked','owner-only','revoked'].includes(err?.code)){
         zOwnerPairCode(state,null);zOwnerShowPair(state);zOwnerSay('เครื่องนี้ยังไม่มีสิทธิ์จัดการแอป');
       }else{
-        zOwnerSay(err?.code==='offline'?'ต่ออินเทอร์เน็ตเพื่อจัดการแอป':err?.code==='not-configured'?'ยังไม่เปิดระบบเชื่อมเครื่อง':'ยังทำรายการไม่ได้ กรุณาลองอีกครั้ง');
+        const message=({
+          'offline':'ต่ออินเทอร์เน็ตเพื่อจัดการแอป',
+          'not-configured':'ยังไม่เปิดระบบเชื่อมเครื่อง',
+          'move-stale':'ข้อมูลเปลี่ยนระหว่างทำรายการ ยังไม่ได้ย้าย กรุณาเลือกทริปใหม่',
+          'move-tag':'ยังยืนยันรุ่นข้อมูลไม่ได้ ระบบจึงไม่ได้ย้ายทริป',
+          'move-too-large':'ข้อมูลเกินขีดจำกัดของการย้าย ระบบยังไม่ได้ย้ายทริป',
+        })[err?.code];
+        zOwnerSay(typeof message==='string'?message:'ยังทำรายการไม่ได้ กรุณาลองอีกครั้ง');
       }
     }finally{if(zOwnerCurrent(state)){state.busy=false;zOwnerButtons(state);}}
   }
@@ -10647,7 +10670,7 @@ function settlementRowsSignature(rows) {
           const {detail}=await zOwnerRequest(state,'move',{id:row.id,expectedRevision:row.revision,toTrash});
           if(detail?.id!==row.id||!!detail.inTrash!==toTrash)throw zOwnerError('unavailable');
           state.scope=toTrash?'trash':'active';await zOwnerList(state,row.id);
-          zOwnerShowDetail(state,detail);zOwnerSay(toTrash?'ย้ายทริปลงถังขยะแล้ว':'กู้คืนทริปแล้ว');
+          zOwnerShowDetail(state,{...detail,media:row.media});zOwnerSay(toTrash?'ย้ายทริปลงถังขยะแล้ว':'กู้คืนทริปแล้ว');
         });
     };
     const cancel=(restore=true)=>{
