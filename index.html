@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.34">
+  <meta name="zplitz-build" content="v4.70.35">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4326,12 +4326,21 @@
     .member-ledger-now { padding:11px 12px; border-radius:11px; background:var(--surface-2); }
     .member-ledger-now h4 { margin:0 0 2px; font-size:14px; font-weight:800; color:var(--text); }
     .member-ledger-now ul, .member-ledger-section ul { list-style:none; margin:0; padding:0; }
-    .member-ledger-section { min-width:0; border-block-end:1px solid var(--border); }
-    .member-ledger-section:has(+ .member-ledger-section) { border-block-end-width:2px; }
+    .member-ledger-section {
+      min-width:0; margin-block-start:10px; border:1px solid var(--border); border-radius:12px;
+      background:var(--surface);
+    }
     .member-ledger-section > summary {
       display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px;
-      min-height:44px; list-style:none; cursor:pointer; color:var(--text); font-size:13px; font-weight:700; padding:5px 2px;
+      min-height:46px; list-style:none; cursor:pointer; color:var(--text); font-size:14px; font-weight:800;
+      padding:9px 10px; border-radius:11px; background:var(--surface-2);
     }
+    .member-ledger-section[open] > summary {
+      border-radius:11px 11px 0 0; border-block-end:1px solid var(--border);
+      background:color-mix(in srgb, var(--primary) 19%, var(--surface-2));
+      box-shadow:inset 3px 0 var(--primary);
+    }
+    .member-ledger-section-body { padding:10px 10px 4px; min-width:0; }
     .member-ledger-section > summary::-webkit-details-marker { display:none; }
     .member-ledger-section > summary::marker { content:''; }
     .member-ledger-section[open] > summary svg { transform:rotate(180deg); }
@@ -19616,7 +19625,7 @@ function settlementRowsSignature(rows) {
       ${list(rows)}</section>`:'';
     const panel=(key,title,count,content,empty,showContent=false)=>`<details class="member-ledger-section" data-ledger-panel="${key}" ${openPanels.has(key)?'open':''}>
       <summary><span>${title}</span><small class="text-soft">${count} ${tx('รายการ','items')}</small>${memberLedgerChevron()}</summary>
-      ${count||showContent?content:`<p class="text-xs text-soft pb-3">${empty}</p>`}</details>`;
+      <div class="member-ledger-section-body">${count||showContent?content:`<p class="text-xs text-soft pb-3">${empty}</p>`}</div></details>`;
     const due=shown.filter(row=>row.from===name||row.to===name).map(row=>{
       const outgoing=row.from===name;
       const peer=outgoing?row.to:row.from;
