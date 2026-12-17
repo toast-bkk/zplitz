@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.24">
+  <meta name="zplitz-build" content="v4.70.25">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2079,6 +2079,9 @@
       top: var(--vv-top, 0px);
     }
     #onboarding.show { display: flex; }
+    /* The installed iOS app samples its opaque header surface for the system status bar.
+       Use that same surface for the trip picker without changing the viewport or chrome. */
+    #onboarding.ob-ios-trip-picker { background-color:var(--surface); }
     .ob-skip {
       position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 2;
       padding: 6px 14px; border-radius: 999px;
@@ -7131,6 +7134,9 @@
     const txt = document.getElementById('obNextText');
     const icon = document.getElementById('obNextIcon');
     const slide = OB_SLIDES[_obIndex];
+    const iosHomeApp = navigator.standalone === true ||
+      ((/iPhone|iPod/i.test(navigator.userAgent) || isZplitzIPad()) && isStandalone());
+    document.getElementById('onboarding')?.classList.toggle('ob-ios-trip-picker', iosHomeApp && slide?.type === 'trip');
     if (txt) txt.innerText = isLast && slide?.type==='trip' && !obTripOptions().length
       ? zchatCopy('เข้าด้วยโค้ดเชิญ','Enter invite code')
       : isLast ? t(slide?.type === 'trip' && (slide.picker || obTripOptions().length) ? 'ob_trip_picker_enter' : 'ob_start') : t('ob_next');
