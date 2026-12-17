@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.37">
+  <meta name="zplitz-build" content="v4.70.38">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2205,6 +2205,48 @@
       transition: border-color 0.15s, background 0.15s, color 0.15s;
     }
     .ob-opt-active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+
+    /* The in-app guide is separate from the new-device setup flow. */
+    #zGuide {
+      position:fixed; inset:0; margin:auto; width:min(92vw,560px); max-width:none;
+      max-height:min(88dvh,780px); border:1px solid var(--border); border-radius:20px;
+      padding:0; overflow:hidden; background:var(--bg); color:var(--text); box-shadow:var(--shadow-lg);
+    }
+    #zGuide[open] { display:flex; flex-direction:column; }
+    #zGuide::backdrop { background:rgba(22,18,15,.60); }
+    .zg-head { display:flex; align-items:center; justify-content:space-between; gap:12px;
+      flex:none; padding:14px 18px; background:var(--surface); border-bottom:1px solid var(--border); }
+    .zg-head h2 { margin:0; font-size:20px; font-weight:800; line-height:1.25; }
+    .zg-brand { margin:0 0 2px; color:var(--text-2); font-size:11px; font-weight:700; letter-spacing:.08em; }
+    .zg-close { min-width:52px; min-height:44px; padding:0 10px; border:1px solid var(--border);
+      border-radius:11px; background:var(--surface-2); color:var(--text); font:inherit; font-size:13px; font-weight:700; }
+    .zg-body { min-height:0; overflow:auto; overscroll-behavior:contain; padding:14px 18px 18px; }
+    .zg-body h3 { margin:0 0 8px; font-size:15px; font-weight:800; }
+    .zg-quick { padding:12px 14px; margin-bottom:16px; background:var(--surface); border:1px solid var(--border);
+      border-inline-start:3px solid var(--primary); border-radius:13px; }
+    .zg-quick ol,.zg-topic ul { margin:0; }
+    .zg-quick ol { padding:0; list-style:none; display:grid; gap:8px; }
+    .zg-quick li { display:grid; grid-template-columns:23px minmax(0,1fr); align-items:center;
+      gap:8px; color:var(--text-2); font-size:13px; line-height:1.45; }
+    .zg-quick strong { color:var(--text); }
+    .zg-num { display:grid; place-items:center; width:23px; height:23px; border-radius:8px;
+      background:var(--primary-soft); color:var(--text); font-weight:800; }
+    .zg-topic { margin-bottom:7px; border:1px solid var(--border); border-radius:11px; background:var(--surface); }
+    .zg-topic > summary { display:grid; grid-template-columns:26px minmax(0,1fr) 12px; align-items:center;
+      gap:8px; cursor:pointer; list-style:none; min-height:46px; padding:7px 10px; font-size:14px; font-weight:750; border-radius:10px; }
+    .zg-topic > summary::-webkit-details-marker { display:none; }
+    .zg-topic > summary::after { content:''; inline-size:7px; block-size:7px; justify-self:center;
+      border:solid var(--text-2); border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); }
+    .zg-topic[open] > summary { border-radius:10px 10px 0 0; background:var(--surface-2); }
+    .zg-topic[open] > summary::after { transform:translateY(2px) rotate(225deg); }
+    .zg-close:focus-visible,.zg-topic > summary:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+    .zg-topic ul { list-style:disc; padding:8px 14px 10px 29px; color:var(--text-2); font-size:13px; line-height:1.55; }
+    .zg-topic li + li { margin-top:5px; }
+    @media (max-width:600px) {
+      #zGuide { width:100%; height:100dvh; max-height:none; border:0; border-radius:0; }
+      .zg-head { padding-top:calc(10px + env(safe-area-inset-top)); }
+      .zg-body { flex:1; padding-bottom:calc(18px + env(safe-area-inset-bottom)); }
+    }
 
     /* ===== Toast ===== */
     #toastContainer {
@@ -4759,6 +4801,8 @@
   </div>
 </div>
 
+<dialog id="zGuide" aria-labelledby="zGuideTitle"></dialog>
+
 <!-- ===== Splash Loading Screen ===== -->
 <div id="splashScreen" class="splash-screen">
   <div class="splash-content">
@@ -5847,7 +5891,7 @@
                 <span class="font-medium text-main flex-1 text-left" data-i18n="settings_theme">ธีม / โหมดมืด</span>
                 <span class="text-xs surface-3 px-2 py-0.5 rounded-full font-semibold" id="themeBadge">Light</span>
               </button>
-              <button onclick="startOnboarding(true)" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
+              <button type="button" id="openZGuide" onclick="openZplitzGuide()" aria-haspopup="dialog" class="w-full flex items-center gap-3 p-2.5 rounded-lg surface-2 text-sm">
                 <i data-lucide="help-circle" class="h-4 w-4 text-soft shrink-0"></i>
                 <span class="font-medium text-main flex-1 text-left" data-i18n="settings_howto">วิธีใช้งาน</span>
                 <i data-lucide="chevron-right" class="h-4 w-4 text-muted"></i>
@@ -6837,6 +6881,58 @@
   }
   function paintLangSwitch() {
     document.querySelectorAll('.lang-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === getLang())));
+  }
+
+  // Read-only reference opened from Settings; do not rerun onboarding or the trip picker.
+  function openZplitzGuide() {
+    const dialog=document.getElementById('zGuide');
+    if(!dialog||dialog.open)return;
+    if(typeof dialog.showModal!=='function'){startOnboarding(true);return;}
+    const en=getLang()==='en';
+    const tr=(thai,english)=>en?english:thai;
+    const e=escapeHtml;
+    const start=[
+      tr(['เลือกทริป','แตะชื่อทริปด้านบนเพื่อสร้างทริปหรือเข้าด้วยโค้ด'],['Pick a trip','Tap the trip name to create a trip or join with a code.']),
+      tr(['บันทึกบิล','แตะ + แล้วเลือกคนจ่ายและคนร่วมหาร'],['Log a bill','Tap +, then choose who paid and who shares the bill.']),
+      tr(['เช็กยอด','ไปที่ เคลียร์ แล้วเลือกชื่อของคุณ'],['Check your balance','Open Settle and select your name.'])
+    ];
+    const topics=[
+      ['🎟️',tr('ชวนเพื่อนและเข้าทริป','Invite friends and join'),[
+        tr('เปิด ตั้งค่า → โค้ดเชิญทริป แล้วแตะ คัดลอก ส่งโค้ดให้คนที่ต้องการชวน','Open Settings → Trip invite code. Tap Copy and send the code to the people you want to invite.'),
+        tr('เพื่อนแตะ เข้าทริปด้วยโค้ดเชิญ แล้วใส่โค้ด เช่น ABC-DEF โค้ดเดิมใช้ได้จนกว่าจะสร้างโค้ดใหม่','Friends choose Enter invite code and type a code such as ABC-DEF. The same code works until it is regenerated.'),
+        tr('เพิ่มชื่อสำหรับหารบิลได้ที่ ตั้งค่า → จัดการทริป → สมาชิก','Add names for splitting bills under Settings → Manage trip → Members.')]],
+      ['🧾',tr('บันทึกรายจ่ายและหารบิล','Log expenses and split bills'),[
+        tr('แตะ + → รายจ่ายกลุ่ม ใส่รายการ จำนวนเงิน สกุลเงิน คนจ่าย และคนที่ต้องหาร','Tap + → Group expense. Enter the item, amount, currency, payer and people who share it.'),
+        tr('เลือกหารเท่ากัน ตามสัดส่วน หรือระบุยอดรายคน และแนบรูปใบเสร็จได้','Split equally, by shares, or by custom amounts. You can also attach a receipt photo.'),
+        tr('ตัวอย่าง: บิล ฿900 หารเท่ากัน 3 คน คนละ ฿300 ถ้าคนเดียวออกก่อน อีก 2 คนคืนคนละ ฿300','Example: Split ฿900 equally among 3 people. If one paid up front, the other two each repay ฿300.')]],
+      ['🤝',tr('ดูยอดค้างและบันทึกเงินคืน','Check balances and record repayments'),[
+        tr('ไปที่ เคลียร์ → ยอดของฉัน เลือกชื่อเพื่อดูว่าต้องโอนให้ใครหรือรอรับจากใคร','Open Settle → My balance. Select your name to see who to pay or who owes you.'),
+        tr('แตะ ดูรายละเอียดของฉัน เพื่อดูที่มาของยอดค้าง บิลที่หาร และประวัติการโอน','Tap See my details to review what makes up your balance, bills and shares, and transfer history.'),
+        tr('โอนผ่านแอปธนาคารก่อน แล้วค่อยกด จ่ายแล้ว หรือบันทึกที่ + → คืนเงินส่วนตัว เพียงครั้งเดียว Zplitz ไม่ได้โอนเงินจริง','Transfer through your bank first. Then record it once with Mark as paid or + → Personal repayment. Zplitz does not move money.')]],
+      ['📊',tr('ดูสรุปและรายการย้อนหลัง','View totals and expense history'),[
+        tr('หน้า สรุป ใช้ดูภาพรวม และเปิดตารางค่าใช้จ่ายเพื่อดูว่าใครจ่ายหรือหารรายการไหน','Open Summary for an overview, then use the expense table to see who paid or shared each bill.'),
+        tr('หน้า ประวัติ แตะหัววันที่เพื่อหุบหรือกางรายการ แตะรายการเพื่อดูรายละเอียด','In History, tap a date to collapse or expand it. Tap an item to see its details.')]],
+      ['🏦',tr('ใช้เงินกองกลาง','Use the shared pool'),[
+        tr('เปิด เงินกองกลาง ที่ ตั้งค่า → จัดการทริป → ฟีเจอร์ทริป','Enable Shared pool under Settings → Manage trip → Trip features.'),
+        tr('แตะ + → เติมกองกลาง เมื่อลงขัน พอจ่ายจากกองให้เลือก กองกลาง เป็นคนจ่าย','Use + → Pool top-up when people chip in. Select Shared pool as the payer when spending from it.')]],
+      ['🗺️',tr('เปิดแผนเดินทาง แชท และแจ้งเตือน','Use itinerary, chat and notifications'),[
+        tr('เปิด แผนการเดินทาง หรือ แชททริป ใน ตั้งค่า → จัดการทริป → ฟีเจอร์ทริป','Turn on Itinerary or Trip chat under Settings → Manage trip → Trip features.'),
+        tr('แผนเพิ่มเวลาและลิงก์แผนที่ได้ จุดแสงบนเส้นแสดงเวลาปัจจุบันตามแผน ไม่ใช่ตำแหน่ง GPS','Add times and map links to the itinerary. The glowing dot shows the current time on the plan, not your GPS location.'),
+        tr('เลือกสิ่งที่อยากให้เตือนใน ตั้งค่า → แจ้งเตือนทริป และอนุญาตการแจ้งเตือนบนเครื่อง','Choose what to receive in Settings → Trip notifications, and allow notifications on your device.')]]
+    ];
+    dialog.innerHTML=`<header class="zg-head"><div><p class="zg-brand">ZPLITZ</p>
+      <h2 id="zGuideTitle">${e(tr('วิธีใช้งาน','How to use Zplitz'))}</h2></div>
+      <button type="button" class="zg-close" autofocus>${e(tr('ปิด','Close'))}</button></header>
+      <div class="zg-body">
+        <section class="zg-quick"><h3>${e(tr('เริ่มได้ใน 3 ขั้น','Get started in 3 steps'))}</h3>
+          <ol role="list">${start.map(([name,hint],i)=>`<li><span class="zg-num" aria-hidden="true">${i+1}</span>
+            <span><strong>${e(name)}</strong> · ${e(hint)}</span></li>`).join('')}</ol></section>
+        <section aria-labelledby="zgTopics"><h3 id="zgTopics">${e(tr('เลือกหัวข้อ','Browse topics'))}</h3>
+          ${topics.map(([icon,title,items])=>`<details class="zg-topic" name="zguide-topics">
+            <summary><span aria-hidden="true">${icon}</span><span>${e(title)}</span></summary>
+            <ul>${items.map(item=>`<li>${e(item)}</li>`).join('')}</ul></details>`).join('')}</section></div>`;
+    dialog.querySelector('.zg-close').onclick=()=>dialog.close();
+    dialog.showModal();
   }
 
   // ============ Onboarding (วิธีใช้งาน) ============
