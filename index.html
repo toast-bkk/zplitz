@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.51">
+  <meta name="zplitz-build" content="v4.70.52">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4816,7 +4816,7 @@
           <div><dt>รูปที่เก็บ</dt><dd id="ownerInlinePhotos">—</dd></div>
           <div><dt>พื้นที่ที่รูปใช้</dt><dd id="ownerInlinePhotoBytes">—</dd></div>
         </dl>
-        <p class="owner-inline-soft">รูปใน Google Drive ยังใช้พื้นที่แม้ลบทริปถาวรแล้ว</p>
+        <p class="owner-inline-soft">เมื่อลบถาวรจากหน้า Admin ระบบจะย้ายรูปของทริปนี้ลงถังขยะ Google Drive</p>
         <section id="ownerInlineInvite" aria-label="โค้ดเชิญทริป">
           <p>โค้ดเชิญทริป</p>
           <div class="owner-inline-invite">
@@ -11079,18 +11079,26 @@ function settlementRowsSignature(rows) {
     const f=(v)=>new Intl.NumberFormat('th-TH',{maximumFractionDigits:1}).format(v);
     return n>=1e9?f(n/1e9)+' GB':n>=1e6?f(n/1e6)+' MB':n>=1e3?f(n/1e3)+' KB':f(n)+' B';
   }
+  function zOwnerTrashAge(at){
+    const timestamp=Number(at);
+    if(!Number.isFinite(timestamp)||timestamp<=0)return '';
+    const now=Date.now(), bangkok=7*60*60*1000, day=86400000;
+    const days=Math.max(0,Math.floor((now+bangkok)/day)-Math.floor((timestamp+bangkok)/day));
+    return days?'อยู่ในถังขยะ '+days+' วัน':'เข้าถังขยะวันนี้';
+  }
   function zOwnerShowDetail(state,row){
     state.row=row;
     zOwnerEl('ownerInlineDetail').hidden=!row;
     zOwnerEl('ownerInlineEmpty').hidden=!!row;
-    zOwnerEl('ownerInlineStage').textContent=row?(row.inTrash?'ในถังขยะ':'กำลังใช้งาน'):'';
+    zOwnerEl('ownerInlineStage').textContent=row?(row.purging?'รอลบรูปให้เสร็จ':row.inTrash?'ในถังขยะ':'กำลังใช้งาน'):'';
     zOwnerEl('ownerInlineMove').classList.toggle('owner-inline-danger',!!row&&!row.inTrash);
     zOwnerEl('ownerInlineName').textContent=row?.name||'';
     const rawDate=row?.inTrash?row.deletedAt:row?.createdAt, dateLabel=zOwnerEl('ownerInlineDate');
     const date=rawDate?new Date(rawDate):null;
     dateLabel.hidden=!date||!Number.isFinite(date.getTime());
     dateLabel.textContent=dateLabel.hidden?'':(row.inTrash?'ย้ายลงถังขยะ ':'สร้างเมื่อ ')+
-      date.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'});
+      date.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'})+
+      (row.inTrash?' · '+zOwnerTrashAge(rawDate):'');
     zOwnerEl('ownerInlinePeople').textContent=row?.counts?.participants??'—';
     zOwnerEl('ownerInlineExpenses').textContent=row?.counts?.expenses??'—';
     zOwnerEl('ownerInlinePlans').textContent=row?.counts?.plans??'—';
@@ -11108,6 +11116,8 @@ function settlementRowsSignature(rows) {
       missing:'ยังไม่มีโค้ดเชิญ',unrecoverable:'โค้ดเดิมเปิดดูไม่ได้ หากต้องการให้กดรีโค้ด',unavailable:'ยังไม่พร้อมใช้โค้ดเชิญ'
     })[row?.invite?.status]||'';
     zOwnerEl('ownerInlineMove').textContent=row?.inTrash?'กู้คืนทริป':'ย้ายลงถังขยะ';
+    zOwnerEl('ownerInlineMove').hidden=!!row?.purging;
+    zOwnerEl('ownerInlinePurge').textContent=row?.purging?'ลบรูปต่อ':'ลบถาวร';
     zOwnerEl('ownerInlinePurge').hidden=row?.inTrash!==true||!row.revision;
   }
   function zOwnerButtons(state){
@@ -11144,6 +11154,10 @@ function settlementRowsSignature(rows) {
         const suffix=document.createElement('small');
         suffix.textContent='รหัสทริป …'+row.id.slice(-8);
         button.append(suffix);
+      }
+      if(state.scope==='trash'){
+        const age=document.createElement('small');age.textContent=zOwnerTrashAge(row.deletedAt);
+        if(age.textContent)button.append(age);
       }
       button.onclick=()=>{
         if(!zOwnerCurrent(state)||!state.linked||state.busy||state.confirm)return;
@@ -11306,7 +11320,7 @@ function settlementRowsSignature(rows) {
     };
     zOwnerEl('ownerInlineMove').onclick=()=>{
       const state=zOwnerUi,row=state?.row;
-      if(!row?.revision)return;
+      if(!row?.revision||row.purging)return;
       const toTrash=!row.inTrash;
       zOwnerConfirm(state,toTrash?'ย้ายทริปลงถังขยะ?':'กู้คืนทริป?',toTrash?
         'ทริปจะออกจากรายการใช้งาน และกู้คืนได้ก่อนถังขยะล้างอัตโนมัติ':'ทริปจะกลับไปอยู่ในรายการใช้งาน',
@@ -11321,12 +11335,15 @@ function settlementRowsSignature(rows) {
     zOwnerEl('ownerInlinePurge').onclick=()=>{
       const state=zOwnerUi,row=state?.row;
       if(row?.inTrash!==true||!row.revision)return;
-      zOwnerConfirm(state,'ลบถาวร?', 'ทริป “'+row.name+'” จะหายจากถังขยะและกู้คืนไม่ได้ รูปใน Google Drive จะไม่ถูกลบ',
+      zOwnerConfirm(state,row.purging?'ลบรูปต่อ?':'ลบถาวร?', 'ทริป “'+row.name+'” จะกู้คืนไม่ได้ รูปแชทและรูปสลิปของทริปนี้จะถูกย้ายลงถังขยะ Google Drive',
         'ยืนยันลบถาวร',async()=>{
-          const {id}=await zOwnerRequest(state,'purge',{id:row.id,expectedRevision:row.revision,confirmation:'PERMANENT_TRIP_DELETE'});
-          if(id!==row.id)throw zOwnerError('unavailable');
-          if(await zOwnerRefreshAfterCommit(state,'','ลบทริปถาวรแล้ว')&&zOwnerCurrent(state))
-            zOwnerEl('ownerInlineTripListTitle').focus();
+          const {id,pendingMedia}=await zOwnerRequest(state,'purge',{id:row.id,expectedRevision:row.revision,confirmation:'DELETE_TRIP_AND_MEDIA'});
+          if(id!==row.id||typeof pendingMedia!=='boolean')throw zOwnerError('unavailable');
+          const message=pendingMedia?'ยังย้ายรูปไม่ครบ ทริปยังอยู่ในถังขยะ Admin เพื่อกดลบรูปต่อ':'ลบทริปถาวรและย้ายรูปลงถังขยะ Drive แล้ว';
+          if(await zOwnerRefreshAfterCommit(state,pendingMedia?row.id:'',message)&&zOwnerCurrent(state)){
+            if(pendingMedia)zOwnerShowDetail(state,{...row,purging:true});
+            else zOwnerEl('ownerInlineTripListTitle').focus();
+          }
         },true);
     };
     const cancel=(restore=true)=>{
@@ -12794,23 +12811,49 @@ function settlementRowsSignature(rows) {
     });
   }
 
+  const zUserTrashPending=new Set();
+  async function submitTripToAdminTrash(item){
+    const id=String(item?.id||''), en=getLang()==='en';
+    if(zUserTrashPending.has(id))return;
+    if(!/^zt_[a-f0-9]{32}$/.test(id)){
+      showToast(en?'Admin can manage the trash for this older trip.':'ทริปเก่านี้ให้ Admin จัดการจากถังขยะครับ','info');
+      return;
+    }
+    if(!isOnline()){showToast(en?'Connect to the internet and try again.':'ต่ออินเทอร์เน็ตแล้วลองอีกครั้ง','info');return;}
+    const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),20000);
+    zUserTrashPending.add(id);
+    try{
+      const user=firebase.auth().currentUser;
+      if(!user)throw zOwnerError('trip-owner-only');
+      const token=await user.getIdToken();
+      if(firebase.auth().currentUser?.uid!==user.uid||!isOnline()||ctrl.signal.aborted)throw zOwnerError('offline');
+      const rsp=await fetch(zOwnerDeviceEndpoint,{method:'POST',credentials:'omit',mode:'cors',cache:'no-store',
+        signal:ctrl.signal,headers:{'Content-Type':'text/plain;charset=UTF-8'},
+        body:JSON.stringify({action:'archiveUserTrash',confirmation:'MOVE_USER_TRIP_TO_ADMIN_TRASH',id,deletedAt:item.deletedAt,token})});
+      if(!rsp.ok)throw zOwnerError('unavailable');
+      const result=await rsp.json();
+      if(result?.ok!==true||result.id!==id)throw zOwnerError(result?.error||'unavailable');
+      if(firebase.auth().currentUser?.uid!==user.uid)return;
+      appState.trash=(appState.trash||[]).filter(r=>String(r.id)!==id);
+      updateAllUI();
+      if(typeof renderObTripPicker==='function')renderObTripPicker();
+      showToast(en?'Moved to Admin trash':'ย้ายไปถังขยะ Admin แล้ว','success');
+    }catch(error){
+      const rights=error?.code==='trip-owner-only';
+      showToast(rights?(en?'Only the trip owner or Admin can do this.':'เฉพาะเจ้าของทริปหรือ Admin ที่ทำรายการนี้ได้'):
+        (en?'Transfer not confirmed. Refresh the trash or try again.':'ยังยืนยันการย้ายไม่ได้ โหลดถังขยะใหม่หรือลองอีกครั้ง'),'error');
+    }finally{clearTimeout(timer);zUserTrashPending.delete(id);}
+  }
   function purgeTrashedTrip(id) {
-    const isEn = getLang() === 'en';
-    const item = ((appState && appState.trash) || []).find(x => String(x.id) === String(id));
+    const en=getLang()==='en';
+    const item=(appState?.trash||[]).find(x=>String(x.id)===String(id));
+    if(!item)return;
     askChoice({
-      icon: '🗑️',
-      title: isEn ? 'Delete permanently?' : 'ลบถาวร?',
-      msg: (item ? '"' + item.name + '" ' : '') + (isEn ? 'will be gone for good and cannot be restored.' : 'จะหายไปถาวรและกู้คืนไม่ได้'),
-      buttons: [
-        { label: isEn ? 'Delete permanently' : 'ลบถาวร', kind: 'danger', onClick: () => {
-          callBackend('purgeTrash', [id, appState.activeTripId], res => {
-            appState = res;
-            updateAllUI();
-            if (typeof renderObTripPicker === 'function') renderObTripPicker();
-            showToast(isEn ? 'Deleted permanently' : 'ลบถาวรแล้ว', 'success');
-          });
-        } },
-        { label: isEn ? 'Cancel' : 'ยกเลิก', kind: 'plain' }
+      icon:'🗑️',title:en?'Move to Admin trash?':'ย้ายไปถังขยะ Admin?',
+      msg:'“'+item.name+'” '+(en?'will disappear from your trash. Admin can still restore the trip with its photos.':'จะหายจากถังขยะของคุณ แต่ Admin ยังกู้คืนทริปพร้อมรูปได้'),
+      buttons:[
+        {label:en?'Move to Admin trash':'ยืนยันย้ายไปถังขยะ Admin',kind:'danger',onClick:()=>void submitTripToAdminTrash(item)},
+        {label:en?'Cancel':'ยกเลิก',kind:'plain'}
       ]
     });
   }
