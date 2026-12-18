@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.50">
+  <meta name="zplitz-build" content="v4.70.51">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -9870,6 +9870,19 @@ function settlementRowsSignature(rows) {
       return {uid,version:pin.v+':'+pin.salt,ref:db.ref('tripChatsV2/'+tripId+'/messages')};
     }
     const writeTripChat = (ref,data) => withTimeout(ref.set(data),IO_TIMEOUT);
+    async function writeTripChatPhotoOnce(ref,data){
+      // An interrupted send may have reached Firebase. Never overwrite it
+      // or send a second message when this device retries the same photo.
+      const r=await withTimeout(ref.transaction(existing=>existing==null?data:undefined,undefined,false),IO_TIMEOUT);
+      if(r.committed)return true;
+      const previous=r.snapshot?.val();
+      if(previous?.uid===data.uid && previous.photo?.id===data.photo?.id)return false;
+      throw Error('Chat delivery not confirmed');
+    }
+    async function readTripChatPhotoDraft(ref,uid,photo){
+      const row=(await withTimeout(ref.once('value'),IO_TIMEOUT)).val();
+      return row?.uid===uid && row.photo?.id===photo;
+    }
     const readTripChatPage = (ref,before,count) => withTimeout(ref.orderByKey().endAt(before).limitToLast(count).once('value'),IO_TIMEOUT);
     // ---------- dispatcher (whitelist เหมือน ALLOWED_FUNCTIONS เดิม) ----------
     const API = { getAppData, addExpense, editExpense, deleteExpense, restoreExpenseRecord, addTopupAll, refundPool,
@@ -9895,7 +9908,7 @@ function settlementRowsSignature(rows) {
       } finally { busy--; scheduleCheck(); }
     }
     return { call, onRemoteChange, noteTripApplied, requestTripRefresh,
-      computeSettlements, tripChatRef, writeTripChat, readTripChatPage,
+      computeSettlements, tripChatRef, writeTripChat, writeTripChatPhotoOnce, readTripChatPhotoDraft, readTripChatPage,
       async inviteTrip(id){
         await online();
         if(!knownTripId(id))return null;
@@ -13667,7 +13680,10 @@ function settlementRowsSignature(rows) {
   // Only the configured, trip-authorized provider may serve private photo bytes.
   // A chat row carries dimensions and an opaque reference, never a URL or file bytes.
   const zphotoDrafts=new Map(), zphotoPicking=new Set();
-  window.__zplitzHasUnsentPhoto=()=>zphotoDrafts.size>0||zphotoPicking.size>0;
+  const zphotoRestoring=new Map(), zphotoRestored=new Map();
+  const zphotoDraftStore='chat-photo-drafts-v1', zphotoDraftAge=7*24*60*60*1000;
+  window.__zplitzHasUnsentPhoto=()=>zphotoPicking.size>0||
+    [...zphotoDrafts.values()].some(d=>!d.saved||d.uploading||d.removing);
   window.addEventListener('beforeunload',event=>{
     if(!window.__zplitzHasUnsentPhoto())return;
     event.preventDefault();event.returnValue='';
@@ -13690,6 +13706,119 @@ function settlementRowsSignature(rows) {
     const uid=zphotoAuthUid(), pin=screenPinRecord(screenTrip(appState,trip)?.screenPin);
     return uid&&pin?.v===2?JSON.stringify([String(trip),uid,pin.salt]):null;
   }
+  // Drafts live only on this device. The photo is encrypted with the same
+  // non-exportable device key as the existing private photo cache.
+  async function zphotoDraftChange(fn){
+    const db=await zpicCacheOpen();
+    if(!db)throw Error('draft storage unavailable');
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('keys','readwrite'), keys=tx.objectStore('keys');
+      const req=keys.get(zphotoDraftStore);let result;
+      req.onsuccess=()=>{
+        try{
+          const now=Date.now(), rows=(Array.isArray(req.result)?req.result:[]).filter(r=>
+            r && Number.isFinite(r.at) && now>=r.at && now-r.at<zphotoDraftAge);
+          result=fn(rows);
+          if(rows.length || req.result)keys.put(rows,zphotoDraftStore);
+        }catch(e){reject(e);tx.abort();}
+      };
+      tx.oncomplete=()=>resolve(result);
+      tx.onabort=()=>reject(tx.error||Error('draft storage aborted'));
+    });
+  }
+  const zphotoDraftAAD=r=>zphotoEncoder.encode(JSON.stringify([r.scope,r.key,r.w,r.h,r.at]));
+  async function saveZPhotoDraft(trip,d,old){
+    const db=await zpicCacheOpen(),key=db&&await zpicCacheKey(db);
+    if(!key)throw Error('draft storage unavailable');
+    const row={trip,scope:d.scope,uid:d.uid,key:d.key,w:d.w,h:d.h,at:d.at,
+      iv:crypto.getRandomValues(new Uint8Array(12))};
+    row.sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv:row.iv,additionalData:zphotoDraftAAD(row)},
+      key,await d.blob.arrayBuffer());
+    if(zphotoDraftScope(trip)!==d.scope || (trip===tripChatDraftId&&!tripChatAccess()))throw Error('draft scope changed');
+    await zphotoDraftChange(rows=>{
+      const i=rows.findIndex(r=>r.trip===trip && r.uid===d.uid);
+      if(i>=0){
+        if(rows[i].scope===d.scope && rows[i].key!==old?.key)throw Error('draft replaced');
+        rows[i]=row;
+      }
+      else if(rows.length<3)rows.push(row);
+      else throw Error('draft slots full');
+    });
+    d.saved=true;
+  }
+  function eraseZPhotoDraft(trip,d){
+    return zphotoDraftChange(rows=>{
+      const i=rows.findIndex(r=>r.trip===trip && r.scope===d.scope && r.key===d.key);
+      if(i>=0)rows.splice(i,1);
+    });
+  }
+  function purgeZPhotoDraftScope(trip,uid,scope){
+    void zphotoDraftChange(rows=>{
+      for(let i=rows.length-1;i>=0;i--)if(rows[i].trip===trip && rows[i].uid===uid &&
+        (!scope || rows[i].scope!==scope))rows.splice(i,1);
+    }).catch(()=>{});
+  }
+  async function restoreZPhotoDraft(trip,scope,uid){
+    const watch=tripChatWatch;
+    const valid=()=>watch?.ref && !watch.denied && watch.uid===uid && tripChatWatch===watch &&trip===tripChatDraftId && tripChatTabOpen() &&
+      trip===String(appState.activeTripId) && zphotoDraftScope(trip)===scope &&
+      tripChatAccess() && !!zphotoProvider(trip) && !zphotoDrafts.has(trip);
+    if(!valid() || zphotoRestored.get(trip)===scope || zphotoRestoring.has(trip))return;
+    zphotoRestoring.set(trip,scope);
+    try{
+      const row=await zphotoDraftChange(rows=>{
+        for(let i=rows.length-1;i>=0;i--)if(rows[i].trip===trip && rows[i].uid===uid &&
+          rows[i].scope!==scope)rows.splice(i,1);
+        return rows.find(r=>r.scope===scope);
+      });
+      if(!valid())return;
+      if(row){
+        if(!Number.isInteger(row.w)||!Number.isInteger(row.h)||row.w<1||row.w>1600||row.h<1||row.h>1600||
+          !zchatKey(row.key)||row.iv?.length!==12||row.sealed?.byteLength<17||row.sealed?.byteLength>zphotoLimit+16)
+          throw Error('invalid draft');
+        const uploaded=zphotoMedia(row.uploaded);
+        if(uploaded && zchatKey(row.messageKey)){
+          const sent=await FB.readTripChatPhotoDraft(watch.ref.child(row.messageKey),uid,uploaded.id).catch(()=>false);
+          if(!valid())return;
+          if(sent){
+            await eraseZPhotoDraft(trip,row).catch(()=>{});
+            if(valid())zphotoRestored.set(trip,scope);
+            return;
+          }
+        }
+        const db=await zpicCacheOpen(),key=db&&await zpicCacheKey(db);
+        if(!key)throw Error('draft key unavailable');
+        const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv,additionalData:zphotoDraftAAD(row)},key,row.sealed);
+        if(!valid())return;
+        const blob=new Blob([bytes],{type:'image/jpeg'});
+        zphotoDrafts.set(trip,{blob,w:row.w,h:row.h,uid,scope,key:row.key,at:row.at,
+          url:URL.createObjectURL(blob),uploading:false,saved:true,uploaded});
+      }
+      zphotoRestored.set(trip,scope);
+    }catch{
+      // Keep the original encrypted row on temporary storage errors.
+      if(valid())zphotoRestored.set(trip,scope);
+    }finally{
+      zphotoRestoring.delete(trip);
+      if(tripChatTabOpen() && trip===tripChatDraftId)paintTripChatIdentity();
+    }
+  }
+  async function zphotoDraftMessageKey(trip,d,candidate){
+    if(!d.saved)return d.messageKey||candidate;
+    return zphotoDraftChange(rows=>{
+      const row=rows.find(r=>r.trip===trip && r.scope===d.scope && r.key===d.key);
+      if(!row)throw Error('draft replaced');
+      if(!zchatKey(row.messageKey))row.messageKey=candidate;
+      return row.messageKey;
+    });
+  }
+  async function zphotoRecordUploaded(trip,d,key){
+    await zphotoDraftChange(rows=>{
+      const row=rows.find(r=>r.trip===trip && r.scope===d.scope && r.key===d.key && r.messageKey===key);
+      if(!row)throw Error('draft replaced');
+      row.uploaded=d.uploaded;
+    });
+  }
   function zphotoDraftForTrip(trip){
     const draft=zphotoDrafts.get(trip),scope=zphotoDraftScope(trip);
     if(!draft||!scope||String(trip)!==String(appState.activeTripId)||!tripChatAccess())return null;
@@ -13707,7 +13836,12 @@ function settlementRowsSignature(rows) {
       ? JSON.stringify([trip,uid,marker]) : null;
     const access=zphotoAccess.get(trip), pending=zphotoAccessLoads.get(trip);
     const denied=!!access && access.uid===uid && access.marker===marker && (access.allowed!==true || access.version!==marker);
-    if(denied&&d){dropZPhotoDraft(trip,d);d=null;}
+    if(denied&&scope&&zphotoRestored.get(trip)!=='denied:'+scope){
+      zphotoRestored.set(trip,'denied:'+scope);
+      purgeZPhotoDraftScope(trip,uid,null);
+      if(d){dropZPhotoDraft(trip,d);d=null;}
+    }
+    if(scope && p && !d && !zphotoPicking.has(trip))void restoreZPhotoDraft(trip,scope,uid);
     if(!scope || denied)zphotoChooseScope=null;
     else if(p)zphotoChooseScope=scope;
     else if(zphotoChooseScope!==scope)zphotoChooseScope=null;
@@ -13718,7 +13852,7 @@ function settlementRowsSignature(rows) {
     if(checking && keep)button.dataset.zphotoRechecking='true';else delete button.dataset.zphotoRechecking;
     if(checking && !keep)button.dataset.zphotoProbing='true';else delete button.dataset.zphotoProbing;
     button.hidden=!scope || (!p && !keep && !checking);
-    button.disabled=!scope || !p || busy || !!tripChatPhase || !tripChatMember() || zphotoPicking.has(trip);
+    button.disabled=!scope || !p || busy || !!tripChatPhase || !tripChatMember() || zphotoPicking.has(trip) || zphotoRestoring.has(trip) || !!d?.removing;
     button.ariaLabel=zchatCopy('แนบรูป','Attach a photo');
     holder.hidden=!d;
     holder.replaceChildren();
@@ -13728,17 +13862,30 @@ function settlementRowsSignature(rows) {
       image.src=d.url;
       const state=tripChatEl('span','zphoto-draft-label',d.uploading
         ? zchatCopy('กำลังอัปโหลดรูป…','Uploading photo…')
-        : zchatCopy('ยังไม่ส่ง · อย่าเพิ่งปิดแอป','Not yet sent · keep the app open'));
+        : zphotoPicking.has(trip) ? zchatCopy('กำลังเก็บรูป…','Saving photo…')
+        : d.saved ? zchatCopy('รูปค้างส่ง · เก็บไว้ในเครื่อง','Unsent photo · saved on this device')
+        : zchatCopy('เก็บในเครื่องไม่ได้ · อย่าเพิ่งปิดแอป','Not saved on this device · keep the app open'));
       state.setAttribute('role','status');
-      const x=tripChatEl('button','zphoto-remove','×');x.type='button';x.disabled=busy;
+      const x=tripChatEl('button','zphoto-remove','×');x.type='button';x.disabled=busy||!!d.removing||zphotoPicking.has(trip);
       x.ariaLabel=zchatCopy('เอารูปออก','Remove photo');
-      x.addEventListener('click',()=>{if(!tripChatWatch?.busy){dropZPhotoDraft(trip,d);paintTripChatIdentity();}});
+      x.addEventListener('click',async()=>{
+        if(tripChatWatch?.busy||d.removing||zphotoPicking.has(trip))return;
+        d.removing=true;paintTripChatIdentity();
+        try{
+          if(d.saved)await eraseZPhotoDraft(trip,d);
+          dropZPhotoDraft(trip,d,false);
+        }catch{
+          if(trip===tripChatDraftId && tripChatTabOpen())
+            showToast(zchatCopy('ยังเอารูปออกไม่ได้ ลองอีกครั้ง','Could not remove the photo. Try again.'),'error');
+        }finally{d.removing=false;paintTripChatIdentity();}
+      });
       holder.append(image,state,x);
     }
   }
-  function dropZPhotoDraft(trip,d) {
+  function dropZPhotoDraft(trip,d,erase=true) {
     if(zphotoDrafts.get(trip)!==d)return;
     zphotoDrafts.delete(trip);URL.revokeObjectURL(d.url);
+    if(erase && d.saved)void eraseZPhotoDraft(trip,d).catch(()=>{});
   }
   async function prepareZPhoto(file) {
     if(file.size<1 || file.size>20*1024*1024)throw Error('size');
@@ -13772,13 +13919,31 @@ function settlementRowsSignature(rows) {
     });
     input?.addEventListener('change',async()=>{
       const trip=input.dataset.trip, [file]=input.files,scope=zphotoDraftScope(trip),uid=zphotoAuthUid();
-      if(!file || !scope || !tripChatAccess() || trip!==tripChatDraftId || !zphotoProvider(trip) || zphotoPicking.has(trip))return;
+      if(!file || !scope || !tripChatAccess() || trip!==tripChatDraftId || !zphotoProvider(trip) || zphotoPicking.has(trip) || zphotoRestoring.has(trip))return;
       zphotoPicking.add(trip);paintTripChatIdentity();
       try {
         const d=await prepareZPhoto(file);
         if(zphotoDraftScope(trip)!==scope || (trip===tripChatDraftId && !tripChatAccess()))return;
-        if(zphotoDrafts.has(trip))dropZPhotoDraft(trip,zphotoDrafts.get(trip));
-        zphotoDrafts.set(trip,{...d,scope,uid,url:URL.createObjectURL(d.blob),uploading:false,key:crypto.randomUUID()});
+        const old=zphotoDrafts.get(trip);
+        const next={...d,scope,uid,at:Date.now(),uploading:false,saved:false,key:crypto.randomUUID()};
+        try{await saveZPhotoDraft(trip,next,old);}
+        catch(error){
+          if(old?.saved || ['draft slots full','draft replaced'].includes(error?.message)){
+            if(trip===tripChatDraftId && tripChatTabOpen())showToast(error?.message==='draft slots full'
+              ? zchatCopy('มีรูปค้างส่ง 3 ทริปแล้ว ส่งหรือเอารูปเดิมออกก่อน','Send or remove an unsent photo from one of the three trips first.')
+              : zchatCopy('เก็บรูปใหม่ไม่ได้ จึงเก็บรูปเดิมไว้','Could not save the new photo. The original draft was kept.'),'info');
+            if(!old && error?.message==='draft replaced')zphotoRestored.delete(trip);
+            return;
+          }
+        }
+        if(zphotoDraftScope(trip)!==scope || (trip===tripChatDraftId && !tripChatAccess())){
+          if(next.saved)void eraseZPhotoDraft(trip,next).catch(()=>{});
+          return;
+        }
+        if(old)dropZPhotoDraft(trip,old,false);
+        next.url=URL.createObjectURL(next.blob);
+        zphotoDrafts.set(trip,next);
+        zphotoRestored.set(trip,scope);
       } catch {
         if(trip===tripChatDraftId && tripChatTabOpen())showToast(zchatCopy(
           'เปิดรูปนี้ไม่ได้ ลองเลือกรูป JPEG ที่เล็กลง','Could not open this image. Try a smaller JPEG.'),'info');
@@ -14706,7 +14871,7 @@ function settlementRowsSignature(rows) {
     const photo=zphotoDraftForTrip(tripChatDraftId);
     const needReplyText=card?.kind==='reply' && !tc('zchatDraft')?.value.trim() && !photo;
     tc('zchatSend').disabled=!who || !!tripChatPhase || !tripChatWatch?.ref || !!tripChatWatch?.busy || needReplyText ||
-      zphotoPicking.has(tripChatDraftId) || (!!photo && !zphotoProvider(tripChatDraftId));
+      zphotoPicking.has(tripChatDraftId) || zphotoRestoring.has(tripChatDraftId) || !!photo?.removing || (!!photo && !zphotoProvider(tripChatDraftId));
     paintZPhotoDraft();
     paintZPhotoAccess();
   }
@@ -16163,7 +16328,7 @@ function settlementRowsSignature(rows) {
         w.id!==String(appState.activeTripId) || w.id!==tripChatDraftId)return;
     const card=tripChatCardDrafts.get(w.id);
     const picture=zphotoDraftForTrip(w.id), provider=picture && zphotoProvider(w.id);
-    if(zphotoPicking.has(w.id) || (picture && !provider))return;
+    if(zphotoPicking.has(w.id) || zphotoRestoring.has(w.id) || picture?.removing || (picture && !provider))return;
     if(!typed && !picture && (!card || card.kind==='reply'))return;
     const member=tripChatMember();
     if(!member)return openMePicker({forChat:true});
@@ -16194,22 +16359,33 @@ function settlementRowsSignature(rows) {
     try{
       if(picture){
         picture.uploading=true;paintZPhotoDraft();
+        if(picture.saved){
+          const key=await zphotoDraftMessageKey(w.id,picture,draft.ref.key);
+          if(key!==draft.ref.key)draft.ref=w.ref.child(key);
+          sentScroll.key=key;
+          if(tripChatWatch!==w || !tripChatAccess() || String(appState.activeTripId)!==w.id ||
+             zphotoDraftScope(w.id)!==picture.scope || zphotoDrafts.get(w.id)!==picture)return;
+        }
         if(!picture.uploaded)picture.uploaded=zphotoMedia(await provider.upload({
           trip:w.id,key:picture.key,blob:picture.blob,w:picture.w,h:picture.h
         }));
         if(!picture.uploaded)throw Error('Upload did not return photo metadata');
+        if(picture.saved)await zphotoRecordUploaded(w.id,picture,draft.ref.key);
         if(tripChatWatch!==w || !tripChatAccess() || String(appState.activeTripId)!==w.id ||
-            tripChatMember()!==member || zphotoDrafts.get(w.id)!==picture)return;
+            tripChatMember()!==member || zphotoDraftScope(w.id)!==picture.scope || zphotoDrafts.get(w.id)!==picture)return;
         draft.data.photo=picture.uploaded;
       }
       if(tripChatWatch===w && tripChatTabOpen())w.sentScroll=sentScroll;
-      await FB.writeTripChat(draft.ref,draft.data);
+      const newlySent=picture?.saved ? await FB.writeTripChatPhotoOnce(draft.ref,draft.data) : (await FB.writeTripChat(draft.ref,draft.data),true);
       if(tripChatWatch===w && zchatPinKey(draft.ref.key) && memberId){
         w.readFollow={key:draft.ref.key,memberId,until:Date.now()+90000};
         detectTripChatReceipts(w);
       }
-      zpushReportMessage(w,draft.ref.key);
-      if(picture)dropZPhotoDraft(w.id,picture);
+      if(newlySent)zpushReportMessage(w,draft.ref.key);
+      if(picture){
+        if(picture.saved)await eraseZPhotoDraft(w.id,picture).catch(()=>{});
+        dropZPhotoDraft(w.id,picture,false);
+      }
       if(tripChatPending.get(w.id)===draft)tripChatPending.delete(w.id);
       zchatCacheSnapshot(w);
       if(tripChatCardDrafts.get(w.id)===card){
