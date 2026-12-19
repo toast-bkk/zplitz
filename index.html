@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.59">
+  <meta name="zplitz-build" content="v4.70.60">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2142,12 +2142,16 @@
       top: var(--vv-top, 0px);
     }
     #onboarding.show { display: flex; }
-    /* Match the opaque app chrome on every onboarding slide, not just the trip picker. */
-    html.zp-ios-home #onboarding { background-color:var(--ios-app-chrome); }
-    /* First-run canvas matches the root and the resolved iOS theme-color, not the app header. */
-    html.zp-ios-home #onboarding:has(.ob-first-welcome) { background-color:var(--bg); }
-    html.zp-ios-home:has(#onboarding.show .ob-first-welcome) { color-scheme: light; }
-    html.zp-ios-home.dark:has(#onboarding.show .ob-first-welcome) { color-scheme: dark; }
+    /* Use the same opaque top-edge color as the main header. Match the canvas too:
+       iOS can use it when it does not sample the fixed overlay. */
+    html.zp-ios-home #onboarding,
+    html.zp-ios-home:has(#onboarding.show.ob-trip-screen),
+    html.zp-ios-home:has(#onboarding.show.ob-trip-screen) body {
+      background-color:var(--ios-app-chrome);
+    }
+    html.zp-ios-home:has(#onboarding.show.ob-trip-screen) { color-scheme:light; }
+    html.zp-ios-home.dark:has(#onboarding.show.ob-trip-screen) { color-scheme:dark; }
+    html.zp-ios-home:has(#onboarding.show.ob-trip-screen) body { transition-property:color; }
     .ob-skip {
       position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 2;
       padding: 6px 14px; border-radius: 999px;
@@ -7816,6 +7820,8 @@
     const txt = document.getElementById('obNextText');
     const icon = document.getElementById('obNextIcon');
     const slide = OB_SLIDES[_obIndex];
+    document.getElementById('onboarding')?.classList.toggle('ob-trip-screen', slide?.type === 'trip');
+    syncAppThemeColor();
     syncTripPickerUpdateBanner();
     const footer=txt?.closest('.ob-footer');
     if(footer)footer.hidden=slide?.welcome===true&&!obTripOptions().length;
@@ -7890,8 +7896,9 @@
     ob.style.opacity = '0';
     ob.style.transition = 'opacity 0.3s ease';
     setTimeout(() => {
-      ob.classList.remove('show');
+      ob.classList.remove('show', 'ob-trip-screen');
       ob.setAttribute('aria-hidden', 'true');
+      syncAppThemeColor();
       ob.style.opacity = '';
       ob.style.transition = '';
       maybePromptFirstTripName();
@@ -8195,6 +8202,22 @@
     return getResolvedTheme();
   }
 
+  function syncAppThemeColor() {
+    const root = document.documentElement;
+    const dark = root.classList.contains('dark');
+    // Keep older browsers’ theme hint in sync with the visible picker canvas.
+    let meta = document.querySelector('meta[name="theme-color"]:not([media])');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      document.head.appendChild(meta);
+    }
+    const picker = root.classList.contains('zp-ios-home') &&
+      document.querySelector('#onboarding.show.ob-trip-screen');
+    const color = picker ? getComputedStyle(root).backgroundColor : (dark ? '#161412' : '#faf7f2');
+    if (meta.content !== color) meta.content = color;
+  }
+
   function applyTheme(pref) {
     // pref อาจเป็น light/dark/system — resolve เป็นค่าจริงก่อน
     const resolved = (pref === 'system')
@@ -8212,14 +8235,7 @@
     if (navIcon) navIcon.setAttribute('data-lucide', iconName);
     if (window.lucide) lucide.createIcons();
 
-    // Keep the single theme-color hint in sync with the resolved app theme.
-    let meta = document.querySelector('meta[name="theme-color"]:not([media])');
-    if (!meta) {
-      meta = document.createElement('meta');
-      meta.name = 'theme-color';
-      document.head.appendChild(meta);
-    }
-    meta.content = resolved === 'dark' ? '#161412' : '#faf7f2';
+    syncAppThemeColor();
 
     // Re-render charts so colors update
     if (categoryChartInstance) {
