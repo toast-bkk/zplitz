@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.72">
+  <meta name="zplitz-build" content="v4.70.73">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1396,18 +1396,29 @@
     #ownerInApp #ownerInlineConfirmText { color:var(--text-2); font-size:.88rem; }
     #ownerInApp #ownerInlineStatus:not(:empty) { margin:10px 0 0; }
     #ownerInApp #ownerInlineStatus:empty { margin:0; }
-    #ownerInApp #ownerInlineLoading { position:fixed; inset:0; z-index:3; display:grid; place-items:center;
-      padding:16px; pointer-events:none; background:color-mix(in srgb,var(--bg) 82%,transparent); }
-    #ownerInApp .owner-inline-loader-box { display:grid; justify-items:center; text-align:center; gap:7px;
-      width:min(100%,320px); padding:18px 16px; border:1px solid var(--border); border-radius:15px; background:var(--surface); }
-    #ownerInApp .owner-inline-spinner { width:32px; height:32px; border-radius:50%; margin-bottom:3px;
-      border:3px solid var(--border); border-top-color:var(--primary); animation:ownerInlineSpin .85s linear infinite; }
-    #ownerInApp #ownerInlineLoadingText { font-size:.94rem; font-weight:750; }
-    #ownerInApp #ownerInlineLoadingStep { color:var(--text-2); font-size:.76rem; }
-    #ownerInApp #ownerInlineLoadingStep:empty { display:none; }
+    #ownerInApp .owner-inline-progress, #ownerInApp #ownerInlineDetailStatus[data-loading="true"] {
+      display:flex; align-items:center; gap:7px; font-size:.8rem; color:var(--text-2); line-height:1.4;
+    }
+    #ownerInApp #ownerInlineLoading { margin:4px 0 0; }
+    #ownerInApp .owner-inline-spinner, #ownerInApp #ownerInlineDetailStatus[data-loading="true"]::before {
+      content:""; display:inline-block; flex:0 0 13px; width:13px; height:13px; border-radius:50%;
+      border:2px solid var(--border); border-top-color:var(--primary); animation:ownerInlineSpin .85s linear infinite;
+    }
+    #ownerInApp .owner-inline-placeholder { display:block; background:var(--surface-3); border-radius:7px; height:12px; }
+    #ownerInApp .owner-inline-skeleton-tab { min-height:44px; display:grid; place-items:center; }
+    #ownerInApp .owner-inline-skeleton-tab .owner-inline-placeholder { width:45%; }
+    #ownerInApp .owner-inline-skeleton-row { display:flex; align-items:center; min-height:44px; padding:6px 9px;
+      border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+    #ownerInApp .owner-inline-skeleton-row .owner-inline-placeholder { width:62%; }
+    #ownerInApp .owner-inline-skeleton-row:nth-child(2) .owner-inline-placeholder { width:48%; }
+    #ownerInApp .owner-inline-skeleton-row:nth-child(3) .owner-inline-placeholder { width:70%; }
+    #ownerInApp .owner-inline-skeleton-detail { display:none; }
+    @media(min-width:820px) {
+      #ownerInApp .owner-inline-skeleton-detail { display:grid; align-content:start; gap:12px; min-height:240px; }
+    }
     @keyframes ownerInlineSpin { to { transform:rotate(360deg); } }
     @media(prefers-reduced-motion:reduce) {
-      #ownerInApp .owner-inline-spinner { animation:none; }
+      #ownerInApp .owner-inline-spinner, #ownerInApp #ownerInlineDetailStatus[data-loading="true"]::before { animation:none; }
     }
     #ownerInApp #ownerInlineInviteStatus:empty,
     #ownerInApp .owner-inline-invite:not(:has(> :not([hidden]))) { display:none; }
@@ -4910,8 +4921,33 @@
  <div class="owner-inline-shell">
   <header class="owner-inline-head">
     <button type="button" id="ownerInlineBack">← กลับแอป</button>
-    <div class="owner-inline-head-copy"><p class="owner-inline-kicker">Zplitz · สำหรับ Admin</p><h2 id="ownerInAppTitle" tabindex="-1">จัดการแอป</h2></div>
+    <div class="owner-inline-head-copy">
+      <p class="owner-inline-kicker">Zplitz · สำหรับ Admin</p><h2 id="ownerInAppTitle" tabindex="-1">จัดการแอป</h2>
+      <div id="ownerInlineLoading" class="owner-inline-progress" role="status" aria-live="polite" hidden>
+        <span class="owner-inline-spinner" aria-hidden="true"></span><span id="ownerInlineLoadingText"></span>
+      </div>
+    </div>
   </header>
+  <div id="ownerInlineListSkeleton" class="owner-inline-workspace" hidden>
+    <div class="owner-inline-sidebar">
+      <div class="owner-inline-tabs" aria-hidden="true">
+        <div class="owner-inline-skeleton-tab"><span class="owner-inline-placeholder"></span></div>
+        <div class="owner-inline-skeleton-tab"><span class="owner-inline-placeholder"></span></div>
+      </div>
+      <section class="owner-inline-box owner-inline-picker" aria-label="รายชื่อทริป">
+        <p class="owner-inline-progress" role="status"><span class="owner-inline-spinner" aria-hidden="true"></span>กำลังโหลดรายชื่อทริป…</p>
+        <div class="owner-inline-trip-list" aria-hidden="true">
+          <div class="owner-inline-skeleton-row"><span class="owner-inline-placeholder"></span></div>
+          <div class="owner-inline-skeleton-row"><span class="owner-inline-placeholder"></span></div>
+          <div class="owner-inline-skeleton-row"><span class="owner-inline-placeholder"></span></div>
+        </div>
+      </section>
+    </div>
+    <div class="owner-inline-box owner-inline-skeleton-detail" aria-hidden="true">
+      <span class="owner-inline-placeholder" style="width:35%"></span>
+      <span class="owner-inline-placeholder" style="width:60%"></span>
+    </div>
+  </div>
   <div id="ownerInlinePair" class="owner-inline-box" hidden>
     <h3>เข้าสู่ระบบแอดมิน</h3>
     <p>ยืนยันด้วยบัญชี Google ของเจ้าของแอป เพื่อเปิดสิทธิ์จัดการจากเครื่องนี้</p>
@@ -4984,13 +5020,6 @@
   </section>
   <p id="ownerInlineStatus" class="owner-inline-soft" role="status"></p>
   <div class="owner-inline-actions"><button type="button" id="ownerInlineRetryList" hidden>โหลดรายชื่ออีกครั้ง</button></div>
- </div>
- <div id="ownerInlineLoading" role="status" aria-live="polite" aria-atomic="true" hidden>
-   <div class="owner-inline-loader-box">
-     <span class="owner-inline-spinner" aria-hidden="true"></span>
-     <span id="ownerInlineLoadingText"></span>
-     <small id="ownerInlineLoadingStep"></small>
-   </div>
  </div>
 </dialog>
 <!-- ===== Onboarding (วิธีใช้งาน) — สร้างสไลด์ด้วย JS ===== -->
@@ -11549,8 +11578,7 @@ function settlementRowsSignature(rows) {
       move:args.toTrash?'กำลังย้ายทริปลงถังขยะ':'กำลังกู้คืนทริป',
       purge:'กำลังลบทริปถาวร',
     }[action];
-    const step=action==='status'?'ขั้นที่ 1 จาก 2':action==='list'&&state.loadingAction==='status'?'ขั้นที่ 2 จาก 2':'';
-    if(!readSignal){zOwnerProgress(state,stage,step);state.loadingAction=action;}
+    if(!readSignal)zOwnerProgress(state,stage);
     const pending=new AbortController();
     const stop=()=>pending.abort();
     if(state.controller.signal.aborted||readSignal?.aborted)throw zOwnerError('offline');
@@ -11584,16 +11612,14 @@ function settlementRowsSignature(rows) {
     }
   }
   function zOwnerSay(text){zOwnerEl('ownerInlineStatus').textContent=text;}
-  function zOwnerProgress(state,text,step=''){
+  function zOwnerProgress(state,text){
     if(!zOwnerCurrent(state)||!state.showProgress)return;
     zOwnerEl('ownerInlineLoadingText').textContent=text||'กำลังเตรียมหน้า Admin…';
-    zOwnerEl('ownerInlineLoadingStep').textContent=step;
     zOwnerEl('ownerInlineLoading').hidden=false;
   }
   function zOwnerClearProgress(){
     zOwnerEl('ownerInlineLoading').hidden=true;
     zOwnerEl('ownerInlineLoadingText').textContent='';
-    zOwnerEl('ownerInlineLoadingStep').textContent='';
   }
   function zOwnerPairCode(state,row){
     const code=typeof row?.code==='string'&&/^[A-Za-z0-9_-]{20,32}$/.test(row.code)?row.code:'';
@@ -11641,6 +11667,7 @@ function settlementRowsSignature(rows) {
     state.row=phase?null:row;
     const status=zOwnerEl('ownerInlineDetailStatus');
     status.hidden=!phase;
+    status.dataset.loading=String(phase==='loading');
     status.textContent=phase==='loading'?'กำลังโหลดรายละเอียด…':phase==='error'?'โหลดรายละเอียดไม่สำเร็จ':'';
     zOwnerEl('ownerInlineRetryDetail').hidden=phase!=='error';
     zOwnerEl('ownerInlineDetail').hidden=!row;
@@ -11829,19 +11856,29 @@ function settlementRowsSignature(rows) {
     zOwnerSchedulePrefetch(state);
   }
   async function zOwnerOpen(state){
+    const skeleton=zOwnerEl('ownerInlineListSkeleton');
     zOwnerEl('ownerInlineRetryList').hidden=true;
+    zOwnerSay('');
+    skeleton.hidden=false;
     try{
-      // List already enforces the same device authorization server-side.
-      await zOwnerList(state);
-    }catch(e){
+      try{
+        // The placeholder contains no trip data; list still enforces device authorization.
+        await zOwnerList(state);
+      }catch(e){
+        if(!zOwnerCurrent(state))return;
+        if(!['offline','request-timeout','not-configured'].includes(e?.code)){
+          await zOwnerCheck(state,e);
+          return;
+        }
+        zOwnerEl('ownerInlineRetryList').hidden=false;
+        throw e;
+      }
       if(!zOwnerCurrent(state))return;
-      if(!['offline','request-timeout','not-configured'].includes(e?.code))return zOwnerCheck(state,e);
-      zOwnerEl('ownerInlineRetryList').hidden=false;
-      throw e;
+      state.linked=true;zOwnerPairCode(state,null);zOwnerEl('ownerInlinePair').hidden=true;
+      zOwnerEl('ownerInlineContent').hidden=false;
+    }finally{
+      if(zOwnerCurrent(state))skeleton.hidden=true;
     }
-    if(!zOwnerCurrent(state))return;
-    state.linked=true;zOwnerPairCode(state,null);zOwnerEl('ownerInlinePair').hidden=true;
-    zOwnerEl('ownerInlineContent').hidden=false;zOwnerSay('');
   }
   async function zOwnerCheck(state,listFailure=null){
     zOwnerEl('ownerInlineRetryList').hidden=true;
@@ -11869,7 +11906,7 @@ function settlementRowsSignature(rows) {
   async function zOwnerRun(fn,silent=false){
     const state=zOwnerUi;
     if(!zOwnerCurrent(state)||state.busy)return;
-    state.busy=true;state.showProgress=!silent;state.loadingAction='';
+    state.busy=true;state.showProgress=!silent;
     zOwnerButtons(state);
     if(!silent){zOwnerSay('');zOwnerProgress(state,'กำลังเตรียมหน้า Admin…');}
     try{await fn(state);}
@@ -11891,7 +11928,7 @@ function settlementRowsSignature(rows) {
         zOwnerSay(typeof message==='string'?message:'ยังทำรายการไม่ได้ กรุณาลองอีกครั้ง');
       }
     }finally{if(zOwnerCurrent(state)){
-      state.busy=false;state.showProgress=false;state.loadingAction='';
+      state.busy=false;state.showProgress=false;
       zOwnerClearProgress();zOwnerButtons(state);zOwnerSchedulePrefetch(state);
     }}
   }
@@ -11905,6 +11942,7 @@ function settlementRowsSignature(rows) {
     zOwnerEl('ownerInlineConfirm').hidden=false;zOwnerButtons(state);zOwnerEl('ownerInlineCancel').focus();
   }
   function zOwnerClear(){
+    zOwnerEl('ownerInlineListSkeleton').hidden=true;
     zOwnerEl('ownerInlineRetryList').hidden=true;
     const state=zOwnerUi;zOwnerUi=null;
     state?.controller.abort();state?.unsubscribe?.();
@@ -11924,7 +11962,7 @@ function settlementRowsSignature(rows) {
       });
     }catch(_){}
     if(!state.uid||!isOnline()){zOwnerSay('ต่ออินเทอร์เน็ตเพื่อจัดการแอป');return;}
-    void zOwnerRun(zOwnerOpen);
+    void zOwnerRun(zOwnerOpen,true);
   }
   function zOwnerWireUi(){
     const modal=zOwnerEl('ownerInApp');
@@ -11941,7 +11979,7 @@ function settlementRowsSignature(rows) {
     addEventListener('focus',onReturn);
     document.addEventListener('visibilitychange',onReturn);
     zOwnerEl('ownerInlineCheck').onclick=()=>void zOwnerRun(zOwnerCheck);
-    zOwnerEl('ownerInlineRetryList').onclick=()=>void zOwnerRun(zOwnerOpen);
+    zOwnerEl('ownerInlineRetryList').onclick=()=>void zOwnerRun(zOwnerOpen,true);
     zOwnerEl('ownerInlineRetryDetail').onclick=()=>{const id=zOwnerUi?.selection?.id;if(id)zOwnerChooseTrip(id);};
     zOwnerEl('ownerInlinePairStart').onclick=()=>void zOwnerRun(async state=>{
       if(state.linked)return;
