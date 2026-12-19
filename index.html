@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.70">
+  <meta name="zplitz-build" content="v4.70.71">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -331,6 +331,15 @@
       align-items: center;
       justify-content: center;
       transition: opacity 0.5s ease-out, visibility 0.5s;
+    }
+    /* The first invite launch keeps one opaque cover. A fixed cover fading
+       over the top edge can leave a stale status-area shadow on iOS. */
+    html.zp-ios-home.zp-linked-launch #splashScreen { position:absolute; }
+    @media (orientation:portrait) {
+      html.zp-ios-home.zp-linked-launch body > .app-header {
+        position:sticky; top:0; background:var(--ios-app-chrome);
+        -webkit-backdrop-filter:none; backdrop-filter:none;
+      }
     }
     #tripLoadRecovery[hidden] { display:none !important; }
     #tripLoadRecovery { z-index:10000; padding:24px; text-align:center; }
@@ -7612,6 +7621,9 @@
   async function zEnterLinkedTrip(code,boot=false,missingHandoff=false,entry=null,handoff=false){
     const revision=++zLinkedInviteRevision;
     const current=()=>revision===zLinkedInviteRevision;
+    const root=document.documentElement;
+    const linkedLaunch=boot && !!code && root.classList.contains('zp-ios-home');
+    root.classList.toggle('zp-linked-launch',linkedLaunch);
     const clearHandoff=()=>{if(handoff&&zReadInstallInvite()===code)zInstallInviteCookie(null);};
     zLinkedInviteBusy=true;
     try{
@@ -7625,7 +7637,7 @@
       zRememberInstallEntry(entry);
       clearHandoff();
       if(boot || !appState.activeTripId)
-        await loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true,requireTargetTrip:true});
+        await loadInitialData(target.id,{pickedScreenTrip:true,showLoading:!linkedLaunch,requireTargetTrip:true,linkedLaunch});
       else openTripAfterDraftCheck(target.id,{pickedScreenTrip:true,showLoading:true});
     }catch(error){
       if(!current())return;
@@ -7644,7 +7656,10 @@
       else if(error?.code==='limit'||error?.code==='rate')showToast(inviteJoinErrorText(error),'error');
       else showToastWithAction(inviteJoinErrorText(error),zchatCopy('ลองอีกครั้ง','Retry'),()=>void zEnterLinkedTrip(code,false,false,entry,handoff),'error');
     }finally{
-      if(current())zLinkedInviteBusy=false;
+      if(current()){
+        zLinkedInviteBusy=false;
+        root.classList.remove('zp-linked-launch');
+      }
     }
   }
 
@@ -8094,7 +8109,7 @@
     updateObFooter();
   }
 
-  function finishOnboarding(mode='joined') {
+  function finishOnboarding(mode='joined',immediate=false) {
     const id=String(appState.activeTripId||'');
     if(id&&localStorage.getItem('trip_onboarded')!=='1'){
       firstTripGuidePending={mode,id};
@@ -8106,16 +8121,18 @@
     localStorage.setItem('trip_onboarded', '1');
     const ob = document.getElementById('onboarding');
     if (!ob) return;
-    ob.style.opacity = '0';
-    ob.style.transition = 'opacity 0.3s ease';
-    setTimeout(() => {
+    const close=()=>{
       ob.classList.remove('show', 'ob-trip-screen');
       ob.setAttribute('aria-hidden', 'true');
       syncAppThemeColor();
       ob.style.opacity = '';
       ob.style.transition = '';
       maybePromptFirstTripName();
-    }, 300);
+    };
+    if(immediate){close();return;}
+    ob.style.opacity = '0';
+    ob.style.transition = 'opacity 0.3s ease';
+    setTimeout(close,300);
   }
 
 
@@ -10748,7 +10765,7 @@ function settlementRowsSignature(rows) {
     loadInitialData(tripLoadRecoveryTarget,{showLoading:true,firstScreenTrip:true});
   }
   function loadInitialData(requestedTripId = null, opts = {}) {
-    const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false, firstScreenTrip=false, pickedScreenTrip=false, requireTargetTrip=false, liveMode } = opts;
+    const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false, firstScreenTrip=false, pickedScreenTrip=false, requireTargetTrip=false, linkedLaunch=false, liveMode } = opts;
     const picking = OB_SLIDES[_obIndex]?.type === 'trip' && document.getElementById('onboarding')?.classList.contains('show');
     if((screenPinGate || screenPinSetup || screenPickerTrips || picking) && !fromScreenPin && !pickedScreenTrip && silent) return;
     const request=++screenTripRequest, pickRevision=obTripPickRevision;
@@ -10840,7 +10857,7 @@ function settlementRowsSignature(rows) {
         localStorage.removeItem('trip_last_id');
       }
       updateAllUI();
-      if(wasPicking)finishOnboarding();
+      if(wasPicking)finishOnboarding('joined',linkedLaunch);
       zpushAfterTripLoad();
       // ไม่มีทริปเลย → เปิดหน้าสร้างทริปทันที "ก่อน" splash จาง จะได้ไม่เห็นหน้าสรุปแว้บ
       // (ครั้งแรกสุดใช้สไลด์สร้างทริปในออนบอร์ดดิ้งอยู่แล้ว)
@@ -10848,7 +10865,7 @@ function settlementRowsSignature(rows) {
         const ob = document.getElementById('onboarding');
         if (!ob || !ob.classList.contains('show')) openTripPicker();
       }
-      hideSplashScreen();
+      hideSplashScreen(!linkedLaunch,linkedLaunch);
       if (showLoading && typeof hideAppLoading === 'function') hideAppLoading();
       };
       if(showScreenPinGate(screenTrip(res),apply,res.trips,true)){
@@ -10861,8 +10878,14 @@ function settlementRowsSignature(rows) {
     },missing);
   }
 
-  function hideSplashScreen(showOnboarding=true) {
+  function hideSplashScreen(showOnboarding=true,revealLinkedTrip=false) {
     const splash = document.getElementById('splashScreen');
+    if(revealLinkedTrip){
+      splash?.remove();
+      // Let the opaque header paint before the first-trip coach opens.
+      requestAnimationFrame(()=>requestAnimationFrame(()=>maybePromptFirstTripName()));
+      return;
+    }
     if (!splash || splash.classList.contains('fade-out')) return;
     // ขั้นต่ำ 600ms เพื่อให้ animation เห็นชัด ไม่ flicker
     const minDuration = 600;
