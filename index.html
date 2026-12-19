@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.67">
+  <meta name="zplitz-build" content="v4.70.68">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -41,7 +41,22 @@
   <!-- PWA Manifest -->
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-  <link rel="manifest" href="manifest.json">
+  <script>
+    // For an explicit iOS invite install, let Add to Home Screen use this
+    // page's URL instead of a manifest start_url pointing to the app root.
+    // The Apple web-app metadata and icon above still apply.
+    (function () {
+      const appleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const standalone = navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
+      const installInvite = new URLSearchParams(location.search).get('installInvite') === '1';
+      if (appleMobile && !standalone && installInvite) return;
+      const manifest = document.createElement('link');
+      manifest.rel = 'manifest';
+      manifest.href = 'manifest.json';
+      document.head.append(manifest);
+    })();
+  </script>
 
   <!-- Paint the matching canvas before external resources load. -->
   <style>
@@ -7326,6 +7341,20 @@
   const ZPLITZ_JOIN_COOKIE='zplitz_pending_invite_v1';
   const ZPLITZ_JOIN_TTL=30*60*1000;
   let zJoinLandingChoice='';
+  const zIsInviteInstallUrl=()=>new URLSearchParams(location.search).get('installInvite')==='1';
+  function zNavigateInviteInstall(code){
+    zInstallInviteCookie(code);
+    if(!isIOSDevice()){
+      zJoinLandingChoice='new';
+      renderInstallGate();
+      return;
+    }
+    const url=new URL(location.href);
+    url.searchParams.set('installInvite','1');
+    url.searchParams.set('installEntry',Date.now().toString(36));
+    url.hash='join='+code;
+    location.assign(url.href);
+  }
   function zHasInviteHash(hash=location.hash){ return /^#join(?:=|$)/i.test(hash); }
   function zInviteCodeFromHash(hash=location.hash){
     try{
@@ -7463,7 +7492,7 @@
       const status=document.getElementById('gateMsg');if(status)status.textContent=msg('ถ้ายังอยู่ใน LINE ให้ใช้เมนู ⋯ ด้านบน','If still in LINE, use the ⋯ menu.');
     };}
     const install=document.getElementById('zJoinInstallNew');
-    if(install)install.onclick=()=>{zJoinLandingChoice='new';zInstallInviteCookie(code);renderInstallGate();};
+    if(install)install.onclick=()=>zNavigateInviteInstall(code);
     const existing=document.getElementById('zJoinExisting');
     if(existing)existing.onclick=()=>{
       const open=zJoinLandingChoice!=='existing';
@@ -7486,8 +7515,37 @@
       const field=document.getElementById(fieldId);field?.focus();field?.select();
     }
   }
+  const zUsedInstallEntryKey='zplitz_used_install_entries_v1';
+  function zUsedInstallEntries(){
+    try{
+      const saved=JSON.parse(localStorage.getItem(zUsedInstallEntryKey)||'[]');
+      return Array.isArray(saved)?saved:[];
+    }catch(_){return [];}
+  }
+  function zRememberInstallEntry(entry){
+    if(!entry)return;
+    try{
+      localStorage.setItem(zUsedInstallEntryKey,JSON.stringify([entry,...zUsedInstallEntries().filter(key=>key!==entry)].slice(0,24)));
+    }catch(_){}
+  }
   function zTakeLinkedInvite(allowHandoff=false){
     if(!isStandalone() && isMobileDevice())return null;
+    if(zIsInviteInstallUrl() && isStandalone()){
+      const code=zInviteCodeFromHash() || (!zHasInviteHash()?zReadInstallInvite():null);
+      zInstallInviteCookie(null);
+      const url=new URL(location.href);
+      url.hash='';
+      url.searchParams.delete('installInvite');
+      const rawEntry=url.searchParams.get('installEntry');
+      const entry=/^[a-z0-9]{6,18}$/.test(rawEntry||'')?rawEntry:null;
+      url.searchParams.delete('installEntry');
+      try{history.replaceState(history.state,'',url.href);}catch(_){}
+      // The icon may launch its original URL again. Ignore it after this
+      // particular install was handled, but don't ignore another trip's URL.
+      if(entry && zUsedInstallEntries().includes(entry))return null;
+      if(!code && (myTripIds().size || localStorage.getItem('trip_onboarded')==='1'))return null;
+      return {code,missingHandoff:!code,entry};
+    }
     if(zHasInviteHash()){
       const code=zInviteCodeFromHash();
       // Explicit links (even broken ones) always supersede a staged install invite.
@@ -7503,12 +7561,12 @@
     return staged?{code:staged}:null;
   }
   let zLinkedInviteRevision=0, zLinkedInviteBusy=false;
-  async function zEnterLinkedTrip(code,boot=false){
+  async function zEnterLinkedTrip(code,boot=false,missingHandoff=false,entry=null){
     const revision=++zLinkedInviteRevision;
     const current=()=>revision===zLinkedInviteRevision;
     zLinkedInviteBusy=true;
     try{
-      if(!code)throw zphotoFailure('invite-format');
+      if(!code)throw zphotoFailure(missingHandoff?'install-handoff':'invite-format');
       await FB.prepareLinkedInvite();
       if(!current())return;
       const uid=zphotoAuthUid();
@@ -7523,6 +7581,7 @@
       if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
       cacheTripInvite(target.id,uid,grant.version,code);
       rememberMyTrip(target.id);
+      zRememberInstallEntry(entry);
       if(boot || !appState.activeTripId)
         await loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true,requireTargetTrip:true});
       else openTripAfterDraftCheck(target.id,{pickedScreenTrip:true,showLoading:true});
@@ -7530,12 +7589,15 @@
       if(!current())return;
       if(boot)await loadInitialData(null,{firstScreenTrip:true});
       if(!current())return;
-      if(error?.code==='invite-format')
+      if(error?.code==='invite'||error?.code==='invite-format')zRememberInstallEntry(entry);
+      if(error?.code==='install-handoff')
+        showToast(zchatCopy('ยังไม่ได้รับโค้ดจากลิงก์เดิม ให้เปิดลิงก์เชิญอีกครั้งแล้วคัดลอกโค้ด','The invite did not carry over. Reopen the original invite and copy its code.'),'info');
+      else if(error?.code==='invite-format')
         showToast(zchatCopy('ลิงก์เชิญไม่ครบ ขอให้เพื่อนส่งลิงก์ใหม่','This invite link is incomplete. Ask for a new link.'),'error');
       else if(error?.code==='invite')
         showToast(zchatCopy('โค้ดในลิงก์ใช้ไม่ได้แล้ว ขอให้เพื่อนแชร์ลิงก์ล่าสุด','The code in this link no longer works. Ask for the latest link.'),'error');
       else if(error?.code==='limit'||error?.code==='rate')showToast(inviteJoinErrorText(error),'error');
-      else showToastWithAction(inviteJoinErrorText(error),zchatCopy('ลองอีกครั้ง','Retry'),()=>void zEnterLinkedTrip(code),'error');
+      else showToastWithAction(inviteJoinErrorText(error),zchatCopy('ลองอีกครั้ง','Retry'),()=>void zEnterLinkedTrip(code,false,false,entry),'error');
     }finally{
       if(current())zLinkedInviteBusy=false;
     }
@@ -7547,8 +7609,9 @@
     const paintLocation=()=>{
       // Safari can copy these cookies into a newly added Home Screen app.
       // A new browser entry never carries over another page's installation choice.
-      zInstallInviteCookie(null);
-      zJoinLandingChoice='';
+      const code=zIsInviteInstallUrl()&&!inAppBrowserName()?zInviteCodeFromHash():null;
+      zInstallInviteCookie(code);
+      zJoinLandingChoice=code?'new':'';
       renderInstallGate();
     };
     window.addEventListener('hashchange',paintLocation);
@@ -7661,7 +7724,17 @@
       }
     };
     const back=document.getElementById('zJoinBack');
-    if(back)back.onclick=()=>{zJoinLandingChoice='';zInstallInviteCookie(null);renderInstallGate();el.scrollTop=0;document.getElementById('zJoinInstallNew')?.focus({preventScroll:true});};
+    if(back)back.onclick=()=>{
+      zInstallInviteCookie(null);
+      if(zIsInviteInstallUrl()){
+        const url=new URL(location.href);
+        url.searchParams.delete('installInvite');
+        url.searchParams.delete('installEntry');
+        location.replace(url.href);
+        return;
+      }
+      zJoinLandingChoice='';renderInstallGate();el.scrollTop=0;document.getElementById('zJoinInstallNew')?.focus({preventScroll:true});
+    };
     const fall=document.getElementById('zJoinFallbackCopy');
     if(fall)fall.onclick=()=>void zCopyLinkedInviteCode(zInviteCodeFromHash(),'zJoinFallbackField','gateMsg');
     const ins = document.getElementById('gateInstall');
@@ -25976,11 +26049,11 @@ function settlementRowsSignature(rows) {
     });
     window._splashStartTime = Date.now();
     const linkedInvite=zTakeLinkedInvite(true);
-    if(linkedInvite)void zEnterLinkedTrip(linkedInvite.code,true);
+    if(linkedInvite)void zEnterLinkedTrip(linkedInvite.code,true,linkedInvite.missingHandoff,linkedInvite.entry);
     else loadInitialData(null,{firstScreenTrip:true});
     window.addEventListener('hashchange',()=>{
       const next=zTakeLinkedInvite();
-      if(next)void zEnterLinkedTrip(next.code);
+      if(next)void zEnterLinkedTrip(next.code,false,next.missingHandoff,next.entry);
     });
     // Safety: ถ้าโหลด > 15 วินาที ให้ซ่อน splash อยู่ดี (กันค้าง)
     setTimeout(() => hideSplashScreen(), 15000);
