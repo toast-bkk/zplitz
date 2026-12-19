@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.57">
+  <meta name="zplitz-build" content="v4.70.58">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4898,6 +4898,7 @@
 </dialog>
 <!-- ===== Onboarding (วิธีใช้งาน) — สร้างสไลด์ด้วย JS ===== -->
 <div id="onboarding" aria-hidden="true">
+  <div id="tripPickerUpdateBanner" class="hidden shrink-0" style="background: var(--success, #16a34a); color: white; padding-top: env(safe-area-inset-top, 0px);"></div>
   <button class="ob-skip" id="obSkip" onclick="obSkipToActions()" data-i18n="ob_skip">ข้าม</button>
   <div class="ob-track" id="obTrack"></div>
   <div class="ob-footer">
@@ -7728,6 +7729,7 @@
     const txt = document.getElementById('obNextText');
     const icon = document.getElementById('obNextIcon');
     const slide = OB_SLIDES[_obIndex];
+    syncTripPickerUpdateBanner();
     const footer=txt?.closest('.ob-footer');
     if(footer)footer.hidden=slide?.welcome===true&&!obTripOptions().length;
     if (txt) txt.innerText = isLast && slide?.type==='trip' && !obTripOptions().length
@@ -24135,16 +24137,26 @@ function settlementRowsSignature(rows) {
     if (vb) vb.innerText = APP_VERSION;
   }
 
+  function syncTripPickerUpdateBanner() {
+    const source=document.getElementById('updateBanner');
+    const picker=document.getElementById('tripPickerUpdateBanner');
+    if(!picker)return;
+    const visible=!!source&&!source.classList.contains('hidden')&&OB_SLIDES[_obIndex]?.type==='trip';
+    if(visible&&!picker.firstElementChild)picker.replaceChildren(...[...source.children].map(el=>el.cloneNode(true)));
+    picker.classList.toggle('hidden',!visible);
+  }
   function showUpdateBanner() {
     const b = document.getElementById('updateBanner');
     if (b) {
       b.classList.remove('hidden');
+      syncTripPickerUpdateBanner();
       if (window.lucide) lucide.createIcons();
     }
   }
   function dismissUpdateBanner() {
     const b = document.getElementById('updateBanner');
     if (b) b.classList.add('hidden');
+    syncTripPickerUpdateBanner();
   }
 
   // ผู้ใช้กด "อัปเดตเลย" — สั่ง SW ใหม่ให้ activate แล้ว controllerchange จะ reload ให้เอง
