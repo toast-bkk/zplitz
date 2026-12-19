@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.69">
+  <meta name="zplitz-build" content="v4.70.70">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -7350,7 +7350,6 @@
       return;
     }
     const url=new URL(location.href);
-    url.pathname=new URL('./invite.html',location.href).pathname;
     url.searchParams.set('installInvite','1');
     url.searchParams.set('installEntry',Date.now().toString(36));
     url.hash='join='+code;
@@ -7529,66 +7528,102 @@
       localStorage.setItem(zUsedInstallEntryKey,JSON.stringify([entry,...zUsedInstallEntries().filter(key=>key!==entry)].slice(0,24)));
     }catch(_){}
   }
-  function zTakeLinkedInvite(allowHandoff=false){
+  const zFreshInstall=()=>!appState.activeTripId && !myTripIds().size &&
+    localStorage.getItem('trip_onboarded')!=='1';
+  function zTakeLinkedInvite(allowHandoff=false,waitForHandoff=false){
     if(!isStandalone() && isMobileDevice())return null;
     if(zIsInviteInstallUrl() && isStandalone()){
       const code=zInviteCodeFromHash() || (!zHasInviteHash()?zReadInstallInvite():null);
-      zInstallInviteCookie(null);
+      if(waitForHandoff&&!code&&!zHasInviteHash()&&zFreshInstall())return null;
       const url=new URL(location.href);
       url.hash='';
       url.searchParams.delete('installInvite');
       const rawEntry=url.searchParams.get('installEntry');
       const entry=/^[a-z0-9]{6,18}$/.test(rawEntry||'')?rawEntry:null;
       url.searchParams.delete('installEntry');
-      if(url.pathname.endsWith('/invite.html'))url.pathname=new URL('./',url).pathname;
       try{history.replaceState(history.state,'',url.href);}catch(_){}
-      // The icon may launch its original URL again. Ignore it after this
-      // particular install was handled, but don't ignore another trip's URL.
+      // The icon may launch its original URL again. Ignore a handled entry,
+      // but do not discard a different invite or an authenticating first launch.
       if(entry && zUsedInstallEntries().includes(entry))return null;
-      if(!code && (myTripIds().size || localStorage.getItem('trip_onboarded')==='1'))return null;
-      return {code,missingHandoff:!code,entry};
+      if(!code && !zFreshInstall())return null;
+      if(code&&zReadInstallInvite()!==code)zInstallInviteCookie(code);
+      return {code,missingHandoff:!code,entry,handoff:true};
     }
     if(zHasInviteHash()){
       const code=zInviteCodeFromHash();
-      // Explicit links (even broken ones) always supersede a staged install invite.
+      // Explicit links always supersede a staged install invite.
       zInstallInviteCookie(null);
       try{history.replaceState(history.state,'',location.pathname+location.search);}catch(_){}
       return {code};
     }
-    if(!allowHandoff || !isStandalone())return null;
+    if(!allowHandoff || !isStandalone() || !zFreshInstall())return null;
     const staged=zReadInstallInvite();
-    zInstallInviteCookie(null);
-    const installedFromInvite=location.pathname.endsWith('/invite.html');
-    if(installedFromInvite){
-      const normal=new URL('./',location.href);
-      try{history.replaceState(history.state,'',normal.href);}catch(_){}
+    // Don't delete a cookie that may still be arriving in the new web app.
+    return staged ? {code:staged,handoff:true} : null;
+  }
+  const zInvitePause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  async function zLaunchTripWithInvite(){
+    const revision=zLinkedInviteRevision;
+    const freshIOS=isStandalone()&&isIOSDevice()&&zFreshInstall();
+    let invite=zTakeLinkedInvite(true,freshIOS);
+    if(!invite&&freshIOS){
+      void FB.prepareLinkedInvite().catch(()=>{});
+      // A newly installed iOS app may get its Safari handoff after load.
+      // Established installs do not wait, and an explicit link takes precedence.
+      for(const delay of [140,260,480,800,1250]){
+        await zInvitePause(delay);
+        if(zLinkedInviteRevision!==revision)return;
+        invite=zTakeLinkedInvite(true,true);
+        if(invite||!zFreshInstall())break;
+      }
+      invite ||= zTakeLinkedInvite(true);
     }
-    // An existing installation opens its own trip, not a browser's pending invite.
-    if(myTripIds().size || localStorage.getItem('trip_onboarded')==='1')return null;
-    return staged ? {code:staged} : installedFromInvite ? {code:null,missingHandoff:true} : null;
+    if(invite)return zEnterLinkedTrip(invite.code,true,invite.missingHandoff,invite.entry,invite.handoff);
+    return loadInitialData(null,{firstScreenTrip:true});
   }
   let zLinkedInviteRevision=0, zLinkedInviteBusy=false;
-  async function zEnterLinkedTrip(code,boot=false,missingHandoff=false,entry=null){
+  async function zVerifyLinkedTrip(code,current,handoff){
+    let authorization=null, authUid=null;
+    for(let attempt=0;;attempt++){
+      try{
+        await FB.prepareLinkedInvite();
+        if(!current())return null;
+        const uid=zphotoAuthUid();
+        if(!uid)throw zphotoFailure('auth');
+        if(uid!==authUid){authorization=null;authUid=uid;}
+        const grant=authorization||await tripInviteRequest('invite-code','inviteJoin',{secret:code});
+        if(!current())return null;
+        if(grant.joined!==true || typeof grant.trip!=='string' || !knownTripId(grant.trip))
+          throw zphotoFailure('unavailable');
+        authorization=grant;
+        const target=await FB.inviteTrip(grant.trip);
+        if(!current())return null;
+        if(!target || uid!==zphotoAuthUid() || grant.version!==(target.screenPin?.salt||null))
+          throw zphotoFailure('unavailable');
+        return {target,uid,version:grant.version};
+      }catch(error){
+        const terminal=['invite','invite-format','limit','rate'].includes(error?.code);
+        if(!handoff||attempt>=1||!current()||!isOnline()||terminal)throw error;
+        await zInvitePause(550);
+        if(!current())return null;
+      }
+    }
+  }
+  async function zEnterLinkedTrip(code,boot=false,missingHandoff=false,entry=null,handoff=false){
     const revision=++zLinkedInviteRevision;
     const current=()=>revision===zLinkedInviteRevision;
+    const clearHandoff=()=>{if(handoff&&zReadInstallInvite()===code)zInstallInviteCookie(null);};
     zLinkedInviteBusy=true;
     try{
       if(!code)throw zphotoFailure(missingHandoff?'install-handoff':'invite-format');
-      await FB.prepareLinkedInvite();
-      if(!current())return;
-      const uid=zphotoAuthUid();
-      if(!uid)throw zphotoFailure('auth');
-      const grant=await tripInviteRequest('invite-code','inviteJoin',{secret:code});
-      if(!current())return;
-      if(grant.joined!==true || typeof grant.trip!=='string' || !knownTripId(grant.trip))
-        throw zphotoFailure('unavailable');
-      const target=await FB.inviteTrip(grant.trip);
-      if(!current())return;
-      if(!target || uid!==zphotoAuthUid() || grant.version!==(target.screenPin?.salt||null))throw zphotoFailure('unavailable');
+      const verified=await zVerifyLinkedTrip(code,current,handoff);
+      if(!verified||!current())return;
+      const {target,uid,version}=verified;
       if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
-      cacheTripInvite(target.id,uid,grant.version,code);
+      cacheTripInvite(target.id,uid,version,code);
       rememberMyTrip(target.id);
       zRememberInstallEntry(entry);
+      clearHandoff();
       if(boot || !appState.activeTripId)
         await loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true,requireTargetTrip:true});
       else openTripAfterDraftCheck(target.id,{pickedScreenTrip:true,showLoading:true});
@@ -7596,7 +7631,10 @@
       if(!current())return;
       if(boot)await loadInitialData(null,{firstScreenTrip:true});
       if(!current())return;
-      if(error?.code==='invite'||error?.code==='invite-format')zRememberInstallEntry(entry);
+      if(error?.code==='invite'||error?.code==='invite-format'){
+        zRememberInstallEntry(entry);
+        clearHandoff();
+      }
       if(error?.code==='install-handoff')
         showToast(zchatCopy('ยังไม่ได้รับโค้ดจากลิงก์เดิม ให้เปิดลิงก์เชิญอีกครั้งแล้วคัดลอกโค้ด','The invite did not carry over. Reopen the original invite and copy its code.'),'info');
       else if(error?.code==='invite-format')
@@ -7604,7 +7642,7 @@
       else if(error?.code==='invite')
         showToast(zchatCopy('โค้ดในลิงก์ใช้ไม่ได้แล้ว ขอให้เพื่อนแชร์ลิงก์ล่าสุด','The code in this link no longer works. Ask for the latest link.'),'error');
       else if(error?.code==='limit'||error?.code==='rate')showToast(inviteJoinErrorText(error),'error');
-      else showToastWithAction(inviteJoinErrorText(error),zchatCopy('ลองอีกครั้ง','Retry'),()=>void zEnterLinkedTrip(code,false,false,entry),'error');
+      else showToastWithAction(inviteJoinErrorText(error),zchatCopy('ลองอีกครั้ง','Retry'),()=>void zEnterLinkedTrip(code,false,false,entry,handoff),'error');
     }finally{
       if(current())zLinkedInviteBusy=false;
     }
@@ -24461,7 +24499,7 @@ function settlementRowsSignature(rows) {
     }
   }
 
-  const ZPLITZ_PUBLIC_SHARE_URL = 'https://toast-bkk.github.io/zplitz/invite.html?openExternalBrowser=1';
+  const ZPLITZ_PUBLIC_SHARE_URL = 'https://toast-bkk.github.io/zplitz/?openExternalBrowser=1';
   let sharingZplitzLink = false;
   async function shareZplitzLink() {
     if (sharingZplitzLink) return;
@@ -26055,12 +26093,10 @@ function settlementRowsSignature(rows) {
       return loadInitialData(id,{skipSkeletons:true,silent:true,liveMode:incremental?'live-delta':'live-verify'});
     });
     window._splashStartTime = Date.now();
-    const linkedInvite=zTakeLinkedInvite(true);
-    if(linkedInvite)void zEnterLinkedTrip(linkedInvite.code,true,linkedInvite.missingHandoff,linkedInvite.entry);
-    else loadInitialData(null,{firstScreenTrip:true});
+    void zLaunchTripWithInvite();
     window.addEventListener('hashchange',()=>{
       const next=zTakeLinkedInvite();
-      if(next)void zEnterLinkedTrip(next.code,false,next.missingHandoff,next.entry);
+      if(next)void zEnterLinkedTrip(next.code,false,next.missingHandoff,next.entry,next.handoff);
     });
     // Safety: ถ้าโหลด > 15 วินาที ให้ซ่อน splash อยู่ดี (กันค้าง)
     setTimeout(() => hideSplashScreen(), 15000);
