@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.52">
+  <meta name="zplitz-build" content="v4.70.53">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -12839,8 +12839,8 @@ function settlementRowsSignature(rows) {
       if(typeof renderObTripPicker==='function')renderObTripPicker();
       showToast(en?'Moved to Admin trash':'ย้ายไปถังขยะ Admin แล้ว','success');
     }catch(error){
-      const rights=error?.code==='trip-owner-only';
-      showToast(rights?(en?'Only the trip owner or Admin can do this.':'เฉพาะเจ้าของทริปหรือ Admin ที่ทำรายการนี้ได้'):
+      const rights=['trip-owner-only','trip-member-only'].includes(error?.code);
+      showToast(rights?(en?'Only verified members of this trip can do this.':'ย้ายได้เฉพาะคนที่ยืนยันสิทธิ์เข้าทริปนี้แล้ว'):
         (en?'Transfer not confirmed. Refresh the trash or try again.':'ยังยืนยันการย้ายไม่ได้ โหลดถังขยะใหม่หรือลองอีกครั้ง'),'error');
     }finally{clearTimeout(timer);zUserTrashPending.delete(id);}
   }
