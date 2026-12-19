@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.53">
+  <meta name="zplitz-build" content="v4.70.54">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -5666,7 +5666,7 @@
     </div>
     <button type="button" id="settingsShareApp" onclick="shareZplitzLink()">
       <i data-lucide="share-2" aria-hidden="true"></i>
-      <span data-i18n="settings_share_app">แชร์ Zplitz</span>
+      <span data-i18n="settings_share_app">แชร์ทริป</span>
     </button>
   </div>
   <section id="tripInviteCard" class="settings-invite-card" aria-labelledby="tripInviteTitle" hidden>
@@ -5678,8 +5678,8 @@
     <p id="tripInviteStatus" class="settings-group-hint" role="status"></p>
   </section>
     <div id="settingsShareFallback" class="surface-2 p-2.5 text-sm" hidden>
-      <label for="settingsShareLink" class="block text-soft mb-1" data-i18n="settings_share_copy">คัดลอกลิงก์นี้เพื่อแชร์</label>
-      <input id="settingsShareLink" class="input-themed w-full min-w-0 rounded-lg px-2 py-1.5 text-base" type="url" inputmode="none" readonly>
+      <label for="settingsShareLink" class="block text-soft mb-1" data-i18n="settings_share_copy">คัดลอกข้อความนี้เพื่อแชร์</label>
+      <textarea id="settingsShareLink" class="input-themed w-full min-w-0 rounded-lg px-2 py-1.5 text-base" rows="5" inputmode="none" readonly></textarea>
     </div>
   </div>
     <details id="settings-group-trip" class="settings-group" name="zp-settings-groups" ontoggle="settingsGroupToggled(this)">
@@ -6163,9 +6163,9 @@
       settings_theme: 'ธีม / โหมดมืด',
       settings_export_img: 'บันทึกสรุปทริปเป็นรูป',
       settings_howto: 'วิธีใช้งาน',
-      settings_share_app: 'แชร์ Zplitz',
-      settings_share_copy: 'คัดลอกลิงก์นี้เพื่อแชร์',
-      settings_share_copied: 'คัดลอกลิงก์ Zplitz แล้ว',
+      settings_share_app: 'แชร์ทริป',
+      settings_share_copy: 'คัดลอกข้อความนี้เพื่อแชร์',
+      settings_share_copied: 'คัดลอกคำเชิญแล้ว',
       settings_update: 'ตรวจหาอัปเดต',
       settings_failed_sync: 'รายการที่ sync ไม่สำเร็จ',
       failed_sync_title: 'รายการที่ sync ไม่สำเร็จ',
@@ -6461,9 +6461,9 @@
       settings_theme: 'Theme / Dark mode',
       settings_export_img: 'Save trip summary as image',
       settings_howto: 'How to use',
-      settings_share_app: 'Share Zplitz',
-      settings_share_copy: 'Copy this link to share',
-      settings_share_copied: 'Zplitz link copied',
+      settings_share_app: 'Share trip',
+      settings_share_copy: 'Copy this invitation to share',
+      settings_share_copied: 'Invitation copied',
       settings_update: 'Check for updates',
       settings_failed_sync: 'Failed to sync',
       failed_sync_title: 'Items that failed to sync',
@@ -7188,6 +7188,109 @@
     return isMobileDevice() && !isStandalone();
   }
 
+  const ZPLITZ_JOIN_COOKIE='zplitz_pending_invite_v1';
+  const ZPLITZ_JOIN_TTL=30*60*1000;
+  let zJoinLandingChoice='';
+  function zInviteCodeFromHash(hash=location.hash){
+    const code=/^#join=([A-Z]{3}-[A-Z]{3})$/.exec(String(hash||''))?.[1];
+    return code||null;
+  }
+  function zInviteShareUrl(code){
+    if(!isTripInviteCode(code))return null;
+    return ZPLITZ_PUBLIC_SHARE_URL+'#join='+code;
+  }
+  function zInstallInviteCookie(code){
+    const ttl=code?ZPLITZ_JOIN_TTL/1000:0;
+    const value=code?code+'.'+(Date.now()+ZPLITZ_JOIN_TTL):'';
+    try{document.cookie=ZPLITZ_JOIN_COOKIE+'='+value+'; Max-Age='+ttl+'; Path=/zplitz/; SameSite=Lax; Secure';}catch(_){}
+  }
+  function zReadInstallInvite(){
+    try{
+      const marker=ZPLITZ_JOIN_COOKIE+'=';
+      const v=document.cookie.split(';').map(x=>x.trim()).find(x=>x.startsWith(marker))?.slice(marker.length);
+      const match=/^([A-Z]{3}-[A-Z]{3})\.(\d{13})$/.exec(v||'');
+      const now=Date.now(), expiry=Number(match?.[2]);
+      return expiry>now&&expiry<=now+ZPLITZ_JOIN_TTL?match[1]:null;
+    }catch(_){return null;}
+  }
+  function zPaintJoinLanding(){
+    const code=zInviteCodeFromHash();
+    if(!code || (zJoinLandingChoice==='new'&&!inAppBrowserName()))return false;
+    const en=getLang()==='en', msg=(a,b)=>en?b:a;
+    const iab=inAppBrowserName();
+    const ios=isIOSDevice();
+    let el=document.getElementById('installGate');
+    if(!el){
+      el=document.createElement('main');el.id='installGate';el.setAttribute('aria-labelledby','gateTitle');document.body.appendChild(el);
+    }
+    el.innerHTML=`<div class="gate-wrap">
+      <div class="gate-top"><div class="gate-brand"><img src="icon-192.png" alt="" width="40" height="40"><span>Zplitz</span></div>${langSwitchHTML()}</div>
+      <div class="gate-intro">
+        <h1 id="gateTitle">${iab?msg('เปิดลิงก์นอกแอปก่อน','Open this link in your browser'):msg('มีไอคอน Zplitz แล้วหรือยัง?','Is Zplitz on your Home Screen?')}</h1>
+        ${iab?`<p class="gate-sub">${ios?msg('แตะ ⋯ แล้วเลือกเปิดใน Safari','Tap ⋯, then choose Open in Safari.'):msg('แตะ ⋮ แล้วเลือกเปิดในเบราว์เซอร์','Tap ⋮, then choose Open in browser.')}</p>`:''}
+      </div>
+      <div class="gate-actions">${iab?`
+        ${iab==='LINE'?'<button class="gate-button" type="button" id="zJoinGoBrowser"></button>':''}
+      `:`
+        <button class="gate-button" type="button" id="zJoinInstallNew">${msg('ยังไม่มี · ดูวิธีเพิ่มไอคอน','Not yet · Show installation steps')}</button>
+        <button class="gate-link" type="button" id="zJoinExisting">${msg('มีไอคอนแล้ว','I already have the icon')}</button>
+        ${zJoinLandingChoice==='existing'?`
+          <label class="gate-help" for="zJoinCopyField">${msg('เปิด Zplitz จากไอคอนเดิม แล้ววางโค้ดในช่องเข้าทริป','Open Zplitz from its icon, then paste the code into Join trip.')}</label>
+          <input id="zJoinCopyField" class="input-themed rounded-lg text-center py-2" readonly inputmode="none" value="${code}">
+          <button class="gate-button" type="button" id="zJoinCopyCode">${msg('คัดลอกโค้ด','Copy code')}</button>`:''}
+      `}
+      <p id="gateMsg" class="gate-msg" role="status"></p></div></div>`;
+    paintLangSwitch();
+    const ext=document.getElementById('zJoinGoBrowser');
+    if(ext){ext.textContent=msg('เปิดในเบราว์เซอร์','Open in browser');ext.onclick=()=>{
+      location.assign(zInviteShareUrl(code));
+      const status=document.getElementById('gateMsg');if(status)status.textContent=msg('ถ้ายังอยู่ใน LINE ให้ใช้เมนู ⋯ ด้านบน','If still in LINE, use the ⋯ menu.');
+    };}
+    const install=document.getElementById('zJoinInstallNew');
+    if(install)install.onclick=()=>{zJoinLandingChoice='new';zInstallInviteCookie(code);renderInstallGate();};
+    const existing=document.getElementById('zJoinExisting');
+    if(existing)existing.onclick=()=>{zJoinLandingChoice='existing';zInstallInviteCookie(null);renderInstallGate();document.getElementById('zJoinCopyCode')?.focus();};
+    const cp=document.getElementById('zJoinCopyCode');
+    if(cp)cp.onclick=()=>void zCopyLinkedInviteCode(code,'zJoinCopyField','gateMsg');
+    return true;
+  }
+  async function zCopyLinkedInviteCode(code,fieldId,statusId){
+    try{
+      await navigator.clipboard.writeText(code);
+      const status=document.getElementById(statusId);
+      if(status)status.textContent=zchatCopy('คัดลอกโค้ดแล้ว','Code copied');
+    }catch(_){
+      const field=document.getElementById(fieldId);field?.focus();field?.select();
+    }
+  }
+  function zInstallJoinCode(){
+    if(!isStandalone() && isMobileDevice())return null;
+    const fromLink=zInviteCodeFromHash();
+    if(fromLink){try{history.replaceState(history.state,'',location.pathname+location.search);}catch(_){}}
+    return fromLink||(isStandalone()?zReadInstallInvite():null);
+  }
+  async function zEnterLinkedTrip(code){
+    try{
+      await FB.prepareLinkedInvite();
+      const uid=zphotoAuthUid();
+      if(!uid)throw zphotoFailure('auth');
+      const grant=await tripInviteRequest('invite-code','inviteJoin',{secret:code});
+      if(grant.joined!==true || typeof grant.trip!=='string' || !/^[A-Za-z0-9_-]{1,80}$/.test(grant.trip))
+        throw zphotoFailure('unavailable');
+      const target=await FB.inviteTrip(grant.trip);
+      if(!target || uid!==zphotoAuthUid() || grant.version!==(target.screenPin?.salt||null))throw zphotoFailure('unavailable');
+      if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
+      cacheTripInvite(target.id,uid,grant.version,code);
+      rememberMyTrip(target.id);
+      zInstallInviteCookie(null);
+      await loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true});
+    }catch(error){
+      if(error?.code==='invite')zInstallInviteCookie(null);
+      await loadInitialData(null,{firstScreenTrip:true});
+      showToast(inviteJoinErrorText(error),'error');
+    }
+  }
+
   function showInstallGate() {
     const sp = document.getElementById('splashScreen');
     if (sp) sp.remove();
@@ -7195,6 +7298,7 @@
   }
 
   function renderInstallGate() {
+    if(zPaintJoinLanding())return;
     let el = document.getElementById('installGate');
     if (!el) {
       el = document.createElement('main');
@@ -7255,6 +7359,15 @@
         + `<p class="gate-after">${openIcon}</p>`;
     }
 
+    if(zJoinLandingChoice==='new' && zInviteCodeFromHash() && !iab){
+      const code=zInviteCodeFromHash();
+      body+=`<div class="gate-actions gate-after">
+        <label class="gate-help" for="zJoinFallbackField">${en?'If the icon does not open the trip, use this code.':'ถ้าเปิดจากไอคอนแล้วไม่เข้าทริป ให้ใช้โค้ดนี้'}</label>
+        <input class="input-themed rounded-lg text-center py-2" id="zJoinFallbackField" readonly inputmode="none" value="${code}">
+        ${btn('zJoinFallbackCopy',en?'Copy code':'คัดลอกโค้ด',false)}
+        <p id="gateMsg" class="gate-msg" role="status"></p>
+      </div>`;
+    }
     el.innerHTML = `<div class="gate-wrap">
       <div class="gate-top">
         <div class="gate-brand"><img src="icon-192.png" alt="" width="40" height="40" onerror="this.style.display='none'"><span>Zplitz</span></div>
@@ -7280,6 +7393,8 @@
         ta.remove();
       }
     };
+    const fall=document.getElementById('zJoinFallbackCopy');
+    if(fall)fall.onclick=()=>void zCopyLinkedInviteCode(zInviteCodeFromHash(),'zJoinFallbackField','gateMsg');
     const ins = document.getElementById('gateInstall');
     if (ins) ins.onclick = async () => {
       const ev = window._deferredInstall; if (!ev) return;
@@ -9909,6 +10024,7 @@ function settlementRowsSignature(rows) {
     }
     return { call, onRemoteChange, noteTripApplied, requestTripRefresh,
       computeSettlements, tripChatRef, writeTripChat, writeTripChatPhotoOnce, readTripChatPhotoDraft, readTripChatPage,
+      prepareLinkedInvite: online,
       async inviteTrip(id){
         await online();
         if(!knownTripId(id))return null;
@@ -23969,6 +24085,15 @@ function settlementRowsSignature(rows) {
   let sharingZplitzLink = false;
   async function shareZplitzLink() {
     if (sharingZplitzLink) return;
+    const entry=settingsInvite, trip=settingsInviteTrip();
+    const url=validSettingsInvite(entry)&&entry.state==='ready'&&!entry.checking?zInviteShareUrl(entry.code):null;
+    if(!url||!trip){
+      return showToast(zchatCopy('รอให้โค้ดเชิญพร้อมก่อนแชร์','Wait for the invite code before sharing.'),'info');
+    }
+    const name=String(trip.name||'').trim().replace(/\s+/g,' ');
+    const text=zchatCopy(
+      '✈️ '+(name?'มาเข้าทริป'+name+'ใน Zplitz กัน!':'มาเข้าทริปใน Zplitz กัน!')+'\n\nแตะลิงก์เพื่อเข้าทริป 👇\n'+url,
+      '✈️ '+(name?'Join '+name+' on Zplitz!':'Join my trip on Zplitz!')+'\n\nTap the link to join 👇\n'+url);
     const fallback = document.getElementById('settingsShareFallback');
     const field = document.getElementById('settingsShareLink');
     sharingZplitzLink = true;
@@ -23976,19 +24101,19 @@ function settlementRowsSignature(rows) {
       if (fallback) fallback.hidden = true;
       if (typeof navigator.share === 'function') {
         try {
-          await navigator.share({ title: 'Zplitz', url: ZPLITZ_PUBLIC_SHARE_URL });
+          await navigator.share({text});
           return;
         } catch (error) { if (error?.name === 'AbortError') return; }
       }
       if (typeof navigator.clipboard?.writeText === 'function') {
         try {
-          await navigator.clipboard.writeText(ZPLITZ_PUBLIC_SHARE_URL);
+          await navigator.clipboard.writeText(text);
           showToast(t('settings_share_copied'), 'success');
           return;
         } catch {}
       }
       if (fallback && field) {
-        field.value = ZPLITZ_PUBLIC_SHARE_URL;
+        field.value = text;
         fallback.hidden = false;
         field.focus({preventScroll:true});
         field.select();
@@ -25476,7 +25601,7 @@ function settlementRowsSignature(rows) {
     window.lucide ||= {createIcons(){}};
     applyLang();
     // มือถือที่ไม่ได้เปิดจากไอคอนบนหน้าจอโฮม → ขึ้นหน้าวิธีติดตั้ง และไม่โหลดแอป
-    if (needsInstallGate()) { showInstallGate(); return; }
+    if ((zInviteCodeFromHash() && isMobileDevice() && !isStandalone()) || needsInstallGate()) { showInstallGate(); return; }
     void zpicCacheSession(true);
     if(zphotoEndpoint)zpicCacheScheduleSweep();
     updateDeadLetterUI(); // แสดงปุ่ม "รายการ sync ไม่สำเร็จ" ถ้ามีค้างจากครั้งก่อน
@@ -25550,7 +25675,9 @@ function settlementRowsSignature(rows) {
       return loadInitialData(id,{skipSkeletons:true,silent:true,liveMode:incremental?'live-delta':'live-verify'});
     });
     window._splashStartTime = Date.now();
-    loadInitialData(null,{firstScreenTrip:true});
+    const linkedInvite=zInstallJoinCode();
+    if(linkedInvite)void zEnterLinkedTrip(linkedInvite);
+    else loadInitialData(null,{firstScreenTrip:true});
     // Safety: ถ้าโหลด > 15 วินาที ให้ซ่อน splash อยู่ดี (กันค้าง)
     setTimeout(() => hideSplashScreen(), 15000);
 
