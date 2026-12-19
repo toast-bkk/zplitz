@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.66">
+  <meta name="zplitz-build" content="v4.70.67">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2159,13 +2159,17 @@
     html.zp-ios-home:has(#onboarding.show.ob-trip-screen) { color-scheme:light; }
     html.zp-ios-home.dark:has(#onboarding.show.ob-trip-screen) { color-scheme:dark; }
     html.zp-ios-home:has(#splashScreen:not(.fade-out), #onboarding.show.ob-trip-screen) body { transition-property:color; }
+    /* Match the main app's top edge: an opaque sticky strip, not a fixed
+       full-screen layer competing for iOS's edge-color sampling. */
     #obWelcomeTopEdge { display:none; }
-    /* A small opaque top layer, like the main header, gives WebKit an edge
-       color to sample without reloading the page or shifting the welcome UI. */
-    html.zp-ios-home:has(#onboarding.show.ob-trip-screen .ob-first-welcome):not(:has(#tripPickerUpdateBanner:not(.hidden))) #obWelcomeTopEdge {
-      display:block; position:fixed; top:0; inset-inline:0;
-      height:max(24px,env(safe-area-inset-top,0px)); z-index:81;
-      background-color:var(--ios-app-chrome); pointer-events:none;
+    html.zp-ios-home #onboarding.show.ob-trip-screen { position:absolute; }
+    html.zp-ios-home:has(#onboarding.show.ob-trip-screen) body { margin:0; }
+    html.zp-ios-home #tripPickerUpdateBanner { position:sticky; top:0; z-index:1; }
+    html.zp-ios-home:has(#onboarding.show.ob-trip-screen):not(:has(#tripPickerUpdateBanner:not(.hidden))) #obWelcomeTopEdge {
+      --ob-edge-height:calc(32px + env(safe-area-inset-top,0px));
+      display:block; position:sticky; top:0; flex:none;
+      height:var(--ob-edge-height); margin-bottom:calc(-1 * var(--ob-edge-height));
+      z-index:81; background-color:var(--ios-app-chrome); pointer-events:none;
     }
     .ob-skip {
       position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 2;
@@ -4858,6 +4862,7 @@
   </style>
 </head>
 <body>
+<div id="obWelcomeTopEdge" aria-hidden="true"></div>
 
 <div id="screenPinGate" role="dialog" aria-modal="true" aria-labelledby="screenPinTitle" hidden>
   <section class="sp-panel">
@@ -4976,7 +4981,6 @@
   </div>
 </div>
 
-<div id="obWelcomeTopEdge" aria-hidden="true"></div>
 <dialog id="zGuide" aria-labelledby="zGuideTitle"></dialog>
 <dialog id="zFirstTripGuide" aria-labelledby="zFirstTripTitle" aria-describedby="zFirstTripHint"></dialog>
 
@@ -7989,6 +7993,7 @@
     setTimeout(() => {
       ob.classList.remove('show', 'ob-trip-screen');
       ob.setAttribute('aria-hidden', 'true');
+      syncAppThemeColor();
       ob.style.opacity = '';
       ob.style.transition = '';
       maybePromptFirstTripName();
@@ -8302,8 +8307,11 @@
       meta.name = 'theme-color';
       document.head.appendChild(meta);
     }
-    const color = root.classList.contains('zp-ios-home')
-      ? getComputedStyle(root).backgroundColor : (dark ? '#161412' : '#faf7f2');
+    const iosHome = root.classList.contains('zp-ios-home');
+    const updateEdge = iosHome
+      ? document.querySelector('#onboarding.show.ob-trip-screen #tripPickerUpdateBanner:not(.hidden)') : null;
+    const color = iosHome
+      ? getComputedStyle(updateEdge || root).backgroundColor : (dark ? '#161412' : '#faf7f2');
     if (meta.content !== color) meta.content = color;
   }
 
@@ -24342,6 +24350,7 @@ function settlementRowsSignature(rows) {
     const visible=!!source&&!source.classList.contains('hidden')&&OB_SLIDES[_obIndex]?.type==='trip';
     if(visible&&!picker.firstElementChild)picker.replaceChildren(...[...source.children].map(el=>el.cloneNode(true)));
     picker.classList.toggle('hidden',!visible);
+    if(document.documentElement.classList.contains('zp-ios-home'))syncAppThemeColor();
   }
   function showUpdateBanner() {
     const b = document.getElementById('updateBanner');
