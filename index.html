@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.65">
+  <meta name="zplitz-build" content="v4.70.66">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -2159,6 +2159,14 @@
     html.zp-ios-home:has(#onboarding.show.ob-trip-screen) { color-scheme:light; }
     html.zp-ios-home.dark:has(#onboarding.show.ob-trip-screen) { color-scheme:dark; }
     html.zp-ios-home:has(#splashScreen:not(.fade-out), #onboarding.show.ob-trip-screen) body { transition-property:color; }
+    #obWelcomeTopEdge { display:none; }
+    /* A small opaque top layer, like the main header, gives WebKit an edge
+       color to sample without reloading the page or shifting the welcome UI. */
+    html.zp-ios-home:has(#onboarding.show.ob-trip-screen .ob-first-welcome):not(:has(#tripPickerUpdateBanner:not(.hidden))) #obWelcomeTopEdge {
+      display:block; position:fixed; top:0; inset-inline:0;
+      height:max(24px,env(safe-area-inset-top,0px)); z-index:81;
+      background-color:var(--ios-app-chrome); pointer-events:none;
+    }
     .ob-skip {
       position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 2;
       padding: 6px 14px; border-radius: 999px;
@@ -4968,6 +4976,7 @@
   </div>
 </div>
 
+<div id="obWelcomeTopEdge" aria-hidden="true"></div>
 <dialog id="zGuide" aria-labelledby="zGuideTitle"></dialog>
 <dialog id="zFirstTripGuide" aria-labelledby="zFirstTripTitle" aria-describedby="zFirstTripHint"></dialog>
 
@@ -7103,22 +7112,15 @@
     dialog.showModal();
   }
 
-  let obThemeReloadPending=false;
   function obWelcomePref(kind) {
-    if(kind==='lang')obSetLang(getLang()==='en'?'th':'en');
-    else if(kind==='theme'){
-      if(obThemeReloadPending)return;
-      obSetTheme(getResolvedTheme()==='dark'?'light':'dark');
-      // In an installed iOS app the native status bar can keep its launch
-      // tint after a live theme change. Repaint from boot only on a clean welcome.
-      if(document.documentElement.classList.contains('zp-ios-home') &&
-        document.querySelector('#onboarding.show .ob-first-welcome') &&
-        !appState.activeTripId && !zLinkedInviteBusy && !obTripOptions().length &&
-        !window.__zplitzHasUnsentPhoto?.() && (navigator.serviceWorker?.controller || isOnline())){
-        obThemeReloadPending=true;
-        location.reload();
-        return;
-      }
+    if(kind==='lang'){
+      obSetLang(getLang()==='en'?'th':'en');
+    }else if(kind==='theme'){
+      // Same in-place theme application as the app header. The two welcome
+      // icons are styled from the root theme, so keep the slide and its focus.
+      const next=getResolvedTheme()==='dark'?'light':'dark';
+      localStorage.setItem('trip_theme',next);
+      applyTheme(next);
     }else return;
     document.querySelector('.ob-welcome-prefs [data-ob-pref="'+kind+'"]')?.focus({preventScroll:true});
   }
