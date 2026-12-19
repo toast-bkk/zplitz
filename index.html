@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.56">
+  <meta name="zplitz-build" content="v4.70.57">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -3158,11 +3158,13 @@
     #installGate .z-join-copy-panel[hidden] { display: none; }
     #installGate .z-join-copy-panel input { width: 100%; min-height: 44px; font-size: 18px; font-weight: 800; letter-spacing: .13em; }
     #installGate .z-join-guide-toggle {
-      display: flex; align-items: center; justify-content: center;
-      min-height: 48px; border-radius: 11px; cursor: pointer;
-      border: 1px solid var(--border); color: var(--text); padding: 8px 12px;
-      font-size: 14px; font-weight: 700;
+      display: flex; width: fit-content; align-items: center; justify-content: flex-start;
+      gap: 8px; min-height: 44px; border-radius: 8px; cursor: pointer; list-style: none;
+      color: var(--text-2); padding: 4px 10px 4px 2px; font-size: 13px; font-weight: 600;
     }
+    #installGate .z-join-guide-toggle::-webkit-details-marker { display: none; }
+    #installGate .z-join-guide-toggle svg { width: 12px; height: 12px; flex: none; }
+    #installGate .z-join-guide-copy[open] .z-join-guide-toggle svg { transform: rotate(90deg); }
     #installGate .z-join-guide-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     #installGate .z-join-guide-copy[open] .z-join-guide-toggle { margin-bottom: 8px; }
 
@@ -7414,9 +7416,9 @@
       </div>`;
     } else if (ios) {
       body = steps(
-        step(1, en ? `Tap <b>Share</b> ${shareIcon} (in the ≡ menu if hidden).` : `แตะ <b>แชร์</b> ${shareIcon} (อยู่ในเมนู ≡ ถ้าไม่เห็น)`) +
+        step(1, en ? `Tap <b>${shareIcon} Share</b> (in the ≡ menu if hidden).` : `แตะ <b>${shareIcon} แชร์</b> (อยู่ในเมนู ≡ ถ้าไม่เห็น)`) +
         step(2, en ? `Scroll down and choose <b>${addHomeIcon} Add to Home Screen</b>.` : `เลื่อนลงแล้วเลือก <b>${addHomeIcon} เพิ่มไปยังหน้าจอโฮม</b>`) +
-        step(3, en ? 'Turn on <b>Open as Web App</b> if shown, then tap <b>Add</b>.' : 'เปิดสวิตช์ <b>เปิดเป็นแอปหน้าเว็บ</b> ถ้ามี แล้วแตะ <b>เพิ่ม</b>')
+        step(3, en ? 'Turn on <b>Open as Web App</b>, then tap <b>Add</b>.' : 'เปิดสวิตช์ <b>เปิดเป็นแอปหน้าเว็บ</b> แล้วแตะ <b>เพิ่ม</b>')
       ) + `<p class="gate-after">${openIcon}</p>`;
     } else {
       const manual = steps(
@@ -7434,7 +7436,7 @@
       const code=zInviteCodeFromHash();
       body+=`<div class="gate-actions z-join-dock">
         <details class="z-join-guide-copy">
-          <summary class="z-join-guide-toggle">${en?'Didn’t open the trip?':'เปิดแล้วไม่เข้าทริป?'}</summary>
+          <summary class="z-join-guide-toggle"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg><span>${en?'Didn’t open the trip?':'เปิดแล้วไม่เข้าทริป?'}</span></summary>
           <div class="z-join-copy-panel">
             <label class="gate-help" for="zJoinFallbackField">${en?'Use this code in Join trip.':'ใช้โค้ดนี้ในช่องเข้าทริป'}</label>
             <input class="input-themed rounded-lg text-center py-2" id="zJoinFallbackField" readonly inputmode="none" value="${code}">
