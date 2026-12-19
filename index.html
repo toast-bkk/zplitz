@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.71">
+  <meta name="zplitz-build" content="v4.70.72">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4947,6 +4947,8 @@
           </div>
           <span id="ownerInlineStage" class="owner-inline-stage"></span>
         </div>
+        <p id="ownerInlineDetailStatus" class="owner-inline-soft" role="status" hidden></p>
+        <button type="button" id="ownerInlineRetryDetail" hidden>โหลดรายละเอียดอีกครั้ง</button>
         <dl class="owner-inline-stats">
           <div><dt>สมาชิก</dt><dd id="ownerInlinePeople"></dd></div>
           <div><dt>รายการ</dt><dd id="ownerInlineExpenses"></dd></div>
@@ -11532,7 +11534,7 @@ function settlementRowsSignature(rows) {
   }
   function zOwnerCurrent(state){return !!state&&zOwnerUi===state&&zOwnerEl('ownerInApp').open&&state.uid===zOwnerUID();}
   function zOwnerError(code){return Object.assign(Error('Owner Device API'),{code});}
-  async function zOwnerRequest(state,action,args={}){
+  async function zOwnerRequest(state,action,args={},readSignal=null){
     if(!zOwnerCurrent(state)||!isOnline())throw zOwnerError('offline');
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(zOwnerDeviceEndpoint))
       throw zOwnerError('not-configured');
@@ -11548,10 +11550,11 @@ function settlementRowsSignature(rows) {
       purge:'กำลังลบทริปถาวร',
     }[action];
     const step=action==='status'?'ขั้นที่ 1 จาก 2':action==='list'&&state.loadingAction==='status'?'ขั้นที่ 2 จาก 2':'';
-    zOwnerProgress(state,stage,step);state.loadingAction=action;
+    if(!readSignal){zOwnerProgress(state,stage,step);state.loadingAction=action;}
     const pending=new AbortController();
     const stop=()=>pending.abort();
-    if(state.controller.signal.aborted)throw zOwnerError('offline');
+    if(state.controller.signal.aborted||readSignal?.aborted)throw zOwnerError('offline');
+    readSignal?.addEventListener('abort',stop,{once:true});
     state.controller.signal.addEventListener('abort',stop,{once:true});
     let expired=false,abortToken;
     const timer=setTimeout(()=>{expired=true;stop();},15000);
@@ -11568,7 +11571,7 @@ function settlementRowsSignature(rows) {
       if(response.status===401||response.status===403)throw zOwnerError('auth');
       if(!response.ok)throw zOwnerError('unavailable');
       const value=await response.json();
-      if(!zOwnerCurrent(state))throw zOwnerError('auth');
+      if(!zOwnerCurrent(state)||pending.signal.aborted)throw zOwnerError('auth');
       if(value?.ok!==true)throw zOwnerError(value?.error||'unavailable');
       return value;
     }catch(error){
@@ -11576,6 +11579,7 @@ function settlementRowsSignature(rows) {
       throw error;
     }finally{
       clearTimeout(timer);state.controller.signal.removeEventListener('abort',stop);
+      readSignal?.removeEventListener('abort',stop);
       if(abortToken)pending.signal.removeEventListener('abort',abortToken);
     }
   }
@@ -11632,8 +11636,13 @@ function settlementRowsSignature(rows) {
     const days=Math.max(0,Math.floor((now+bangkok)/day)-Math.floor((timestamp+bangkok)/day));
     return days?'อยู่ในถังขยะ '+days+' วัน':'เข้าถังขยะวันนี้';
   }
-  function zOwnerShowDetail(state,row){
-    state.row=row;
+  function zOwnerShowDetail(state,row,phase=''){
+    // The list can paint a summary, but only server detail may authorize controls.
+    state.row=phase?null:row;
+    const status=zOwnerEl('ownerInlineDetailStatus');
+    status.hidden=!phase;
+    status.textContent=phase==='loading'?'กำลังโหลดรายละเอียด…':phase==='error'?'โหลดรายละเอียดไม่สำเร็จ':'';
+    zOwnerEl('ownerInlineRetryDetail').hidden=phase!=='error';
     zOwnerEl('ownerInlineDetail').hidden=!row;
     zOwnerEl('ownerInlineEmpty').hidden=!!row;
     zOwnerEl('ownerInlineStage').textContent=row?(row.purging?'รอลบรูปให้เสร็จ':row.inTrash?'ในถังขยะ':'กำลังใช้งาน'):'';
@@ -11651,7 +11660,7 @@ function settlementRowsSignature(rows) {
     const media=row?.media;
     zOwnerEl('ownerInlinePhotos').textContent=Number.isSafeInteger(media?.count)&&media.count>=0?media.count:'—';
     zOwnerEl('ownerInlinePhotoBytes').textContent=zOwnerFormatPhotoSize(media?.bytes);
-    zOwnerEl('ownerInlineInvite').hidden=!row||row.inTrash;
+    zOwnerEl('ownerInlineInvite').hidden=!row||row.inTrash||!!phase;
     const code=!row?.inTrash&&/^[A-Z]{3}-[A-Z]{3}$/.test(row?.invite?.code||'')?row.invite.code:'';
     zOwnerEl('ownerInlineCode').value=code;
     zOwnerEl('ownerInlineCode').hidden=zOwnerEl('ownerInlineCopy').hidden=!code;
@@ -11662,18 +11671,19 @@ function settlementRowsSignature(rows) {
       missing:'ยังไม่มีโค้ดเชิญ',unrecoverable:'โค้ดเดิมเปิดดูไม่ได้ หากต้องการให้กดรีโค้ด',unavailable:'ยังไม่พร้อมใช้โค้ดเชิญ'
     })[row?.invite?.status]||'';
     zOwnerEl('ownerInlineMove').textContent=row?.inTrash?'กู้คืนทริป':'ย้ายลงถังขยะ';
-    zOwnerEl('ownerInlineMove').hidden=!!row?.purging;
+    zOwnerEl('ownerInlineMove').hidden=!!phase||!!row?.purging;
     zOwnerEl('ownerInlinePurge').textContent=row?.purging?'ลบรูปต่อ':'ลบถาวร';
-    zOwnerEl('ownerInlinePurge').hidden=row?.inTrash!==true||!row.revision;
+    zOwnerEl('ownerInlinePurge').hidden=!!phase||row?.inTrash!==true||!row.revision;
   }
   function zOwnerButtons(state){
     const locked=state.busy||!!state.confirm;
     for(const id of ['ownerInlineActive','ownerInlineTrash','ownerInlinePairStart','ownerInlineCheck','ownerInlineRetryList',
-        'ownerInlineCopy','ownerInlineRotate','ownerInlineMove','ownerInlinePurge'])zOwnerEl(id).disabled=locked;
+        'ownerInlineCopy','ownerInlineRotate','ownerInlineMove','ownerInlinePurge','ownerInlineRetryDetail'])zOwnerEl(id).disabled=locked;
     for(const button of zOwnerEl('ownerInlineTripList').querySelectorAll('button'))button.disabled=locked;
   }
   function zOwnerShowPair(state){
     zOwnerEl('ownerInlineRetryList').hidden=true;
+    zOwnerResetReads(state);
     state.linked=false;state.lists={active:[],trash:[]};state.confirm=null;
     zOwnerShowDetail(state,null);zOwnerEl('ownerInlineTripList').replaceChildren();
     zOwnerEl('ownerInlineActiveCount').textContent=zOwnerEl('ownerInlineTrashCount').textContent='';
@@ -11718,31 +11728,127 @@ function settlementRowsSignature(rows) {
     }
     zOwnerButtons(state);
   }
-  function zOwnerChooseTrip(id){
-    void zOwnerRun(async state=>{
-      for(const button of zOwnerEl('ownerInlineTripList').querySelectorAll('button'))
-        button.setAttribute('aria-pressed',String(button.dataset.tripId===id));
-      zOwnerShowDetail(state,null);
-      if(state.linked&&state.lists[state.scope].some(row=>row.id===id)){
-        const {detail}=await zOwnerRequest(state,'detail',{id,inTrash:state.scope==='trash'});
-        if(detail?.id!==id||!!detail.inTrash!==(state.scope==='trash'))throw zOwnerError('unavailable');
-        zOwnerShowDetail(state,detail);
-        if(matchMedia('(max-width:819px)').matches)zOwnerEl('ownerInlineDetail').scrollIntoView({block:'start'});
-        zOwnerEl('ownerInlineName').focus({preventScroll:true});
+  const zOwnerDetailTTL=60000;
+  const zOwnerDetailKey=(scope,id)=>scope+':'+id;
+  const zOwnerAuthError=error=>['auth','forbidden','unlinked','not-linked','owner-only','revoked'].includes(error?.code);
+  function zOwnerResetReads(state){
+    clearTimeout(state.prefetchTimer);
+    state.prefetchTimer=null;
+    state.selection=null;
+    state.prefetch=[];
+    state.details.clear();
+    for(const job of state.reading.values())job.controller.abort();
+    state.reading.clear();
+  }
+  function zOwnerPaintSelection(state,record,phase){
+    const sel=state.selection;
+    if(!sel)return;
+    zOwnerShowDetail(state,record||sel.summary,phase);
+    zOwnerButtons(state);
+  }
+  function zOwnerStartDetail(state,job){
+    const {scope,id,key}=job;
+    const controller=new AbortController();
+    const entry={controller};
+    state.reading.set(key,entry);
+    void (async()=>{
+      try{
+        const {detail}=await zOwnerRequest(state,'detail',{id,inTrash:scope==='trash'},controller.signal);
+        if(detail?.id!==id||!!detail.inTrash!==(scope==='trash'))throw zOwnerError('unavailable');
+        if(!zOwnerCurrent(state)||!state.linked||state.reading.get(key)!==entry)return;
+        state.details.set(key,{row:detail,at:Date.now()});
+        if(state.selection?.key===key)zOwnerPaintSelection(state,detail);
+      }catch(error){
+        if(!zOwnerCurrent(state)||!state.linked||state.reading.get(key)!==entry||controller.signal.aborted)return;
+        if(zOwnerAuthError(error)){
+          zOwnerPairCode(state,null);zOwnerShowPair(state);zOwnerSay('เครื่องนี้ยังไม่มีสิทธิ์จัดการแอป');
+        }else if(state.selection?.key===key)zOwnerPaintSelection(state,null,'error');
+      }finally{
+        if(state.reading.get(key)===entry){
+          state.reading.delete(key);
+          zOwnerSchedulePrefetch(state);
+        }
       }
-      zOwnerSay('');
-    });
+    })();
+  }
+  function zOwnerSchedulePrefetch(state){
+    if(state.prefetchTimer!==null||!zOwnerCurrent(state)||!state.linked)return;
+    state.prefetchTimer=setTimeout(()=>{
+      state.prefetchTimer=null;
+      zOwnerPumpDetails(state);
+    },120);
+  }
+  function zOwnerPumpDetails(state){
+    if(!zOwnerCurrent(state)||!state.linked||state.busy||state.confirm)return;
+    const sel=state.selection;
+    if(sel?.waiting&&state.reading.size<3){
+      sel.waiting=false;
+      if(!state.reading.has(sel.key)){
+        state.prefetch=state.prefetch.filter(job=>job.key!==sel.key);
+        zOwnerStartDetail(state,sel);
+      }
+    }
+    if(document.hidden)return;
+    // Two background reads, with room for one prioritized tap.
+    while(state.reading.size<2&&state.prefetch.length){
+      const job=state.prefetch.shift();
+      if(!state.reading.has(job.key)&&!state.details.has(job.key))zOwnerStartDetail(state,job);
+    }
+  }
+  function zOwnerChooseTrip(id){
+    const state=zOwnerUi;
+    if(!zOwnerCurrent(state)||!state.linked||state.busy||state.confirm)return;
+    const scope=state.scope, row=state.lists[scope].find(row=>row.id===id);
+    if(!row)return;
+    const key=zOwnerDetailKey(scope,id), cached=state.details.get(key);
+    state.selection={id,key,scope,summary:{id,name:row.name,createdAt:row.createdAt,deletedAt:row.deletedAt,inTrash:scope==='trash'}};
+    for(const button of zOwnerEl('ownerInlineTripList').querySelectorAll('button'))
+      button.setAttribute('aria-pressed',String(button.dataset.tripId===id));
+    zOwnerSay('');
+    if(cached&&Date.now()-cached.at<zOwnerDetailTTL)zOwnerPaintSelection(state,cached.row);
+    else{
+      state.selection.waiting=!state.reading.has(key);
+      zOwnerPaintSelection(state,null,'loading');
+      zOwnerPumpDetails(state);
+    }
+    if(matchMedia('(max-width:819px)').matches)zOwnerEl('ownerInlineDetail').scrollIntoView({block:'start'});
+    zOwnerEl('ownerInlineName').focus({preventScroll:true});
   }
   async function zOwnerList(state,id=''){
+    zOwnerResetReads(state);
     const result=await zOwnerRequest(state,'list');
+    if(!Array.isArray(result.active)||!Array.isArray(result.trash))throw zOwnerError('unavailable');
     const rows=list=>Array.isArray(list)?list.filter(row=>zOwnerID.test(row?.id||'')&&typeof row.name==='string'):[];
-    state.lists={active:rows(result.active),trash:rows(result.trash)};zOwnerRenderList(state,id);
+    state.lists={active:rows(result.active),trash:rows(result.trash)};
+    zOwnerRenderList(state,id);
+    state.prefetch=['active','trash'].flatMap(scope=>state.lists[scope].map(row=>({scope,id:row.id,key:zOwnerDetailKey(scope,row.id)})));
+    zOwnerPrioritizeScope(state);
   }
-  async function zOwnerCheck(state){
+  function zOwnerPrioritizeScope(state){
+    state.prefetch.sort((a,b)=>Number(b.scope===state.scope)-Number(a.scope===state.scope));
+    zOwnerSchedulePrefetch(state);
+  }
+  async function zOwnerOpen(state){
+    zOwnerEl('ownerInlineRetryList').hidden=true;
+    try{
+      // List already enforces the same device authorization server-side.
+      await zOwnerList(state);
+    }catch(e){
+      if(!zOwnerCurrent(state))return;
+      if(!['offline','request-timeout','not-configured'].includes(e?.code))return zOwnerCheck(state,e);
+      zOwnerEl('ownerInlineRetryList').hidden=false;
+      throw e;
+    }
+    if(!zOwnerCurrent(state))return;
+    state.linked=true;zOwnerPairCode(state,null);zOwnerEl('ownerInlinePair').hidden=true;
+    zOwnerEl('ownerInlineContent').hidden=false;zOwnerSay('');
+  }
+  async function zOwnerCheck(state,listFailure=null){
     zOwnerEl('ownerInlineRetryList').hidden=true;
     const result=await zOwnerRequest(state,'status');
     if(result.linked!==true){zOwnerShowPair(state);zOwnerSay(state.pairExpires?'รอการยืนยันจาก Google':'เครื่องนี้ยังไม่ได้เชื่อม');return;}
     state.linked=true;zOwnerPairCode(state,null);zOwnerEl('ownerInlinePair').hidden=true;
+    if(listFailure){zOwnerEl('ownerInlineRetryList').hidden=false;throw zOwnerAuthError(listFailure)?zOwnerError('unavailable'):listFailure;}
     try{await zOwnerList(state);}catch(e){if(zOwnerCurrent(state))zOwnerEl('ownerInlineRetryList').hidden=false;throw e;}
     zOwnerEl('ownerInlineContent').hidden=false;zOwnerSay('');
   }
@@ -11769,7 +11875,7 @@ function settlementRowsSignature(rows) {
     try{await fn(state);}
     catch(err){
       if(!zOwnerCurrent(state))return;
-      if(['auth','forbidden','unlinked','not-linked','owner-only','revoked'].includes(err?.code)){
+      if(zOwnerAuthError(err)){
         zOwnerPairCode(state,null);zOwnerShowPair(state);zOwnerSay('เครื่องนี้ยังไม่มีสิทธิ์จัดการแอป');
       }else{
         const message=({
@@ -11786,7 +11892,7 @@ function settlementRowsSignature(rows) {
       }
     }finally{if(zOwnerCurrent(state)){
       state.busy=false;state.showProgress=false;state.loadingAction='';
-      zOwnerClearProgress();zOwnerButtons(state);
+      zOwnerClearProgress();zOwnerButtons(state);zOwnerSchedulePrefetch(state);
     }}
   }
   function zOwnerConfirm(state,title,text,label,fn,destructive=false){
@@ -11810,7 +11916,7 @@ function settlementRowsSignature(rows) {
   function showZplitzAdminPanel(){
     const modal=zOwnerEl('ownerInApp');
     if(!modal||modal.open)return;
-    const state=zOwnerUi={uid:zOwnerUID(),controller:new AbortController(),scope:'active',lists:{active:[],trash:[]},busy:false,linked:false,row:null,confirm:null};
+    const state=zOwnerUi={uid:zOwnerUID(),controller:new AbortController(),scope:'active',lists:{active:[],trash:[]},busy:false,linked:false,row:null,confirm:null,selection:null,prefetch:[],prefetchTimer:null,reading:new Map(),details:new Map()};
     modal.showModal();zOwnerEl('ownerInAppTitle').focus();
     try {
       state.unsubscribe=firebase.auth().onAuthStateChanged?.(user=>{
@@ -11818,7 +11924,7 @@ function settlementRowsSignature(rows) {
       });
     }catch(_){}
     if(!state.uid||!isOnline()){zOwnerSay('ต่ออินเทอร์เน็ตเพื่อจัดการแอป');return;}
-    void zOwnerRun(zOwnerCheck);
+    void zOwnerRun(zOwnerOpen);
   }
   function zOwnerWireUi(){
     const modal=zOwnerEl('ownerInApp');
@@ -11828,13 +11934,15 @@ function settlementRowsSignature(rows) {
     addEventListener('offline',close);
     const onReturn=()=>{
       const state=zOwnerUi;
-      if(!zOwnerCurrent(state)||document.hidden||!state.pairExpires)return;
-      void zOwnerRun(zOwnerCheck,true);
+      if(!zOwnerCurrent(state)||document.hidden)return;
+      if(state.linked)zOwnerSchedulePrefetch(state);
+      else if(state.pairExpires)void zOwnerRun(zOwnerCheck,true);
     };
     addEventListener('focus',onReturn);
     document.addEventListener('visibilitychange',onReturn);
     zOwnerEl('ownerInlineCheck').onclick=()=>void zOwnerRun(zOwnerCheck);
-    zOwnerEl('ownerInlineRetryList').onclick=()=>void zOwnerRun(zOwnerCheck);
+    zOwnerEl('ownerInlineRetryList').onclick=()=>void zOwnerRun(zOwnerOpen);
+    zOwnerEl('ownerInlineRetryDetail').onclick=()=>{const id=zOwnerUi?.selection?.id;if(id)zOwnerChooseTrip(id);};
     zOwnerEl('ownerInlinePairStart').onclick=()=>void zOwnerRun(async state=>{
       if(state.linked)return;
       const pair=await zOwnerRequest(state,'pairStart');
@@ -11845,7 +11953,7 @@ function settlementRowsSignature(rows) {
       zOwnerEl(id).onclick=()=>{
         const state=zOwnerUi;
         if(!zOwnerCurrent(state)||!state.linked||state.busy||state.confirm||state.scope===scope)return;
-        state.scope=scope;zOwnerShowDetail(state,null);zOwnerRenderList(state);zOwnerSay('');
+        state.scope=scope;state.selection=null;zOwnerShowDetail(state,null);zOwnerRenderList(state);zOwnerSay('');zOwnerPrioritizeScope(state);
       };
     zOwnerEl('ownerInlineCopy').onclick=async()=>{
       const state=zOwnerUi, input=zOwnerEl('ownerInlineCode');
@@ -11861,7 +11969,9 @@ function settlementRowsSignature(rows) {
         'โค้ดเดิมจะใช้เข้าทริปไม่ได้ แต่สมาชิกเดิมยังอยู่',isNew?'สร้างโค้ด':'รีโค้ด',async()=>{
         const {invite}=await zOwnerRequest(state,'rotate',{id:row.id,expectedRevision:row.invite.revision});
         if(!invite)throw zOwnerError('unavailable');
-        zOwnerShowDetail(state,{...row,invite});zOwnerSay('อัปเดตโค้ดเชิญแล้ว');
+        const detail={...row,invite};
+        state.details.set(zOwnerDetailKey('active',row.id),{row:detail,at:Date.now()});
+        zOwnerShowDetail(state,detail);zOwnerSay('อัปเดตโค้ดเชิญแล้ว');
       });
     };
     zOwnerEl('ownerInlineMove').onclick=()=>{
