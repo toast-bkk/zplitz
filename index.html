@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.64">
+  <meta name="zplitz-build" content="v4.70.65">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -7810,7 +7810,7 @@
           ${deletedTripDate(x.deletedAt,isEnP)?`<div class="text-[11px] text-soft">${isEnP?'Deleted':'ลบเมื่อ'} ${escapeHtml(deletedTripDate(x.deletedAt,isEnP))}</div>`:''}
         </div>
         <button onclick="restoreTrashedTrip('${x.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${isEnP ? 'Restore' : 'กู้คืน'}</button>
-        <button onclick="purgeTrashedTrip('${x.id}')" aria-label="${isEnP ? 'Delete permanently' : 'ลบถาวร'}" class="p-2 rounded-lg danger-bg-soft shrink-0"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button>
+        <button onclick="purgeTrashedTrip('${x.id}')" aria-label="${isEnP ? 'Delete trip from trash' : 'ลบทริปออกจากถังขยะ'}" class="p-2 rounded-lg danger-bg-soft shrink-0"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button>
       </div>`).join('');
     box.innerHTML = rows + `
       <button type="button" onclick="openTripInvite()" class="w-full flex items-center justify-center gap-2 p-3 rounded-xl surface-2 border border-themed font-semibold text-main">
@@ -13211,7 +13211,7 @@ function settlementRowsSignature(rows) {
     const id=String(item?.id||''), en=getLang()==='en';
     if(zUserTrashPending.has(id))return;
     if(!/^zt_[a-f0-9]{32}$/.test(id)){
-      showToast(en?'Admin can manage the trash for this older trip.':'ทริปเก่านี้ให้ Admin จัดการจากถังขยะครับ','info');
+      showToast(en?'This older trip cannot be deleted from here.':'ลบทริปเก่านี้จากหน้านี้ไม่ได้','info');
       return;
     }
     if(!isOnline()){showToast(en?'Connect to the internet and try again.':'ต่ออินเทอร์เน็ตแล้วลองอีกครั้ง','info');return;}
@@ -13232,11 +13232,11 @@ function settlementRowsSignature(rows) {
       appState.trash=(appState.trash||[]).filter(r=>String(r.id)!==id);
       updateAllUI();
       if(typeof renderObTripPicker==='function')renderObTripPicker();
-      showToast(en?'Moved to Admin trash':'ย้ายไปถังขยะ Admin แล้ว','success');
+      showToast(en?'Trip deleted':'ลบทริปแล้ว','success');
     }catch(error){
       const rights=['trip-owner-only','trip-member-only'].includes(error?.code);
-      showToast(rights?(en?'Only verified members of this trip can do this.':'ย้ายได้เฉพาะคนที่ยืนยันสิทธิ์เข้าทริปนี้แล้ว'):
-        (en?'Transfer not confirmed. Refresh the trash or try again.':'ยังยืนยันการย้ายไม่ได้ โหลดถังขยะใหม่หรือลองอีกครั้ง'),'error');
+      showToast(rights?(en?'Only verified members of this trip can do this.':'ลบได้เฉพาะคนที่ยืนยันสิทธิ์เข้าทริปนี้แล้ว'):
+        (en?'Could not confirm deletion. Refresh the trash or try again.':'ยังยืนยันการลบไม่ได้ โหลดถังขยะใหม่หรือลองอีกครั้ง'),'error');
     }finally{clearTimeout(timer);zUserTrashPending.delete(id);}
   }
   function purgeTrashedTrip(id) {
@@ -13244,10 +13244,10 @@ function settlementRowsSignature(rows) {
     const item=(appState?.trash||[]).find(x=>String(x.id)===String(id));
     if(!item)return;
     askChoice({
-      icon:'🗑️',title:en?'Move to Admin trash?':'ย้ายไปถังขยะ Admin?',
-      msg:'“'+item.name+'” '+(en?'will disappear from your trash. Admin can still restore the trip with its photos.':'จะหายจากถังขยะของคุณ แต่ Admin ยังกู้คืนทริปพร้อมรูปได้'),
+      icon:'🗑️',title:en?'Delete trip?':'ลบทริป?',
+      msg:'“'+item.name+'” '+(en?'will be removed from your trash. You won’t be able to restore it from here.':'จะถูกลบออกจากถังขยะ และคุณจะกู้คืนจากหน้านี้ไม่ได้'),
       buttons:[
-        {label:en?'Move to Admin trash':'ยืนยันย้ายไปถังขยะ Admin',kind:'danger',onClick:()=>void submitTripToAdminTrash(item)},
+        {label:en?'Delete trip':'ยืนยันลบทริป',kind:'danger',onClick:()=>void submitTripToAdminTrash(item)},
         {label:en?'Cancel':'ยกเลิก',kind:'plain'}
       ]
     });
