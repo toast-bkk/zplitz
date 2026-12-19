@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.60">
+  <meta name="zplitz-build" content="v4.70.61">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -3174,20 +3174,18 @@
 
     #installGate .z-join-tour {
       display: flex; flex: 1 0 auto; flex-direction: column; justify-content: center;
-      gap: 4px; margin-block: 14px 4px; min-width: 0;
+      margin-block: 14px 0; min-width: 0;
     }
     #installGate .z-join-tour-track {
       display: flex; width: 100%; overflow-x: auto; scroll-snap-type: x mandatory;
       scrollbar-width: none; overscroll-behavior-inline: contain;
-      border-radius: 19px; outline-offset: 3px;
+      outline-offset: -3px;
     }
     #installGate .z-join-tour-track::-webkit-scrollbar { display: none; }
     #installGate .z-join-tour-slide {
       box-sizing: border-box; flex: 0 0 100%; min-width: 0; scroll-snap-align: start;
       min-height: 158px; display: flex; flex-direction: column; align-items: center; justify-content: center;
       padding: clamp(12px, 3.5vw, 20px); text-align: center;
-      background: color-mix(in srgb, var(--primary) 7%, var(--surface));
-      border: 1px solid var(--border); border-radius: 19px;
     }
     #installGate .z-join-tour-icon {
       display: grid; place-items: center; width: 38px; height: 38px;
@@ -3204,7 +3202,7 @@
     #installGate .z-join-tour-dots button { width: clamp(23px, 7vw, 30px); }
     #installGate .z-join-tour-dots span { display: block; width: 7px; height: 7px; border-radius: 8px; background: var(--text-2); opacity: .5; }
     #installGate .z-join-tour-dots [aria-current="true"] span { width: 18px; background: var(--primary); opacity: 1; }
-    #installGate .z-join-entry:has(.z-join-tour) .gate-intro { padding-top: 2px; }
+    #installGate .z-join-entry:has(.z-join-tour-controls) .gate-intro { margin-top: 0; padding-top: 0; }
     @media(max-height: 610px) {
       #installGate .z-join-tour { margin-block: 8px 0; }
       #installGate .z-join-tour-slide { min-height: 125px; padding-block: 8px; }
@@ -7324,13 +7322,16 @@
           <h2>${escapeHtml(t(step.t))}</h2><p>${escapeHtml(t(step.d))}</p>
         </article>`).join('')}
       </div>
-      <div class="z-join-tour-controls">
+    </section>`;
+  }
+  function zJoinTourControlsMarkup(en){
+    return `<div class="z-join-tour-controls">
         <button type="button" class="z-join-tour-arrow" data-tour-step="-1" aria-controls="zJoinTourTrack" aria-label="${en?'Previous feature':'ฟีเจอร์ก่อนหน้า'}"><span aria-hidden="true">‹</span></button>
         <div class="z-join-tour-dots">
           ${OB_BASE.map((step,i)=>`<button type="button" data-tour-index="${i}" aria-controls="zJoinTourTrack" aria-label="${escapeHtml(t(step.t))}"><span aria-hidden="true"></span></button>`).join('')}
         </div>
         <button type="button" class="z-join-tour-arrow" data-tour-step="1" aria-controls="zJoinTourTrack" aria-label="${en?'Next feature':'ฟีเจอร์ถัดไป'}"><span aria-hidden="true">›</span></button>
-      </div></section>`;
+      </div>`;
   }
   function zWireJoinTour(root){
     const track=root.querySelector('#zJoinTourTrack');
@@ -7378,7 +7379,7 @@
       <span class="z-join-symbol">${symbol}</span><span><strong>${label}</strong><small>${desc}</small></span>${arrow}</button>`;
     el.innerHTML=`<div class="gate-wrap z-join-layout z-join-entry">
       <div class="gate-top"><div class="gate-brand"><img src="icon-192.png" alt="" width="40" height="40"><span>Zplitz</span></div>${langSwitchHTML()}</div>
-      ${iab?'':zJoinTourMarkup(en)}
+      ${iab?'':zJoinTourMarkup(en)+zJoinTourControlsMarkup(en)}
       <div class="gate-intro">
         <h1 id="gateTitle">${iab?msg('เปิดลิงก์นอกแอปก่อน','Open this link in your browser'):msg('เข้าทริปใน Zplitz','Join a trip in Zplitz')}</h1>
         ${iab?`<p class="gate-sub">${ios?msg('แตะ ⋯ แล้วเลือกเปิดใน Safari','Tap ⋯, then choose Open in Safari.'):msg('แตะ ⋮ แล้วเลือกเปิดในเบราว์เซอร์','Tap ⋮, then choose Open in browser.')}</p>`:`<p class="gate-sub">${msg('มีไอคอน Zplitz บนหน้าจอโฮมแล้วหรือยัง?','Is Zplitz on your Home Screen?')}</p>`}
