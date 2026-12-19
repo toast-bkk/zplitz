@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.54">
+  <meta name="zplitz-build" content="v4.70.55">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -3122,6 +3122,49 @@
       padding: 10px 13px; border-radius: 13px;
       background: var(--success-soft); font-size: 14px; line-height: 1.55;
     }
+
+    /* Invite actions stay within thumb reach without covering help text on short screens. */
+    #installGate .z-join-layout {
+      display: flex; flex-direction: column;
+      min-height: calc(100vh - 46px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      min-height: calc(100dvh - 46px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    }
+    #installGate .z-join-layout .gate-intro { margin-block: clamp(24px, 6vh, 52px) 18px; }
+    #installGate .z-join-dock { margin-top: auto; padding-top: 16px; gap: 10px; }
+    #installGate .z-join-entry .gate-intro { margin-block: auto 6px; padding-top: 22px; }
+    #installGate .z-join-entry .z-join-dock { margin-top: 0; }
+    #installGate .z-join-choice {
+      display: grid; grid-template-columns: 36px minmax(0,1fr) 18px;
+      align-items: center; text-align: start; justify-content: stretch;
+      gap: 11px; min-height: 66px; border: 1px solid transparent;
+      border-radius: 14px; padding: 10px 12px;
+    }
+    #installGate .z-join-choice svg { width: 20px; height: 20px; }
+    #installGate .z-join-choice .z-join-arrow { width: 18px; height: 18px; }
+    #installGate .z-join-symbol {
+      display: grid; width: 36px; height: 36px; place-items: center; border-radius: 10px;
+      background: color-mix(in srgb, currentColor 10%, transparent);
+    }
+    #installGate .z-join-choice strong { display: block; font-size: 16px; line-height: 1.32; }
+    #installGate .z-join-choice small { display: block; font-size: 12px; line-height: 1.4; font-weight: 600; margin-top: 3px; }
+    #installGate .z-join-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    #installGate .z-join-secondary small { color: var(--text-2); }
+    #installGate .z-join-secondary[aria-expanded="true"] { border-color: var(--primary); }
+    #installGate .z-join-secondary[aria-expanded="true"] .z-join-arrow { transform: rotate(90deg); }
+    #installGate .z-join-copy-panel {
+      display: grid; gap: 9px; min-width: 0; padding: 12px;
+      border: 1px solid var(--border); border-radius: 14px; background: var(--surface);
+    }
+    #installGate .z-join-copy-panel[hidden] { display: none; }
+    #installGate .z-join-copy-panel input { width: 100%; min-height: 44px; font-size: 18px; font-weight: 800; letter-spacing: .13em; }
+    #installGate .z-join-guide-toggle {
+      display: flex; align-items: center; justify-content: center;
+      min-height: 48px; border-radius: 11px; cursor: pointer;
+      border: 1px solid var(--border); color: var(--text); padding: 8px 12px;
+      font-size: 14px; font-weight: 700;
+    }
+    #installGate .z-join-guide-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    #installGate .z-join-guide-copy[open] .z-join-guide-toggle { margin-bottom: 8px; }
 
     /* Save feedback: collapse the form, send its card, then show the category rain. */
     .save-flight-card {
@@ -7223,21 +7266,29 @@
     if(!el){
       el=document.createElement('main');el.id='installGate';el.setAttribute('aria-labelledby','gateTitle');document.body.appendChild(el);
     }
-    el.innerHTML=`<div class="gate-wrap">
+    const expanded=zJoinLandingChoice==='existing';
+    const icon=(path,cls='')=>`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+    const addIcon=icon('<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M9 11h6m-3-3v6m-1 5h2"/>');
+    const copyIcon=icon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>');
+    const arrow=icon('<path d="m9 6 6 6-6 6"/>','z-join-arrow');
+    const card=(id,label,desc,symbol,secondary)=>`<button class="gate-button z-join-choice${secondary?' z-join-secondary':''}" type="button" id="${id}" ${secondary?`aria-expanded="${expanded}" aria-controls="zJoinCopyPanel"`:''}>
+      <span class="z-join-symbol">${symbol}</span><span><strong>${label}</strong><small>${desc}</small></span>${arrow}</button>`;
+    el.innerHTML=`<div class="gate-wrap z-join-layout z-join-entry">
       <div class="gate-top"><div class="gate-brand"><img src="icon-192.png" alt="" width="40" height="40"><span>Zplitz</span></div>${langSwitchHTML()}</div>
       <div class="gate-intro">
-        <h1 id="gateTitle">${iab?msg('เปิดลิงก์นอกแอปก่อน','Open this link in your browser'):msg('มีไอคอน Zplitz แล้วหรือยัง?','Is Zplitz on your Home Screen?')}</h1>
-        ${iab?`<p class="gate-sub">${ios?msg('แตะ ⋯ แล้วเลือกเปิดใน Safari','Tap ⋯, then choose Open in Safari.'):msg('แตะ ⋮ แล้วเลือกเปิดในเบราว์เซอร์','Tap ⋮, then choose Open in browser.')}</p>`:''}
+        <h1 id="gateTitle">${iab?msg('เปิดลิงก์นอกแอปก่อน','Open this link in your browser'):msg('เข้าทริปใน Zplitz','Join a trip in Zplitz')}</h1>
+        ${iab?`<p class="gate-sub">${ios?msg('แตะ ⋯ แล้วเลือกเปิดใน Safari','Tap ⋯, then choose Open in Safari.'):msg('แตะ ⋮ แล้วเลือกเปิดในเบราว์เซอร์','Tap ⋮, then choose Open in browser.')}</p>`:`<p class="gate-sub">${msg('มีไอคอน Zplitz บนหน้าจอโฮมแล้วหรือยัง?','Is Zplitz on your Home Screen?')}</p>`}
       </div>
-      <div class="gate-actions">${iab?`
+      <div class="gate-actions z-join-dock">${iab?`
         ${iab==='LINE'?'<button class="gate-button" type="button" id="zJoinGoBrowser"></button>':''}
       `:`
-        <button class="gate-button" type="button" id="zJoinInstallNew">${msg('ยังไม่มี · ดูวิธีเพิ่มไอคอน','Not yet · Show installation steps')}</button>
-        <button class="gate-link" type="button" id="zJoinExisting">${msg('มีไอคอนแล้ว','I already have the icon')}</button>
-        ${zJoinLandingChoice==='existing'?`
-          <label class="gate-help" for="zJoinCopyField">${msg('เปิด Zplitz จากไอคอนเดิม แล้ววางโค้ดในช่องเข้าทริป','Open Zplitz from its icon, then paste the code into Join trip.')}</label>
+        ${card('zJoinInstallNew',msg('ยังไม่มีไอคอน','I don’t have the icon'),msg('ดูวิธีเพิ่มไอคอนแล้วเข้าทริป','See how to add it and join'),addIcon,false)}
+        ${card('zJoinExisting',msg('มีไอคอนแล้ว','I already have the icon'),msg('รับโค้ดสำหรับเข้าทริป','Get the code to join'),copyIcon,true)}
+        <section class="z-join-copy-panel" id="zJoinCopyPanel" ${expanded?'':'hidden'}>
+          <label class="gate-help" for="zJoinCopyField">${msg('คัดลอกโค้ด แล้วเปิด Zplitz จากไอคอนเดิมเพื่อวางในช่องเข้าทริป','Copy the code, open Zplitz from its icon, then paste the code in Join trip.')}</label>
           <input id="zJoinCopyField" class="input-themed rounded-lg text-center py-2" readonly inputmode="none" value="${code}">
-          <button class="gate-button" type="button" id="zJoinCopyCode">${msg('คัดลอกโค้ด','Copy code')}</button>`:''}
+          <button class="gate-button" type="button" id="zJoinCopyCode">${msg('คัดลอกโค้ด','Copy code')}</button>
+        </section>
       `}
       <p id="gateMsg" class="gate-msg" role="status"></p></div></div>`;
     paintLangSwitch();
@@ -7249,7 +7300,14 @@
     const install=document.getElementById('zJoinInstallNew');
     if(install)install.onclick=()=>{zJoinLandingChoice='new';zInstallInviteCookie(code);renderInstallGate();};
     const existing=document.getElementById('zJoinExisting');
-    if(existing)existing.onclick=()=>{zJoinLandingChoice='existing';zInstallInviteCookie(null);renderInstallGate();document.getElementById('zJoinCopyCode')?.focus();};
+    if(existing)existing.onclick=()=>{
+      const open=zJoinLandingChoice!=='existing';
+      zJoinLandingChoice=open?'existing':'';zInstallInviteCookie(null);
+      existing.setAttribute('aria-expanded',String(open));
+      const panel=document.getElementById('zJoinCopyPanel');if(panel)panel.hidden=!open;
+      const status=document.getElementById('gateMsg');if(status)status.textContent='';
+      if(open){const copy=document.getElementById('zJoinCopyCode');copy?.focus({preventScroll:true});copy?.scrollIntoView({block:'nearest'});}
+    };
     const cp=document.getElementById('zJoinCopyCode');
     if(cp)cp.onclick=()=>void zCopyLinkedInviteCode(code,'zJoinCopyField','gateMsg');
     return true;
@@ -7312,6 +7370,7 @@
     const url = location.origin + location.pathname;
     const step = (n, html) => `<li class="gate-step"><span class="gate-step-no" aria-hidden="true">${n}</span><span>${html}</span></li>`;
     const shareIcon = `<svg class="gate-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>`;
+    const addHomeIcon = '<svg class="gate-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M8 12h8m-4-4v8"/></svg>';
     const btn = (id, label, primary) => `<button type="button" id="${id}" class="${primary ? 'gate-button' : 'gate-link'}">${label}</button>`;
     const steps = html => `<ol class="gate-steps" role="list">${html}</ol>`;
     const openIcon = en ? 'Open Zplitz from its Home Screen icon.' : 'เปิด Zplitz จากไอคอนบนหน้าจอโฮม';
@@ -7345,7 +7404,7 @@
     } else if (ios) {
       body = steps(
         step(1, en ? `Tap <b>Share</b> ${shareIcon} (in the ≡ menu if hidden).` : `แตะ <b>แชร์</b> ${shareIcon} (อยู่ในเมนู ≡ ถ้าไม่เห็น)`) +
-        step(2, en ? 'Scroll down and choose <b>Add to Home Screen</b>.' : 'เลื่อนลงแล้วเลือก <b>เพิ่มไปยังหน้าจอโฮม</b>') +
+        step(2, en ? `Scroll down and choose <b>${addHomeIcon} Add to Home Screen</b>.` : `เลื่อนลงแล้วเลือก <b>${addHomeIcon} เพิ่มไปยังหน้าจอโฮม</b>`) +
         step(3, en ? 'Turn on <b>Open as Web App</b> if shown, then tap <b>Add</b>.' : 'เปิดสวิตช์ <b>เปิดเป็นแอปหน้าเว็บ</b> ถ้ามี แล้วแตะ <b>เพิ่ม</b>')
       ) + `<p class="gate-after">${openIcon}</p>`;
     } else {
@@ -7359,16 +7418,23 @@
         + `<p class="gate-after">${openIcon}</p>`;
     }
 
-    if(zJoinLandingChoice==='new' && zInviteCodeFromHash() && !iab){
+    const linkedGuide=zJoinLandingChoice==='new' && zInviteCodeFromHash() && !iab;
+    if(linkedGuide){
       const code=zInviteCodeFromHash();
-      body+=`<div class="gate-actions gate-after">
-        <label class="gate-help" for="zJoinFallbackField">${en?'If the icon does not open the trip, use this code.':'ถ้าเปิดจากไอคอนแล้วไม่เข้าทริป ให้ใช้โค้ดนี้'}</label>
-        <input class="input-themed rounded-lg text-center py-2" id="zJoinFallbackField" readonly inputmode="none" value="${code}">
-        ${btn('zJoinFallbackCopy',en?'Copy code':'คัดลอกโค้ด',false)}
-        <p id="gateMsg" class="gate-msg" role="status"></p>
+      body+=`<div class="gate-actions z-join-dock">
+        <details class="z-join-guide-copy">
+          <summary class="z-join-guide-toggle">${en?'Didn’t open the trip?':'เปิดแล้วไม่เข้าทริป?'}</summary>
+          <div class="z-join-copy-panel">
+            <label class="gate-help" for="zJoinFallbackField">${en?'Use this code in Join trip.':'ใช้โค้ดนี้ในช่องเข้าทริป'}</label>
+            <input class="input-themed rounded-lg text-center py-2" id="zJoinFallbackField" readonly inputmode="none" value="${code}">
+            ${btn('zJoinFallbackCopy',en?'Copy code':'คัดลอกโค้ด',true)}
+            <p id="gateMsg" class="gate-msg" role="status"></p>
+          </div>
+        </details>
+        <button class="gate-button z-join-secondary" type="button" id="zJoinBack">${en?'Back to invite options':'กลับไปเลือกวิธีเข้าทริป'}</button>
       </div>`;
     }
-    el.innerHTML = `<div class="gate-wrap">
+    el.innerHTML = `<div class="gate-wrap${linkedGuide?' z-join-layout':''}">
       <div class="gate-top">
         <div class="gate-brand"><img src="icon-192.png" alt="" width="40" height="40" onerror="this.style.display='none'"><span>Zplitz</span></div>
         ${langSwitchHTML()}
@@ -7393,6 +7459,8 @@
         ta.remove();
       }
     };
+    const back=document.getElementById('zJoinBack');
+    if(back)back.onclick=()=>{zJoinLandingChoice='';zInstallInviteCookie(null);renderInstallGate();el.scrollTop=0;document.getElementById('zJoinInstallNew')?.focus({preventScroll:true});};
     const fall=document.getElementById('zJoinFallbackCopy');
     if(fall)fall.onclick=()=>void zCopyLinkedInviteCode(zInviteCodeFromHash(),'zJoinFallbackField','gateMsg');
     const ins = document.getElementById('gateInstall');
