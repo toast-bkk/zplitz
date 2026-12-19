@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.70.68';
+const CACHE_VERSION = 'v4.70.69';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -90,6 +90,14 @@ self.addEventListener('fetch', (event) => {
 
   // 2. POST requests — network only (เช่นไม่น่าจะ cache POST อยู่แล้ว แต่ guard ไว้)
   if (event.request.method !== 'GET') return;
+
+  // The standalone invite route must not get stuck on an older shell in Safari,
+  // where the installation guide cannot apply the installed app's update banner.
+  if (event.request.mode === 'navigate' && url.origin === ROOT_URL.origin &&
+      url.pathname === new URL('invite.html', ROOT_URL).pathname) {
+    event.respondWith(fetch(event.request, {cache:'no-store'}).catch(() => serveAppShell()));
+    return;
+  }
 
   // An invite query still needs the same verified app shell. Its URL is preserved.
   if (event.request.mode === 'navigate' && url.origin === ROOT_URL.origin &&

@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.68">
+  <meta name="zplitz-build" content="v4.70.69">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -7350,6 +7350,7 @@
       return;
     }
     const url=new URL(location.href);
+    url.pathname=new URL('./invite.html',location.href).pathname;
     url.searchParams.set('installInvite','1');
     url.searchParams.set('installEntry',Date.now().toString(36));
     url.hash='join='+code;
@@ -7539,6 +7540,7 @@
       const rawEntry=url.searchParams.get('installEntry');
       const entry=/^[a-z0-9]{6,18}$/.test(rawEntry||'')?rawEntry:null;
       url.searchParams.delete('installEntry');
+      if(url.pathname.endsWith('/invite.html'))url.pathname=new URL('./',url).pathname;
       try{history.replaceState(history.state,'',url.href);}catch(_){}
       // The icon may launch its original URL again. Ignore it after this
       // particular install was handled, but don't ignore another trip's URL.
@@ -7556,9 +7558,14 @@
     if(!allowHandoff || !isStandalone())return null;
     const staged=zReadInstallInvite();
     zInstallInviteCookie(null);
+    const installedFromInvite=location.pathname.endsWith('/invite.html');
+    if(installedFromInvite){
+      const normal=new URL('./',location.href);
+      try{history.replaceState(history.state,'',normal.href);}catch(_){}
+    }
     // An existing installation opens its own trip, not a browser's pending invite.
     if(myTripIds().size || localStorage.getItem('trip_onboarded')==='1')return null;
-    return staged?{code:staged}:null;
+    return staged ? {code:staged} : installedFromInvite ? {code:null,missingHandoff:true} : null;
   }
   let zLinkedInviteRevision=0, zLinkedInviteBusy=false;
   async function zEnterLinkedTrip(code,boot=false,missingHandoff=false,entry=null){
@@ -7687,7 +7694,7 @@
       const code=zInviteCodeFromHash();
       body+=`<div class="gate-actions z-join-dock">
         <details class="z-join-guide-copy">
-          <summary class="z-join-guide-toggle"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg><span>${en?'Didn’t open the trip?':'เปิดแล้วไม่เข้าทริป?'}</span></summary>
+          <summary class="z-join-guide-toggle"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg><span>${en?'Copy a backup code':'คัดลอกโค้ดสำรอง'}</span></summary>
           <div class="z-join-copy-panel">
             <label class="gate-help" for="zJoinFallbackField">${en?'Use this code in Join trip.':'ใช้โค้ดนี้ในช่องเข้าทริป'}</label>
             <input class="input-themed rounded-lg text-center py-2" id="zJoinFallbackField" readonly inputmode="none" value="${code}">
@@ -24454,7 +24461,7 @@ function settlementRowsSignature(rows) {
     }
   }
 
-  const ZPLITZ_PUBLIC_SHARE_URL = 'https://toast-bkk.github.io/zplitz/?openExternalBrowser=1';
+  const ZPLITZ_PUBLIC_SHARE_URL = 'https://toast-bkk.github.io/zplitz/invite.html?openExternalBrowser=1';
   let sharingZplitzLink = false;
   async function shareZplitzLink() {
     if (sharingZplitzLink) return;
