@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.75">
+  <meta name="zplitz-build" content="v4.70.76">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -6514,7 +6514,7 @@
       trash_trips: 'ทริปที่ลบแล้ว (กู้คืนได้ 7 วัน)',
       nav_plan: 'แผน', plan_title: 'แผนการเดินทาง', plan_hint: 'ตารางวัน เวลา สถานที่ พร้อมลิงก์ Google Maps', plan_add: 'เพิ่มจุด',
       prepaid_label: 'จ่ายล่วงหน้า (ไม่นับในค่าเฉลี่ยต่อวัน)', prepaid_badge: 'จ่ายล่วงหน้า', prepaid_options: 'ตัวเลือกจ่ายล่วงหน้าของรายการนี้',
-      delete_trip_msg: 'ทริปจะถูกเก็บไว้ 7 วัน กู้คืนได้ก่อนถูกลบถาวร',
+      delete_trip_msg: 'กู้คืนทริปจากถังขยะนี้ได้ภายใน 7 วัน',
       // Offline
       offline_banner: 'ออฟไลน์ — บันทึกจะ sync เมื่อกลับมาออนไลน์',
       syncing: 'กำลัง sync...',
@@ -6803,7 +6803,7 @@
       trash_trips: 'Deleted trips (restore within 7 days)',
       nav_plan: 'Plan', plan_title: 'Trip plan', plan_hint: 'Schedule of places with times and Google Maps links', plan_add: 'Add stop',
       prepaid_label: 'Prepaid (excluded from daily average)', prepaid_badge: 'Prepaid', prepaid_options: 'Prepaid options for this expense',
-      delete_trip_msg: 'The trip is kept for 7 days and can be restored before it is deleted for good.',
+      delete_trip_msg: 'You can restore this trip from your trash within 7 days.',
       offline_banner: 'Offline — saves will sync when back online',
       syncing: 'Syncing...',
       synced: 'Synced',
@@ -7979,10 +7979,10 @@
       <div class="flex items-center gap-2 p-2.5 rounded-xl surface-2 border border-themed">
         <div class="flex-1 min-w-0 text-left">
           <div class="font-medium text-main truncate text-sm">${escapeHtml(String(x.name))}</div>
-          <div class="text-[11px] text-soft">${x.expenseCount} ${isEnP ? 'items' : 'รายการ'} · ${isEnP ? x.daysLeft + ' days left' : 'เหลือ ' + x.daysLeft + ' วัน'}</div>
+          <div class="text-[11px] text-soft">${x.expenseCount} ${isEnP ? 'items' : 'รายการ'} · ${x.adminPending ? (isEnP?'Restore period ended':'ครบกำหนดกู้คืนแล้ว') : (isEnP ? x.daysLeft + ' days left' : 'เหลือ ' + x.daysLeft + ' วัน')}</div>
           ${deletedTripDate(x.deletedAt,isEnP)?`<div class="text-[11px] text-soft">${isEnP?'Deleted':'ลบเมื่อ'} ${escapeHtml(deletedTripDate(x.deletedAt,isEnP))}</div>`:''}
         </div>
-        <button onclick="restoreTrashedTrip('${x.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${isEnP ? 'Restore' : 'กู้คืน'}</button>
+        ${x.adminPending?'':`<button onclick="restoreTrashedTrip('${x.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold accent-bg-soft text-main shrink-0">${isEnP ? 'Restore' : 'กู้คืน'}</button>`}
         <button onclick="purgeTrashedTrip('${x.id}')" aria-label="${isEnP ? 'Delete trip from trash' : 'ลบทริปออกจากถังขยะ'}" class="p-2 rounded-lg danger-bg-soft shrink-0"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button>
       </div>`).join('');
     box.innerHTML = rows + `
@@ -7993,7 +7993,7 @@
         <i data-lucide="plus-circle" class="h-4 w-4 accent-text"></i> ${t('ob_trip_new')}
       </button>` + (trash.length ? `
       <div id="obDeletedTrips" class="pt-3 mt-1 border-t border-themed space-y-2">
-        <div class="text-[11px] font-semibold text-soft uppercase tracking-wider text-left">${isEnP ? 'Deleted trips · kept 7 days' : 'ทริปที่ลบแล้ว · เก็บไว้ 7 วัน'}</div>
+        <div class="text-[11px] font-semibold text-soft uppercase tracking-wider text-left">${isEnP ? 'Deleted trips · 7 days to restore' : 'ทริปที่ลบแล้ว · กู้คืนได้ใน 7 วัน'}</div>
         ${trashRows}
       </div>` : '');
     if (window.lucide) lucide.createIcons();
@@ -9140,7 +9140,7 @@ function settlementRowsSignature(rows) {
   const FB = (function () {
     const POOL_PAYER = '__POOL__';
     const IO_TIMEOUT = 10000;
-    const TRASH_DAYS = 7, DAY_MS = 86400000;   // ทริปที่ลบเก็บไว้กู้คืนได้ 7 วัน
+    const TRASH_DAYS = 7, DAY_MS = 86400000;   // Self-restore window; the server archives expired trips.
     let db = null, connected = false, authReady = Promise.resolve(), lockServerOffset = null;
 
     // ---------- connection ----------
@@ -9549,20 +9549,16 @@ function settlementRowsSignature(rows) {
           return rememberAppRead(result,paths,epoch,uid,serial);
         };
         const [tripsObj, legacyCats, trashObj] = await Promise.all([tripRead('trips'), tripRead('categories'), tripRead('trash')]);
-        // ทริปที่ลบ: เก็บไว้ 7 วัน เกินแล้วลบถาวรอัตโนมัติ
-        const now = Date.now(), trash = [], expired = [];
+        // Keep overdue snapshots intact until the server has archived them.
+        const now = Date.now(), trash = [];
         Object.keys(trashObj || {}).forEach(id => {
           const tr = trashObj[id] || {}, at = Number(tr.deletedAt) || 0;
           if(!myTripIds().has(id))return;
-          if (at && now - at > TRASH_DAYS * DAY_MS) { expired.push(id); return; }
+          const adminPending=at>0 && now-at >= TRASH_DAYS*DAY_MS;
           trash.push({ id, name: String(tr.name == null ? '' : tr.name), deletedAt: at, expenseCount: tr.expenseCount || 0,
-                       daysLeft: at ? Math.max(0, Math.ceil((at + TRASH_DAYS * DAY_MS - now) / DAY_MS)) : TRASH_DAYS });
+                       adminPending, daysLeft: at ? Math.max(0, Math.ceil((at + TRASH_DAYS * DAY_MS - now) / DAY_MS)) : TRASH_DAYS });
         });
         trash.sort((a, b) => b.deletedAt - a.deletedAt);
-        if (expired.length) {
-          const u = {}; expired.forEach(id => { u['trash/' + id] = null; u['trashData/' + id] = null; });
-          write(u).catch(e => console.warn('purge trash failed', e));
-        }
         const known=myTripIds();
         const trips = Object.keys(tripsObj || {}).filter(id=>known.has(id)).sort(byKey).map(id => {
           const t = tripsObj[id] || {};
@@ -10042,19 +10038,17 @@ function settlementRowsSignature(rows) {
     }
     async function restoreTrip(tripId) {
       await online();
-      const data = await read('trashData/' + tripId);
-      if (data && data.trip) {
-        await write({
-          ['trips/' + tripId]: data.trip, ['participants/' + tripId]: data.participants || null,
-          ['expenses/' + tripId]: data.expenses || null, ['plans/' + tripId]: data.plans || null, ...(data.chat?{['tripChatsV2/' + tripId]: data.chat}:{}), ['trash/' + tripId]: null, ['trashData/' + tripId]: null });
-        return getAppData(tripId);
-      }
-      return getAppData(null);
-    }
-    async function purgeTrash(trashId, activeTripId) {
-      await online();
-      await write({ ['trash/' + trashId]: null, ['trashData/' + trashId]: null });
-      return getAppData(activeTripId);
+      const [data,index,active]=await Promise.all([read('trashData/'+tripId),read('trash/'+tripId),read('trips/'+tripId)]);
+      const at=Number(index?.deletedAt);
+      if(!data?.trip || active || !Number.isFinite(at) || at<=0 || Date.now()-at>=TRASH_DAYS*DAY_MS)
+        throw Error(zchatCopy('กู้คืนจากถังขยะนี้ไม่ได้แล้ว ลองโหลดรายชื่อทริปใหม่','This trip cannot be restored here. Refresh your trip list.'));
+      await write({
+        ['trips/' + tripId]: data.trip, ['participants/' + tripId]: data.participants || null,
+        ['expenses/' + tripId]: data.expenses || null, ['plans/' + tripId]: data.plans || null, ...(data.chat?{['tripChatsV2/' + tripId]: data.chat}:{}), ['trash/' + tripId]: null, ['trashData/' + tripId]: null });
+      const state=await getAppData(tripId);
+      if(state?.error || String(state?.activeTripId)!==String(tripId) || !state.trips?.some(row=>String(row.id)===String(tripId)))
+        throw Error(zchatCopy('ยังยืนยันการกู้คืนไม่ได้ ลองโหลดรายชื่อทริปใหม่','Could not confirm the restore. Refresh your trip list.'));
+      return state;
     }
 
     // ---------- WRITE: Participant ----------
@@ -10455,7 +10449,7 @@ function settlementRowsSignature(rows) {
     const API = { getAppData, addExpense, editExpense, deleteExpense, restoreExpenseRecord, addTopupAll, refundPool,
                   addConfirmedPoolExpense:addExpense, editConfirmedPoolExpense:editExpense, saveMixedPoolExpense, deleteMixedPoolExpense,
                   addTrip, renameTrip, deleteTrip, setTripPool, addParticipant, editParticipant, deleteParticipant,
-                  addCategory, editCategory, deleteCategory, reorderTripCategories, getNewTripTemplate, restoreTrip, purgeTrash, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan, setTripPlanZone,
+                  addCategory, editCategory, deleteCategory, reorderTripCategories, getNewTripTemplate, restoreTrip, setTripBudget, addPlanItem, editPlanItem, deletePlanItem, setTripPlan, setTripPlanZone,
                   setSettlementLock, markLockedSettlementPaid, closeCompletedSettlementLock, setTripChat };
     // ตำแหน่ง arg ที่ใช้เก็บ idempotency key — stamp ลง array เดิม (ตัวเดียวกับที่แอป queue) เพื่อให้ retry ใช้ id เดิม
     const IDEM_POS = { addTopupAll: 5, refundPool: 1, addTrip: 1 };
@@ -12125,7 +12119,7 @@ function settlementRowsSignature(rows) {
       const state=zOwnerUi,row=state?.row;
       if(!row?.revision||row.purging||state.moves.has(row.id))return;
       if(!row.inTrash){
-        zOwnerConfirm(state,'ย้ายทริปลงถังขยะ?','ทริปจะออกจากรายการใช้งาน และกู้คืนได้ก่อนถังขยะล้างอัตโนมัติ',
+        zOwnerConfirm(state,'ย้ายทริปลงถังขยะ?','ทริปจะออกจากรายการใช้งานและกู้คืนจากถังขยะได้',
           'ย้ายลงถังขยะ',()=>void zOwnerTrashWrite(state,row),false,true);
         return;
       }
@@ -13758,7 +13752,7 @@ function settlementRowsSignature(rows) {
       }
       if(!stillOpen())return;
       closeModal('inputModal');
-      const trashMatch=myTripList(appState?.trash).filter(x=>normalName(x.name)===normalName(val));
+      const trashMatch=myTripList(appState?.trash).filter(x=>!x.adminPending&&normalName(x.name)===normalName(val));
       if(trashMatch.length){askTrashMatch(val,trashMatch,template);return;}
       createTripNow(val,template);
     };
@@ -19657,7 +19651,7 @@ function settlementRowsSignature(rows) {
         <div class="p-3 danger-bg-soft rounded-lg flex items-start gap-2 text-sm">
           <i data-lucide="alert-triangle" class="h-4 w-4 shrink-0 mt-0.5 danger-text"></i>
           <div class="flex-1">
-            <div class="font-semibold danger-text mb-0.5">${isEn ? 'Kept for 7 days, then deleted for good' : 'เก็บไว้ 7 วัน แล้วจะถูกลบถาวร'}</div>
+            <div class="font-semibold danger-text mb-0.5">${isEn ? 'You have 7 days to restore this trip' : 'กู้คืนทริปได้ภายใน 7 วัน'}</div>
             <div class="text-xs text-soft">${isEn ? 'You can restore this trip within 7 days from Settings → Deleted trips.' : 'กู้คืนได้ภายใน 7 วันที่ ตั้งค่า → ทริปที่ลบแล้ว'}</div>
           </div>
         </div>
@@ -24447,7 +24441,7 @@ function settlementRowsSignature(rows) {
   const queueTripArguments={
     deleteExpense:1, deleteTrip:0, renameTrip:0, setTripPool:0, addParticipant:1,deleteParticipant:1,
     addCategory:2, deleteCategory:1, addTopupAll:0, refundPool:0, setTripBudget:0,
-    addPlanItem:0, editPlanItem:0, deletePlanItem:0, setTripPlan:0, setTripPlanZone:0, restoreTrip:0, purgeTrash:0,
+    addPlanItem:0, editPlanItem:0, deletePlanItem:0, setTripPlan:0, setTripPlanZone:0, restoreTrip:0,
     deleteMixedPoolExpense:1, editParticipant:0, editCategory:5, reorderTripCategories:0,
     setSettlementLock:0, markLockedSettlementPaid:0, closeCompletedSettlementLock:0, setTripChat:0
   };
