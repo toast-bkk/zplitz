@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.58">
+  <meta name="zplitz-build" content="v4.70.59">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -3167,6 +3167,46 @@
     #installGate .z-join-guide-copy[open] .z-join-guide-toggle svg { transform: rotate(90deg); }
     #installGate .z-join-guide-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     #installGate .z-join-guide-copy[open] .z-join-guide-toggle { margin-bottom: 8px; }
+
+    #installGate .z-join-tour {
+      display: flex; flex: 1 0 auto; flex-direction: column; justify-content: center;
+      gap: 4px; margin-block: 14px 4px; min-width: 0;
+    }
+    #installGate .z-join-tour-track {
+      display: flex; width: 100%; overflow-x: auto; scroll-snap-type: x mandatory;
+      scrollbar-width: none; overscroll-behavior-inline: contain;
+      border-radius: 19px; outline-offset: 3px;
+    }
+    #installGate .z-join-tour-track::-webkit-scrollbar { display: none; }
+    #installGate .z-join-tour-slide {
+      box-sizing: border-box; flex: 0 0 100%; min-width: 0; scroll-snap-align: start;
+      min-height: 158px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: clamp(12px, 3.5vw, 20px); text-align: center;
+      background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+      border: 1px solid var(--border); border-radius: 19px;
+    }
+    #installGate .z-join-tour-icon {
+      display: grid; place-items: center; width: 38px; height: 38px;
+      border-radius: 12px; background: var(--surface-2); font-size: 22px; margin-bottom: 6px;
+    }
+    #installGate .z-join-tour-slide h2 { color: var(--text); margin: 0; font-size: clamp(16px, 4.6vw, 19px); line-height: 1.35; font-weight: 800; }
+    #installGate .z-join-tour-slide p { margin: 6px 0 0; max-width: 32ch; color: var(--text-2); font-size: 13px; line-height: 1.45; }
+    #installGate .z-join-tour-controls { display: flex; width: 100%; align-items: center; justify-content: space-between; }
+    #installGate .z-join-tour-controls button { display: grid; place-items: center; min-height: 44px; border: 0; background: transparent; border-radius: 10px; }
+    #installGate .z-join-tour-controls button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    #installGate .z-join-tour-controls .z-join-tour-arrow { width: 44px; color: var(--text-2); font-size: 23px; line-height: 1; }
+    #installGate .z-join-tour-arrow:disabled { opacity: .38; }
+    #installGate .z-join-tour-dots { display: flex; }
+    #installGate .z-join-tour-dots button { width: clamp(23px, 7vw, 30px); }
+    #installGate .z-join-tour-dots span { display: block; width: 7px; height: 7px; border-radius: 8px; background: var(--text-2); opacity: .5; }
+    #installGate .z-join-tour-dots [aria-current="true"] span { width: 18px; background: var(--primary); opacity: 1; }
+    #installGate .z-join-entry:has(.z-join-tour) .gate-intro { padding-top: 2px; }
+    @media(max-height: 610px) {
+      #installGate .z-join-tour { margin-block: 8px 0; }
+      #installGate .z-join-tour-slide { min-height: 125px; padding-block: 8px; }
+      #installGate .z-join-tour-icon { width: 30px; height: 30px; font-size: 17px; margin-bottom: 4px; }
+      #installGate .z-join-entry:has(.z-join-tour) .z-join-dock { padding-top: 9px; }
+    }
 
     /* Save feedback: collapse the form, send its card, then show the category rain. */
     .save-flight-card {
@@ -7270,6 +7310,51 @@
       return expiry>now&&expiry<=now+ZPLITZ_JOIN_TTL?match[1]:null;
     }catch(_){return null;}
   }
+  let zJoinTourIndex=0;
+  function zJoinTourMarkup(en){
+    const label=en?'About Zplitz':'รู้จัก Zplitz';
+    return `<section class="z-join-tour" aria-label="${label}">
+      <div class="z-join-tour-track" id="zJoinTourTrack" tabindex="0" aria-label="${label}">
+        ${OB_BASE.map((step,i)=>`<article class="z-join-tour-slide" aria-label="${escapeHtml((en?'Slide ':'หน้า ')+(i+1)+' / '+OB_BASE.length)}">
+          <span class="z-join-tour-icon" aria-hidden="true">${step.icon}</span>
+          <h2>${escapeHtml(t(step.t))}</h2><p>${escapeHtml(t(step.d))}</p>
+        </article>`).join('')}
+      </div>
+      <div class="z-join-tour-controls">
+        <button type="button" class="z-join-tour-arrow" data-tour-step="-1" aria-controls="zJoinTourTrack" aria-label="${en?'Previous feature':'ฟีเจอร์ก่อนหน้า'}"><span aria-hidden="true">‹</span></button>
+        <div class="z-join-tour-dots">
+          ${OB_BASE.map((step,i)=>`<button type="button" data-tour-index="${i}" aria-controls="zJoinTourTrack" aria-label="${escapeHtml(t(step.t))}"><span aria-hidden="true"></span></button>`).join('')}
+        </div>
+        <button type="button" class="z-join-tour-arrow" data-tour-step="1" aria-controls="zJoinTourTrack" aria-label="${en?'Next feature':'ฟีเจอร์ถัดไป'}"><span aria-hidden="true">›</span></button>
+      </div></section>`;
+  }
+  function zWireJoinTour(root){
+    const track=root.querySelector('#zJoinTourTrack');
+    if(!track)return;
+    const dots=[...root.querySelectorAll('[data-tour-index]')];
+    const prev=root.querySelector('[data-tour-step="-1"]'),next=root.querySelector('[data-tour-step="1"]');
+    const clamp=i=>Math.max(0,Math.min(dots.length-1,i));
+    function sync(){
+      if(!track.clientWidth)return;
+      zJoinTourIndex=clamp(Math.round(track.scrollLeft/track.clientWidth));
+      dots.forEach((el,i)=>el.setAttribute('aria-current',String(i===zJoinTourIndex)));
+      prev.disabled=zJoinTourIndex===0;
+      next.disabled=zJoinTourIndex===dots.length-1;
+    }
+    function go(i,animate=true){
+      const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      track.scrollTo({left:clamp(i)*track.clientWidth,behavior:animate&&!reduced?'smooth':'instant'});
+    }
+    track.addEventListener('scroll',sync,{passive:true});
+    track.addEventListener('keydown',e=>{
+      if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+      e.preventDefault();go(zJoinTourIndex+(e.key==='ArrowRight'?1:-1));
+    });
+    dots.forEach((el,i)=>el.onclick=()=>go(i));
+    prev.onclick=()=>go(zJoinTourIndex-1);
+    next.onclick=()=>go(zJoinTourIndex+1);
+    go(zJoinTourIndex,false);sync();
+  }
   function zPaintJoinLanding(){
     const code=zInviteCodeFromHash();
     if(!code || (zJoinLandingChoice==='new'&&!inAppBrowserName()))return false;
@@ -7289,6 +7374,7 @@
       <span class="z-join-symbol">${symbol}</span><span><strong>${label}</strong><small>${desc}</small></span>${arrow}</button>`;
     el.innerHTML=`<div class="gate-wrap z-join-layout z-join-entry">
       <div class="gate-top"><div class="gate-brand"><img src="icon-192.png" alt="" width="40" height="40"><span>Zplitz</span></div>${langSwitchHTML()}</div>
+      ${iab?'':zJoinTourMarkup(en)}
       <div class="gate-intro">
         <h1 id="gateTitle">${iab?msg('เปิดลิงก์นอกแอปก่อน','Open this link in your browser'):msg('เข้าทริปใน Zplitz','Join a trip in Zplitz')}</h1>
         ${iab?`<p class="gate-sub">${ios?msg('แตะ ⋯ แล้วเลือกเปิดใน Safari','Tap ⋯, then choose Open in Safari.'):msg('แตะ ⋮ แล้วเลือกเปิดในเบราว์เซอร์','Tap ⋮, then choose Open in browser.')}</p>`:`<p class="gate-sub">${msg('มีไอคอน Zplitz บนหน้าจอโฮมแล้วหรือยัง?','Is Zplitz on your Home Screen?')}</p>`}
@@ -7306,6 +7392,7 @@
       `}
       <p id="gateMsg" class="gate-msg" role="status"></p></div></div>`;
     paintLangSwitch();
+    zWireJoinTour(el);
     const ext=document.getElementById('zJoinGoBrowser');
     if(ext){ext.textContent=msg('เปิดในเบราว์เซอร์','Open in browser');ext.onclick=()=>{
       location.assign(zInviteShareUrl(code));
