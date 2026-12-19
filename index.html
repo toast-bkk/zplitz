@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.73">
+  <meta name="zplitz-build" content="v4.70.74">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -1400,7 +1400,9 @@
       display:flex; align-items:center; gap:7px; font-size:.8rem; color:var(--text-2); line-height:1.4;
     }
     #ownerInApp #ownerInlineLoading { margin:4px 0 0; }
-    #ownerInApp .owner-inline-spinner, #ownerInApp #ownerInlineDetailStatus[data-loading="true"]::before {
+    #ownerInApp .owner-inline-trip-list > button[data-moving]::after { float:inline-end; margin:3px 0 0 6px; }
+    #ownerInApp .owner-inline-spinner, #ownerInApp #ownerInlineDetailStatus[data-loading="true"]::before,
+    #ownerInApp .owner-inline-trip-list > button[data-moving]::after {
       content:""; display:inline-block; flex:0 0 13px; width:13px; height:13px; border-radius:50%;
       border:2px solid var(--border); border-top-color:var(--primary); animation:ownerInlineSpin .85s linear infinite;
     }
@@ -1418,7 +1420,8 @@
     }
     @keyframes ownerInlineSpin { to { transform:rotate(360deg); } }
     @media(prefers-reduced-motion:reduce) {
-      #ownerInApp .owner-inline-spinner, #ownerInApp #ownerInlineDetailStatus[data-loading="true"]::before { animation:none; }
+      #ownerInApp .owner-inline-spinner, #ownerInApp #ownerInlineDetailStatus[data-loading="true"]::before,
+      #ownerInApp .owner-inline-trip-list > button[data-moving]::after { animation:none; }
     }
     #ownerInApp #ownerInlineInviteStatus:empty,
     #ownerInApp .owner-inline-invite:not(:has(> :not([hidden]))) { display:none; }
@@ -11706,11 +11709,23 @@ function settlementRowsSignature(rows) {
     const locked=state.busy||!!state.confirm;
     for(const id of ['ownerInlineActive','ownerInlineTrash','ownerInlinePairStart','ownerInlineCheck','ownerInlineRetryList',
         'ownerInlineCopy','ownerInlineRotate','ownerInlineMove','ownerInlinePurge','ownerInlineRetryDetail'])zOwnerEl(id).disabled=locked;
-    for(const button of zOwnerEl('ownerInlineTripList').querySelectorAll('button'))button.disabled=locked;
+    if(state.moves.has(state.row?.id)){
+      for(const id of ['ownerInlineCopy','ownerInlineRotate','ownerInlineMove','ownerInlinePurge'])
+        zOwnerEl(id).disabled=true;
+    }
+    for(const button of zOwnerEl('ownerInlineTripList').querySelectorAll('button')){
+      const moving=state.moves.has(button.dataset.tripId);
+      button.disabled=locked||moving;
+      button.toggleAttribute('data-moving',moving);
+      if(moving)button.setAttribute('aria-busy','true');
+      else button.removeAttribute('aria-busy');
+    }
   }
   function zOwnerShowPair(state){
     zOwnerEl('ownerInlineRetryList').hidden=true;
     zOwnerResetReads(state);
+    for(const move of state.moves.values())move.abort();
+    state.moves.clear();
     state.linked=false;state.lists={active:[],trash:[]};state.confirm=null;
     zOwnerShowDetail(state,null);zOwnerEl('ownerInlineTripList').replaceChildren();
     zOwnerEl('ownerInlineActiveCount').textContent=zOwnerEl('ownerInlineTrashCount').textContent='';
@@ -11819,14 +11834,14 @@ function settlementRowsSignature(rows) {
     // Two background reads, with room for one prioritized tap.
     while(state.reading.size<2&&state.prefetch.length){
       const job=state.prefetch.shift();
-      if(!state.reading.has(job.key)&&!state.details.has(job.key))zOwnerStartDetail(state,job);
+      if(!state.moves.has(job.id)&&!state.reading.has(job.key)&&!state.details.has(job.key))zOwnerStartDetail(state,job);
     }
   }
   function zOwnerChooseTrip(id){
     const state=zOwnerUi;
     if(!zOwnerCurrent(state)||!state.linked||state.busy||state.confirm)return;
     const scope=state.scope, row=state.lists[scope].find(row=>row.id===id);
-    if(!row)return;
+    if(!row||state.moves.has(id))return;
     const key=zOwnerDetailKey(scope,id), cached=state.details.get(key);
     state.selection={id,key,scope,summary:{id,name:row.name,createdAt:row.createdAt,deletedAt:row.deletedAt,inTrash:scope==='trash'}};
     for(const button of zOwnerEl('ownerInlineTripList').querySelectorAll('button'))
@@ -11843,10 +11858,18 @@ function settlementRowsSignature(rows) {
   }
   async function zOwnerList(state,id=''){
     zOwnerResetReads(state);
-    const result=await zOwnerRequest(state,'list');
-    if(!Array.isArray(result.active)||!Array.isArray(result.trash))throw zOwnerError('unavailable');
-    const rows=list=>Array.isArray(list)?list.filter(row=>zOwnerID.test(row?.id||'')&&typeof row.name==='string'):[];
-    state.lists={active:rows(result.active),trash:rows(result.trash)};
+    // Other list reads may overlap a confirmed background move. Never paint
+    // a snapshot that predates a move response received during that read.
+    const movesDuringRead=state.listMoves=[];
+    try{
+      const result=await zOwnerRequest(state,'list');
+      if(!Array.isArray(result.active)||!Array.isArray(result.trash))throw zOwnerError('unavailable');
+      const rows=list=>list.filter(row=>zOwnerID.test(row?.id||'')&&typeof row.name==='string');
+      state.lists={active:rows(result.active),trash:rows(result.trash)};
+      for(const moved of movesDuringRead)zOwnerApplyTrashMove(state,moved);
+    }finally{
+      if(state.listMoves===movesDuringRead)state.listMoves=null;
+    }
     zOwnerRenderList(state,id);
     state.prefetch=['active','trash'].flatMap(scope=>state.lists[scope].map(row=>({scope,id:row.id,key:zOwnerDetailKey(scope,row.id)})));
     zOwnerPrioritizeScope(state);
@@ -11932,14 +11955,72 @@ function settlementRowsSignature(rows) {
       zOwnerClearProgress();zOwnerButtons(state);zOwnerSchedulePrefetch(state);
     }}
   }
-  function zOwnerConfirm(state,title,text,label,fn,destructive=false){
+  function zOwnerConfirm(state,title,text,label,fn,destructive=false,background=false){
     if(!zOwnerCurrent(state)||state.busy||!state.linked)return;
-    state.confirm=fn;state.confirmFocus=document.activeElement;
+    state.confirm={fn,background};state.confirmFocus=document.activeElement;
     zOwnerEl('ownerInlineConfirmTitle').textContent=title;
     zOwnerEl('ownerInlineConfirmText').textContent=text;
     zOwnerEl('ownerInlineCommit').textContent=label;
     zOwnerEl('ownerInlineConfirm').classList.toggle('is-destructive',destructive);
     zOwnerEl('ownerInlineConfirm').hidden=false;zOwnerButtons(state);zOwnerEl('ownerInlineCancel').focus();
+  }
+  function zOwnerApplyTrashMove(state,moved){
+    state.lists.active=state.lists.active.filter(row=>row.id!==moved.id);
+    state.lists.trash=[moved,...state.lists.trash.filter(row=>row.id!==moved.id)];
+  }
+  async function zOwnerMoveToTrash(state,row){
+    if(!zOwnerCurrent(state)||!state.linked||state.busy||state.moves.has(row.id))return;
+    const operation=new AbortController();
+    state.moves.set(row.id,operation);
+    zOwnerButtons(state);
+    zOwnerSay('กำลังย้าย “'+row.name+'” ลงถังขยะ…');
+    const forgetDetail=()=>{
+      for(const scope of ['active','trash']){
+        const key=zOwnerDetailKey(scope,row.id);
+        const reading=state.reading.get(key);
+        state.reading.delete(key);reading?.controller.abort();
+        state.details.delete(key);
+      }
+      state.prefetch=state.prefetch.filter(job=>job.id!==row.id);
+    };
+    forgetDetail();
+    try{
+      const {detail}=await zOwnerRequest(state,'move',{id:row.id,expectedRevision:row.revision,toTrash:true},operation.signal);
+      if(detail?.id!==row.id||detail.inTrash!==true)throw zOwnerError('unavailable');
+      if(!zOwnerCurrent(state)||!state.linked||state.moves.get(row.id)!==operation)return;
+      forgetDetail();
+      state.moves.delete(row.id);
+      const moved={id:row.id,name:detail.name||row.name,deletedAt:detail.deletedAt};
+      state.listMoves?.push(moved);
+      zOwnerApplyTrashMove(state,moved);
+      state.details.set(zOwnerDetailKey('trash',row.id),{row:{...detail,media:detail.media??row.media},at:Date.now()});
+      const hadSelection=state.selection?.id===row.id||state.row?.id===row.id;
+      if(hadSelection){state.selection=null;zOwnerShowDetail(state,null);}
+      const list=zOwnerEl('ownerInlineTripList'), scroll=list.scrollTop;
+      const focused=list.contains(document.activeElement)?document.activeElement.dataset.tripId:'';
+      zOwnerRenderList(state,state.selection?.id||state.row?.id);
+      list.scrollTop=scroll;
+      if(focused){
+        const target=[...list.querySelectorAll('button')].find(button=>button.dataset.tripId===focused&&!button.disabled);
+        (target||zOwnerEl('ownerInlineTripListTitle')).focus({preventScroll:true});
+      }else if(hadSelection&&!state.confirm)zOwnerEl('ownerInlineTripListTitle').focus({preventScroll:true});
+      zOwnerSay('ย้าย “'+row.name+'” ลงถังขยะแล้ว');
+    }catch(error){
+      if(!zOwnerCurrent(state)||!state.linked||state.moves.get(row.id)!==operation)return;
+      if(zOwnerAuthError(error)){
+        zOwnerPairCode(state,null);zOwnerShowPair(state);zOwnerSay('เครื่องนี้ยังไม่มีสิทธิ์จัดการแอป');
+      }else{
+        if(!state.busy&&!state.confirm&&(state.selection?.id===row.id||state.row?.id===row.id)){
+          state.selection={id:row.id,key:zOwnerDetailKey('active',row.id),scope:'active',summary:{id:row.id,name:row.name,createdAt:row.createdAt,inTrash:false}};
+          zOwnerPaintSelection(state,null,'error');
+        }
+        zOwnerSay(error?.code==='move-stale'?'ข้อมูล “'+row.name+'” เปลี่ยน กรุณาโหลดรายละเอียดใหม่ก่อนลองอีกครั้ง':
+          'ยังยืนยันการย้าย “'+row.name+'” ไม่ได้');
+      }
+    }finally{
+      if(state.moves.get(row.id)===operation)state.moves.delete(row.id);
+      if(zOwnerCurrent(state)){zOwnerButtons(state);zOwnerSchedulePrefetch(state);}
+    }
   }
   function zOwnerClear(){
     zOwnerEl('ownerInlineListSkeleton').hidden=true;
@@ -11954,7 +12035,7 @@ function settlementRowsSignature(rows) {
   function showZplitzAdminPanel(){
     const modal=zOwnerEl('ownerInApp');
     if(!modal||modal.open)return;
-    const state=zOwnerUi={uid:zOwnerUID(),controller:new AbortController(),scope:'active',lists:{active:[],trash:[]},busy:false,linked:false,row:null,confirm:null,selection:null,prefetch:[],prefetchTimer:null,reading:new Map(),details:new Map()};
+    const state=zOwnerUi={uid:zOwnerUID(),controller:new AbortController(),scope:'active',lists:{active:[],trash:[]},busy:false,linked:false,row:null,confirm:null,selection:null,prefetch:[],prefetchTimer:null,reading:new Map(),details:new Map(),moves:new Map(),listMoves:null};
     modal.showModal();zOwnerEl('ownerInAppTitle').focus();
     try {
       state.unsubscribe=firebase.auth().onAuthStateChanged?.(user=>{
@@ -12014,17 +12095,19 @@ function settlementRowsSignature(rows) {
     };
     zOwnerEl('ownerInlineMove').onclick=()=>{
       const state=zOwnerUi,row=state?.row;
-      if(!row?.revision||row.purging)return;
-      const toTrash=!row.inTrash;
-      zOwnerConfirm(state,toTrash?'ย้ายทริปลงถังขยะ?':'กู้คืนทริป?',toTrash?
-        'ทริปจะออกจากรายการใช้งาน และกู้คืนได้ก่อนถังขยะล้างอัตโนมัติ':'ทริปจะกลับไปอยู่ในรายการใช้งาน',
-        toTrash?'ย้ายลงถังขยะ':'กู้คืนทริป',async()=>{
-          const {detail}=await zOwnerRequest(state,'move',{id:row.id,expectedRevision:row.revision,toTrash});
-          if(detail?.id!==row.id||!!detail.inTrash!==toTrash)throw zOwnerError('unavailable');
-          state.scope=toTrash?'trash':'active';
-          if(await zOwnerRefreshAfterCommit(state,row.id,toTrash?'ย้ายลงถังขยะแล้ว':'กู้คืนทริปแล้ว')&&zOwnerCurrent(state))
-            zOwnerShowDetail(state,{...detail,media:row.media});
-        });
+      if(!row?.revision||row.purging||state.moves.has(row.id))return;
+      if(!row.inTrash){
+        zOwnerConfirm(state,'ย้ายทริปลงถังขยะ?','ทริปจะออกจากรายการใช้งาน และกู้คืนได้ก่อนถังขยะล้างอัตโนมัติ',
+          'ย้ายลงถังขยะ',()=>void zOwnerMoveToTrash(state,row),false,true);
+        return;
+      }
+      zOwnerConfirm(state,'กู้คืนทริป?','ทริปจะกลับไปอยู่ในรายการใช้งาน','กู้คืนทริป',async()=>{
+        const {detail}=await zOwnerRequest(state,'move',{id:row.id,expectedRevision:row.revision,toTrash:false});
+        if(detail?.id!==row.id||detail.inTrash)throw zOwnerError('unavailable');
+        state.scope='active';
+        if(await zOwnerRefreshAfterCommit(state,row.id,'กู้คืนทริปแล้ว')&&zOwnerCurrent(state))
+          zOwnerShowDetail(state,{...detail,media:row.media});
+      });
     };
     zOwnerEl('ownerInlinePurge').onclick=()=>{
       const state=zOwnerUi,row=state?.row;
@@ -12050,7 +12133,9 @@ function settlementRowsSignature(rows) {
     zOwnerEl('ownerInlineCancel').onclick=()=>cancel();
     modal.addEventListener('cancel',event=>{if(zOwnerUi?.confirm){event.preventDefault();cancel();}});
     zOwnerEl('ownerInlineCommit').onclick=()=>{
-      const fn=zOwnerUi?.confirm;cancel(false);if(fn)void zOwnerRun(fn);
+      const action=zOwnerUi?.confirm;cancel(false);
+      if(action?.background)action.fn();
+      else if(action)void zOwnerRun(action.fn);
     };
   }
   zOwnerWireUi();
