@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.63">
+  <meta name="zplitz-build" content="v4.70.64">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -4439,6 +4439,10 @@
       outline: 2px solid var(--primary); outline-offset: 3px;
       animation: myBalanceSpotlight .95s ease-out both;
     }
+    #myBalanceCard.my-balance-guide-spotlight > :first-child {
+      outline-width: 3px; outline-offset: 2px;
+      animation-duration: 2.4s;
+    }
     @keyframes myBalanceSpotlight {
       0%, 24% { outline-color: var(--primary); }
       100% { outline-color: transparent; }
@@ -7099,10 +7103,23 @@
     dialog.showModal();
   }
 
+  let obThemeReloadPending=false;
   function obWelcomePref(kind) {
     if(kind==='lang')obSetLang(getLang()==='en'?'th':'en');
-    else if(kind==='theme')obSetTheme(getResolvedTheme()==='dark'?'light':'dark');
-    else return;
+    else if(kind==='theme'){
+      if(obThemeReloadPending)return;
+      obSetTheme(getResolvedTheme()==='dark'?'light':'dark');
+      // In an installed iOS app the native status bar can keep its launch
+      // tint after a live theme change. Repaint from boot only on a clean welcome.
+      if(document.documentElement.classList.contains('zp-ios-home') &&
+        document.querySelector('#onboarding.show .ob-first-welcome') &&
+        !appState.activeTripId && !zLinkedInviteBusy && !obTripOptions().length &&
+        !window.__zplitzHasUnsentPhoto?.() && (navigator.serviceWorker?.controller || isOnline())){
+        obThemeReloadPending=true;
+        location.reload();
+        return;
+      }
+    }else return;
     document.querySelector('.ob-welcome-prefs [data-ob-pref="'+kind+'"]')?.focus({preventScroll:true});
   }
 
@@ -7223,6 +7240,7 @@
           const top=pane.scrollTop+card.getBoundingClientRect().top-pane.getBoundingClientRect().top-12;
           pane.scrollTo({top:Math.max(0,top),behavior:'instant'});
           card.focus({preventScroll:true});
+          highlightMyBalanceCard(card,true);
         });
       }else if(document.getElementById(initial)&&!document.getElementById(initial).classList.contains('active')){
         switchTab(initial);
@@ -7302,9 +7320,12 @@
   const ZPLITZ_JOIN_COOKIE='zplitz_pending_invite_v1';
   const ZPLITZ_JOIN_TTL=30*60*1000;
   let zJoinLandingChoice='';
+  function zHasInviteHash(hash=location.hash){ return /^#join(?:=|$)/i.test(hash); }
   function zInviteCodeFromHash(hash=location.hash){
-    const code=/^#join=([A-Z]{3}-[A-Z]{3})$/.exec(String(hash||''))?.[1];
-    return code||null;
+    try{
+      const pair=/^#join=([A-Z]{3})-?([A-Z]{3})$/i.exec(decodeURIComponent(hash));
+      return pair?(pair[1]+'-'+pair[2]).toUpperCase():null;
+    }catch(_){return null;}
   }
   function zInviteShareUrl(code){
     if(!isTripInviteCode(code))return null;
@@ -7459,38 +7480,74 @@
       const field=document.getElementById(fieldId);field?.focus();field?.select();
     }
   }
-  function zInstallJoinCode(){
+  function zTakeLinkedInvite(allowHandoff=false){
     if(!isStandalone() && isMobileDevice())return null;
-    const fromLink=zInviteCodeFromHash();
-    if(fromLink){try{history.replaceState(history.state,'',location.pathname+location.search);}catch(_){}}
-    return fromLink||(isStandalone()?zReadInstallInvite():null);
+    if(zHasInviteHash()){
+      const code=zInviteCodeFromHash();
+      // Explicit links (even broken ones) always supersede a staged install invite.
+      zInstallInviteCookie(null);
+      try{history.replaceState(history.state,'',location.pathname+location.search);}catch(_){}
+      return {code};
+    }
+    if(!allowHandoff || !isStandalone())return null;
+    const staged=zReadInstallInvite();
+    zInstallInviteCookie(null);
+    // An existing installation opens its own trip, not a browser's pending invite.
+    if(myTripIds().size || localStorage.getItem('trip_onboarded')==='1')return null;
+    return staged?{code:staged}:null;
   }
-  async function zEnterLinkedTrip(code){
+  let zLinkedInviteRevision=0, zLinkedInviteBusy=false;
+  async function zEnterLinkedTrip(code,boot=false){
+    const revision=++zLinkedInviteRevision;
+    const current=()=>revision===zLinkedInviteRevision;
+    zLinkedInviteBusy=true;
     try{
+      if(!code)throw zphotoFailure('invite-format');
       await FB.prepareLinkedInvite();
+      if(!current())return;
       const uid=zphotoAuthUid();
       if(!uid)throw zphotoFailure('auth');
       const grant=await tripInviteRequest('invite-code','inviteJoin',{secret:code});
-      if(grant.joined!==true || typeof grant.trip!=='string' || !/^[A-Za-z0-9_-]{1,80}$/.test(grant.trip))
+      if(!current())return;
+      if(grant.joined!==true || typeof grant.trip!=='string' || !knownTripId(grant.trip))
         throw zphotoFailure('unavailable');
       const target=await FB.inviteTrip(grant.trip);
+      if(!current())return;
       if(!target || uid!==zphotoAuthUid() || grant.version!==(target.screenPin?.salt||null))throw zphotoFailure('unavailable');
       if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
       cacheTripInvite(target.id,uid,grant.version,code);
       rememberMyTrip(target.id);
-      zInstallInviteCookie(null);
-      await loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true});
+      if(boot || !appState.activeTripId)
+        await loadInitialData(target.id,{pickedScreenTrip:true,showLoading:true,requireTargetTrip:true});
+      else openTripAfterDraftCheck(target.id,{pickedScreenTrip:true,showLoading:true});
     }catch(error){
-      if(error?.code==='invite')zInstallInviteCookie(null);
-      await loadInitialData(null,{firstScreenTrip:true});
-      showToast(inviteJoinErrorText(error),'error');
+      if(!current())return;
+      if(boot)await loadInitialData(null,{firstScreenTrip:true});
+      if(!current())return;
+      if(error?.code==='invite-format')
+        showToast(zchatCopy('ลิงก์เชิญไม่ครบ ขอให้เพื่อนส่งลิงก์ใหม่','This invite link is incomplete. Ask for a new link.'),'error');
+      else if(error?.code==='invite')
+        showToast(zchatCopy('โค้ดในลิงก์ใช้ไม่ได้แล้ว ขอให้เพื่อนแชร์ลิงก์ล่าสุด','The code in this link no longer works. Ask for the latest link.'),'error');
+      else if(error?.code==='limit'||error?.code==='rate')showToast(inviteJoinErrorText(error),'error');
+      else showToastWithAction(inviteJoinErrorText(error),zchatCopy('ลองอีกครั้ง','Retry'),()=>void zEnterLinkedTrip(code),'error');
+    }finally{
+      if(current())zLinkedInviteBusy=false;
     }
   }
 
   function showInstallGate() {
     const sp = document.getElementById('splashScreen');
     if (sp) sp.remove();
-    renderInstallGate();
+    const paintLocation=()=>{
+      // Safari can copy these cookies into a newly added Home Screen app.
+      // A new browser entry never carries over another page's installation choice.
+      zInstallInviteCookie(null);
+      zJoinLandingChoice='';
+      renderInstallGate();
+    };
+    window.addEventListener('hashchange',paintLocation);
+    window.addEventListener('pageshow',e=>{if(e.persisted)paintLocation();});
+    paintLocation();
   }
 
   function renderInstallGate() {
@@ -11179,6 +11236,16 @@ function settlementRowsSignature(rows) {
   }
 
   let myBalanceSpotlightTimer;
+  function highlightMyBalanceCard(box,fromGuide=false){
+    clearTimeout(myBalanceSpotlightTimer);
+    box.classList.remove('my-balance-spotlight','my-balance-guide-spotlight');
+    void box.offsetWidth;
+    box.classList.add('my-balance-spotlight');
+    if(fromGuide)box.classList.add('my-balance-guide-spotlight');
+    myBalanceSpotlightTimer=setTimeout(()=>{
+      box.classList.remove('my-balance-spotlight','my-balance-guide-spotlight');
+    },fromGuide?2500:1000);
+  }
   function openSettleFromNav(event) {
     const page = document.getElementById('view-settle');
     const box = document.getElementById('myBalanceCard');
@@ -11191,11 +11258,7 @@ function settlementRowsSignature(rows) {
     if (event?.detail === 0) box.focus({preventScroll:true});
     const top = Math.max(0,scroller.scrollTop + box.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 10);
     scroller.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-    clearTimeout(myBalanceSpotlightTimer);
-    box.classList.remove('my-balance-spotlight');
-    void box.offsetWidth;
-    box.classList.add('my-balance-spotlight');
-    myBalanceSpotlightTimer = setTimeout(() => box.classList.remove('my-balance-spotlight'), 1000);
+    highlightMyBalanceCard(box);
   }
 
   function closeSettingsChildren(group) {
@@ -25827,7 +25890,7 @@ function settlementRowsSignature(rows) {
     window.lucide ||= {createIcons(){}};
     applyLang();
     // มือถือที่ไม่ได้เปิดจากไอคอนบนหน้าจอโฮม → ขึ้นหน้าวิธีติดตั้ง และไม่โหลดแอป
-    if ((zInviteCodeFromHash() && isMobileDevice() && !isStandalone()) || needsInstallGate()) { showInstallGate(); return; }
+    if ((zHasInviteHash() && isMobileDevice() && !isStandalone()) || needsInstallGate()) { showInstallGate(); return; }
     void zpicCacheSession(true);
     if(zphotoEndpoint)zpicCacheScheduleSweep();
     updateDeadLetterUI(); // แสดงปุ่ม "รายการ sync ไม่สำเร็จ" ถ้ามีค้างจากครั้งก่อน
@@ -25901,9 +25964,13 @@ function settlementRowsSignature(rows) {
       return loadInitialData(id,{skipSkeletons:true,silent:true,liveMode:incremental?'live-delta':'live-verify'});
     });
     window._splashStartTime = Date.now();
-    const linkedInvite=zInstallJoinCode();
-    if(linkedInvite)void zEnterLinkedTrip(linkedInvite);
+    const linkedInvite=zTakeLinkedInvite(true);
+    if(linkedInvite)void zEnterLinkedTrip(linkedInvite.code,true);
     else loadInitialData(null,{firstScreenTrip:true});
+    window.addEventListener('hashchange',()=>{
+      const next=zTakeLinkedInvite();
+      if(next)void zEnterLinkedTrip(next.code);
+    });
     // Safety: ถ้าโหลด > 15 วินาที ให้ซ่อน splash อยู่ดี (กันค้าง)
     setTimeout(() => hideSplashScreen(), 15000);
 
