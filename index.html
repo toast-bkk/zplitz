@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.83">
+  <meta name="zplitz-build" content="v4.70.84">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -41,6 +41,7 @@ try{if(localStorage.getItem('zp.brand')==='classic')window.zBrand='classic';}cat
 window.zBrandBase=()=>window.zBrand==='classic'?'icon':'orbit';
 function zApplyBrand(){
   const base=zBrandBase();
+  document.documentElement.dataset.zpBrand=window.zBrand;
   document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"][sizes]').forEach(link=>{
     link.href=base+'-'+link.sizes.value.split('x')[0]+'.png';
   });
@@ -836,6 +837,10 @@ zRefreshBrand();</script>
       width: 28px;
       height: 28px;
     }
+    .trip-pill-logo .trip-pill-logo-flow { display:block; border-radius:5.5px; }
+    .trip-pill-logo .trip-pill-logo-classic { display:none; }
+    html[data-zp-brand="classic"] .trip-pill-logo .trip-pill-logo-flow { display:none; }
+    html[data-zp-brand="classic"] .trip-pill-logo .trip-pill-logo-classic { display:block; }
     .trip-pill-name {
       flex: 1;
       min-width: 0;
@@ -1073,7 +1078,7 @@ zRefreshBrand();</script>
         box-shadow:var(--shadow);
       }
       body > .app-header .trip-pill-logo { width:18px; height:18px; }
-      body > .app-header .trip-pill-logo svg { width:18px; height:18px; }
+      body > .app-header .trip-pill-logo :is(svg,img) { width:18px; height:18px; }
       body > .app-header .trip-pill-name { flex:none; width:100%; font-size:10px; line-height:1.2; }
       body > .app-header .trip-pill-chev { display:none; }
       body > .app-header .header-icon-btn { width:46px; height:44px; box-shadow:var(--shadow); }
@@ -5303,8 +5308,9 @@ mount(document.getElementById('splashScreen'));
 <!-- ===== Header ===== -->
 <header class="app-header">
   <button onclick="toggleTripDropdown()" class="trip-pill" aria-label="เลือกทริป">
-    <span class="trip-pill-logo">
-      <svg width="22" height="22" viewBox="0 0 32 32" style="display:block;">
+    <span class="trip-pill-logo" aria-hidden="true">
+      <img class="trip-pill-logo-flow" src="orbit-192.png" width="22" height="22" alt="">
+      <svg class="trip-pill-logo-classic" width="22" height="22" viewBox="0 0 32 32">
         <defs>
           <linearGradient id="logo-g1" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#e8884a"/>
