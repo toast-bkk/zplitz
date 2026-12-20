@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.70.85';
+const CACHE_VERSION = 'v4.70.86';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -35,7 +35,7 @@ self.addEventListener('message',event=>{
 async function notifyWithBrand(title,options){
   try{
     const cached=await (await caches.open(CACHE_NAME)).match(brandKey);
-    if(!cached||await cached.text()!=='classic')options.icon=new URL('orbit-192.png',ROOT_URL).href;
+    if(!cached||await cached.text()!=='classic')options.icon=new URL('silk-192.png',ROOT_URL).href;
   }catch{}
   return self.registration.showNotification(title,options);
 }
@@ -46,7 +46,7 @@ self.addEventListener('install', (event) => {
     const shell = await fetchMatchingShell();
     const cache = await caches.open(CACHE_NAME);
     await cache.add(new Request(MANIFEST_URL, {cache: 'reload'}));
-    await cache.addAll(["orbit.webmanifest","orbit-192.png","orbit-512.png","icon-192.png","icon-512.png"].map(path=>new URL(path,ROOT_URL).href));
+    await cache.addAll(["silk.webmanifest","silk-192.png","silk-512.png","silk-splash-poster.png","icon-192.png","icon-512.png"].map(path=>new URL(path,ROOT_URL).href));
     await Promise.all([cache.put(ROOT_URL, shell.clone()), cache.put(INDEX_URL, shell)]);
   })());
 });
@@ -111,7 +111,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if(url.origin===ROOT_URL.origin && url.pathname===new URL('flow-enabled.txt',ROOT_URL).pathname)return;
+  // iOS video byte-range requests must reach the origin unchanged.
+  if(url.origin===ROOT_URL.origin &&
+    ['flow-enabled.txt','silk-splash.mp4'].some(path=>url.pathname===new URL(path,ROOT_URL).pathname))return;
   // 3. Other same-origin assets → cache-first
   if (url.origin === location.origin) {
     event.respondWith(cacheFirst(event.request));
