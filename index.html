@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.87">
+  <meta name="zplitz-build" content="v4.70.88">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -5157,9 +5157,23 @@ html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-loade
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .z-flow-name{font:750 27px/1.15 'Plus Jakarta Sans',system-ui;letter-spacing:-.045em;color:var(--text)}
 #onboarding .ob-brand-icon{display:none}
 html:not([data-zp-brand="classic"]) #onboarding .ob-brand-icon{
-  display:block;width:88px;height:88px;border-radius:24%;margin-bottom:20px
+  display:block;position:relative;width:88px;height:88px;border-radius:24%;margin-bottom:20px
 }
+#onboarding .ob-brand-icon > img{display:block;width:100%;height:100%;border-radius:inherit}
 html:not([data-zp-brand="classic"]) #onboarding .ob-classic-mark{display:none}
+/* Restrained depth on the tile only: the Z artwork itself stays flat. */
+html:not([data-zp-brand="classic"]) :is(
+  #splashScreen .splash-logo-wrap,#appLoading .splash-logo-wrap,#onboarding .ob-brand-icon
+){box-shadow:0 5px 12px rgba(38,20,10,.16),0 1px 2px rgba(38,20,10,.09)}
+html.dark:not([data-zp-brand="classic"]) :is(
+  #splashScreen .splash-logo-wrap,#appLoading .splash-logo-wrap,#onboarding .ob-brand-icon
+){box-shadow:0 5px 12px rgba(0,0,0,.27),0 1px 2px rgba(0,0,0,.16)}
+html:not([data-zp-brand="classic"]) :is(
+  #splashScreen .splash-logo-wrap,#appLoading .splash-logo-wrap,#onboarding .ob-brand-icon
+)::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 1px 1px 0 rgba(255,246,231,.23),inset -1px -1px 0 rgba(57,25,8,.12)
+}
 @media(prefers-reduced-motion:reduce){
   html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-loader-bar{animation:none;left:30%}
 }
@@ -8043,7 +8057,7 @@ mount(document.getElementById('splashScreen'));
             <svg class="ob-welcome-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg>
           </button></div>`;
         return `<div class="ob-slide${first?' ob-first-welcome':''}">
-          <img class="ob-brand-icon" src="silk-192.png" width="88" height="88" alt="">
+          <span class="ob-brand-icon" aria-hidden="true"><img src="silk-192.png" width="88" height="88" alt=""></span>
           <div class="ob-icon ob-classic-mark" aria-hidden="true">🧳</div>
           <h1 class="ob-title">${first?(en?'Welcome to Zplitz':'ยินดีต้อนรับสู่ Zplitz'):t(pickExisting?'ob_trip_picker_title':'ob_trip_title')}</h1>
           <div class="ob-desc">${first?(en?'Create a trip or use a code from a friend. We’ll show you what to do once you’re in.':'สร้างทริปหรือใช้โค้ดจากเพื่อน พอเข้าทริปแล้วจะมีคำแนะนำสั้น ๆ'):t(pickExisting?'ob_trip_picker_desc':'ob_trip_desc')}</div>
