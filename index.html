@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.98">
+  <meta name="zplitz-build" content="v4.70.99">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -1693,6 +1693,8 @@ zRefreshBrand();</script>
     }
     .zchat-avatar.is-emoji { font-size:17px; font-weight:400;
       background:var(--zchat-avatar-pastel, #ddd1eb); }
+    .zchat-avatar-emoji { display:block; line-height:1; }
+    .zchat-avatar-emoji.is-apple { transform:translateY(1px); }
     .zchat-message-name { color:var(--text-2); font-size:11px; line-height:1.25; font-weight:700; padding-inline-start:2px; overflow-wrap:anywhere; }
     .zchat-message-row { display:flex; flex-direction:column; min-width:0; }
     .zchat-message-line { display:flex; align-items:flex-end; gap:5px; min-width:0; }
@@ -16505,8 +16507,12 @@ function settlementRowsSignature(rows) {
   }
   function tripChatGroupAvatar(author){
     const initial=author.label.match(/[\p{L}\p{N}]\p{M}*/u)?.[0]?.toLocaleUpperCase(getLang()) || '?';
-    const avatar=tripChatEl('span','zchat-avatar'+(author.icon?' is-emoji':''),author.icon||initial);
-    if(author.icon)avatar.style.setProperty('--zchat-avatar-pastel',tripChatAvatarPastel(author.icon));
+    const avatar=tripChatEl('span','zchat-avatar'+(author.icon?' is-emoji':''),author.icon?'':initial);
+    if(author.icon){
+      const glyph=tripChatEl('span','zchat-avatar-emoji'+(isIOSDevice()?' is-apple':''),author.icon);
+      avatar.append(glyph);
+      avatar.style.setProperty('--zchat-avatar-pastel',tripChatAvatarPastel(author.icon));
+    }
     avatar.setAttribute('aria-hidden','true');
     return avatar;
   }
