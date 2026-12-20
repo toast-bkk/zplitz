@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.94">
+  <meta name="zplitz-build" content="v4.70.95">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -19,7 +19,7 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="th_TH">
   <meta property="og:site_name" content="Zplitz">
-  <meta property="og:image" content="https://toast-bkk.github.io/zplitz/silk-orange-512.png">
+  <meta property="og:image" content="https://toast-bkk.github.io/zplitz/silk-orange-512.png?v=gold1">
   <meta property="og:image:width" content="512">
   <meta property="og:image:height" content="512">
   <meta property="og:image:alt" content="Zplitz">
@@ -27,7 +27,7 @@
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Zplitz">
   <meta name="twitter:description" content="หารค่าใช้จ่ายทริปกับเพื่อน บันทึกง่าย คำนวณให้อัตโนมัติ รู้ทันทีว่าใครจ่ายใครเท่าไหร่">
-  <meta name="twitter:image" content="https://toast-bkk.github.io/zplitz/silk-orange-512.png">
+  <meta name="twitter:image" content="https://toast-bkk.github.io/zplitz/silk-orange-512.png?v=gold1">
 
   <!-- PWA / Add to Home Screen support -->
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -39,15 +39,16 @@
 <script>window.zBrand='flow';
 try{if(localStorage.getItem('zp.brand')==='classic')window.zBrand='classic';}catch{}
 window.zBrandBase=()=>window.zBrand==='classic'?'icon':'silk-orange';
+window.zBrandAsset=n=>zBrandBase()+'-'+n+'.png'+(window.zBrand==='classic'?'':'?v=gold1');
 function zApplyBrand(){
   const base=zBrandBase();
   document.documentElement.dataset.zpBrand=window.zBrand;
   document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"][sizes]').forEach(link=>{
-    link.href=base+'-'+link.sizes.value.split('x')[0]+'.png';
+    link.href=zBrandAsset(link.sizes.value.split('x')[0]);
   });
   const manifest=document.querySelector('link[rel="manifest"]');
   if(manifest)manifest.href=base==='icon'?'manifest.json':'silk-orange.webmanifest';
-  document.querySelectorAll('.gate-brand img').forEach(img=>img.src=base+'-192.png');
+  document.querySelectorAll('.gate-brand img').forEach(img=>img.src=zBrandAsset(192));
   document.querySelectorAll('#splashScreen,#appLoading').forEach(el=>{
     if(!el.logoFinishing&&window.zMountLogo)window.zMountLogo(el);
   });
@@ -89,11 +90,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)zRefreshBr
 window.addEventListener('online',zRefreshBrand);
 setInterval(()=>{if(!document.hidden)zRefreshBrand()},120000);
 zRefreshBrand();</script>
-  <link rel="apple-touch-icon" sizes="192x192" href="./silk-orange-192.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="./silk-orange-192.png?v=gold1">
 
   <!-- PWA Manifest -->
-  <link rel="icon" type="image/png" sizes="192x192" href="silk-orange-192.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="silk-orange-512.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="silk-orange-192.png?v=gold1">
+  <link rel="icon" type="image/png" sizes="512x512" href="silk-orange-512.png?v=gold1">
   <script>
     zApplyBrand();
     // For an explicit iOS invite install, let Add to Home Screen use this
@@ -5026,7 +5027,7 @@ zRefreshBrand();</script>
       <details id="zpBrandBox" class="owner-inline-box">
         <summary style="cursor:pointer;font-weight:600" onclick="zRefreshBrand()">โลโก้แอป · ทุกเครื่อง</summary>
         <div class="brand-options">
-          <button type="button" data-logo="flow" disabled onclick="zChooseBrand(this)"><img src="silk-orange-192.png" alt="">Silk Flow</button>
+          <button type="button" data-logo="flow" disabled onclick="zChooseBrand(this)"><img src="silk-orange-192.png?v=gold1" alt="">Silk Flow</button>
           <button type="button" data-logo="classic" disabled onclick="zChooseBrand(this)"><img src="icon-192.png" alt="">เดิม</button>
         </div>
         <output class="owner-inline-soft" aria-live="polite"></output>
@@ -5244,7 +5245,7 @@ function mount(el){
     if(frameId===null)frameId=video.requestVideoFrameCallback(present);
   });
   // The file itself starts and ends on the same completed Z.
-  video.src='silk-gold-cycle.mp4';
+  video.src='silk-gold-waterdrop.mp4';
   // Give the completed Z a visible opening beat. A fast app load can skip the animation.
   startTimer=setTimeout(()=>{if(current()&&!el.logoFinishing)playForward();},240);
   el.stopLogo=stop;
@@ -5326,7 +5327,7 @@ mount(document.getElementById('splashScreen'));
 <header class="app-header">
   <button onclick="toggleTripDropdown()" class="trip-pill" aria-label="เลือกทริป">
     <span class="trip-pill-logo" aria-hidden="true">
-      <img class="trip-pill-logo-flow" src="silk-orange-192.png" width="22" height="22" alt="">
+      <img class="trip-pill-logo-flow" src="silk-orange-192.png?v=gold1" width="22" height="22" alt="">
       <svg class="trip-pill-logo-classic" width="22" height="22" viewBox="0 0 32 32">
         <defs>
           <linearGradient id="logo-g1" x1="0" y1="0" x2="1" y2="1">
@@ -7714,7 +7715,7 @@ mount(document.getElementById('splashScreen'));
     const card=(id,label,desc,symbol,secondary)=>`<button class="gate-button z-join-choice${secondary?' z-join-secondary':''}" type="button" id="${id}" ${secondary?`aria-expanded="${expanded}" aria-controls="zJoinCopyPanel"`:''}>
       <span class="z-join-symbol">${symbol}</span><span><strong>${label}</strong><small>${desc}</small></span>${arrow}</button>`;
     el.innerHTML=`<div class="gate-wrap z-join-layout z-join-entry">
-      <div class="gate-top"><div class="gate-brand"><img src="${zBrandBase()}-192.png" alt="" width="40" height="40"><span>Zplitz</span></div>${langSwitchHTML()}</div>
+      <div class="gate-top"><div class="gate-brand"><img src="${zBrandAsset(192)}" alt="" width="40" height="40"><span>Zplitz</span></div>${langSwitchHTML()}</div>
       ${iab?'':zJoinTourMarkup(en)+zJoinTourControlsMarkup(en)}
       <div class="gate-intro">
         <h1 id="gateTitle">${iab?msg('เปิดลิงก์นอกแอปก่อน','Open this link in your browser'):msg('เข้าทริปใน Zplitz','Join a trip in Zplitz')}</h1>
@@ -7999,7 +8000,7 @@ mount(document.getElementById('splashScreen'));
     }
     el.innerHTML = `<div class="gate-wrap${linkedGuide?' z-join-layout':''}">
       <div class="gate-top">
-        <div class="gate-brand"><img src="${zBrandBase()}-192.png" alt="" width="40" height="40" onerror="this.style.display='none'"><span>Zplitz</span></div>
+        <div class="gate-brand"><img src="${zBrandAsset(192)}" alt="" width="40" height="40" onerror="this.style.display='none'"><span>Zplitz</span></div>
         ${langSwitchHTML()}
       </div>
       <div class="gate-intro">
@@ -8101,7 +8102,7 @@ mount(document.getElementById('splashScreen'));
             <svg class="ob-welcome-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg>
           </button></div>`;
         return `<div class="ob-slide${first?' ob-first-welcome':''}">
-          <span class="ob-brand-icon" aria-hidden="true"><img src="silk-orange-192.png" width="88" height="88" alt=""></span>
+          <span class="ob-brand-icon" aria-hidden="true"><img src="silk-orange-192.png?v=gold1" width="88" height="88" alt=""></span>
           <div class="ob-icon ob-classic-mark" aria-hidden="true">🧳</div>
           <h1 class="ob-title">${first?(en?'Welcome to Zplitz':'ยินดีต้อนรับสู่ Zplitz'):t(pickExisting?'ob_trip_picker_title':'ob_trip_title')}</h1>
           <div class="ob-desc">${first?(en?'Create a trip or use a code from a friend. We’ll show you what to do once you’re in.':'สร้างทริปหรือใช้โค้ดจากเพื่อน พอเข้าทริปแล้วจะมีคำแนะนำสั้น ๆ'):t(pickExisting?'ob_trip_picker_desc':'ob_trip_desc')}</div>
