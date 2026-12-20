@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.70.80';
+const CACHE_VERSION = 'v4.70.81';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -35,7 +35,7 @@ self.addEventListener('message',event=>{
 async function notifyWithBrand(title,options){
   try{
     const cached=await (await caches.open(CACHE_NAME)).match(brandKey);
-    if(!cached||await cached.text()!=='classic')options.icon=new URL('flow-192.png',ROOT_URL).href;
+    if(!cached||await cached.text()!=='classic')options.icon=new URL('orbit-192.png',ROOT_URL).href;
   }catch{}
   return self.registration.showNotification(title,options);
 }
@@ -46,7 +46,7 @@ self.addEventListener('install', (event) => {
     const shell = await fetchMatchingShell();
     const cache = await caches.open(CACHE_NAME);
     await cache.add(new Request(MANIFEST_URL, {cache: 'reload'}));
-    await cache.addAll(["flow.webmanifest","flow-192.png","flow-512.png","icon-192.png","icon-512.png"].map(path=>new URL(path,ROOT_URL).href));
+    await cache.addAll(["orbit.webmanifest","orbit-192.png","orbit-512.png","icon-192.png","icon-512.png"].map(path=>new URL(path,ROOT_URL).href));
     await Promise.all([cache.put(ROOT_URL, shell.clone()), cache.put(INDEX_URL, shell)]);
   })());
 });
