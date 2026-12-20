@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.70.92';
+const CACHE_VERSION = 'v4.70.93';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -113,7 +113,7 @@ self.addEventListener('fetch', (event) => {
 
   // iOS video byte-range requests must reach the origin unchanged.
   if(url.origin===ROOT_URL.origin &&
-    ['flow-enabled.txt','silk-orange-splash.mp4','silk-orange-loop.mp4'].some(path=>url.pathname===new URL(path,ROOT_URL).pathname))return;
+    ['flow-enabled.txt','silk-orange-splash.mp4','silk-orange-loop.mp4','silk-gold-splash.mp4'].some(path=>url.pathname===new URL(path,ROOT_URL).pathname))return;
   // 3. Other same-origin assets → cache-first
   if (url.origin === location.origin) {
     event.respondWith(cacheFirst(event.request));
