@@ -3,7 +3,8 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.76">
+  <meta name="zplitz-build" content="v4.70.77">
+  <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec/zplitz-acl">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
   <style>#prepaidRow[hidden], #itemRow[hidden] { display: none !important; }</style>
@@ -5830,6 +5831,7 @@
     <span class="font-medium text-main flex-1 text-left" data-i18n="settings_failed_sync">รายการที่ sync ไม่สำเร็จ</span>
     <span class="text-xs px-2 py-0.5 rounded-full font-semibold" id="deadLetterCount" style="background: var(--danger, #dc2626); color: white;">0</span>
   </button>
+  <p id="aclUnboundNotice" class="text-xs text-soft surface-2 rounded-lg p-2.5" role="status" hidden></p>
   <div id="settingsMenu" class="settings-menu">
     <section class="settings-menu-section" aria-labelledby="settingsTripSectionTitle">
       <h3 id="settingsTripSectionTitle" class="settings-menu-heading" data-i18n="settings_section_trip">ทริปนี้</h3>
@@ -7634,12 +7636,12 @@
         const uid=zphotoAuthUid();
         if(!uid)throw zphotoFailure('auth');
         if(uid!==authUid){authorization=null;authUid=uid;}
-        const grant=authorization||await tripInviteRequest('invite-code','inviteJoin',{secret:code});
+        const grant=authorization||await FB.joinByInvite(code,uid);
         if(!current())return null;
         if(grant.joined!==true || typeof grant.trip!=='string' || !knownTripId(grant.trip))
           throw zphotoFailure('unavailable');
         authorization=grant;
-        const target=await FB.inviteTrip(grant.trip);
+        const target=await FB.inviteTrip(grant.trip,uid);
         if(!current())return null;
         if(!target || uid!==zphotoAuthUid() || grant.version!==(target.screenPin?.salt||null))
           throw zphotoFailure('unavailable');
@@ -7919,6 +7921,16 @@
   const myTripsMemo=new Set();
   function myTripIds(){
     const ids=new Set(myTripsMemo);
+    const uid=aclLocalUid();
+    if(uid){
+      const prefix=aclScopedKey('trip_cache_',uid);
+      try{for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i)||'';
+        if(!key.startsWith(prefix))continue;
+        const state=aclLocalRead(key.slice(aclScopedKey('',uid).length),uid), id=state?.activeTripId;
+        if(knownTripId(id)&&aclLocalStateFor(state,uid)&&cachedTripMatches(state,id))ids.add(String(id));
+      }}catch(_){}
+    }
     try{
       const saved=JSON.parse(localStorage.getItem(myTripsKey)||'[]');
       if(Array.isArray(saved))saved.filter(knownTripId).forEach(x=>ids.add(x));
@@ -7932,13 +7944,6 @@
         }else if(key.startsWith('zplitz_screen_pin_v1:') && localStorage.getItem(key)){
           const id=key.slice('zplitz_screen_pin_v1:'.length);
           if(knownTripId(id))ids.add(id);
-        }else if(key.startsWith('trip_cache_')){
-          try{
-            const old=JSON.parse(localStorage.getItem(key)||'null');
-            const id=old?.activeTripId;
-            if(knownTripId(id) && (key==='trip_cache_default'||key==='trip_cache_'+id) &&
-              cachedTripMatches(old,id))ids.add(String(id));
-          }catch{}
         }
       }
     }catch{}
@@ -8884,6 +8889,61 @@
   const FAST_WRITE = new Set(['addExpense', 'editExpense']);
   const OFFLINE_WRITABLE = new Set(['addExpense', 'editExpense', 'addParticipant', 'addTrip', 'renameTrip', 'addCategory', 'setTripPool', 'addTopupAll', 'refundPool', 'setTripBudget', 'addPlanItem', 'editPlanItem', 'deletePlanItem', 'setTripPlan', 'setTripPlanZone']);
 
+  // A last-used preference is not an authenticated identity. These stores
+  // only open after Firebase restored the current UID, including offline.
+  const aclLocalUid=()=>{
+    const uid=zphotoAuthUid();
+    return typeof uid==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(uid)?uid:null;
+  };
+  const aclScopedKey=(logical,uid=aclLocalUid())=>uid?'zplitz_acl_local_v1:'+uid+':'+logical:null;
+  function aclLocalRead(logical,uid=aclLocalUid()){
+    const key=aclScopedKey(logical,uid);
+    if(!key||uid!==aclLocalUid())return null;
+    try{return JSON.parse(localStorage.getItem(key)||'null');}catch(_){return null;}
+  }
+  function aclLocalWrite(logical,value,uid=aclLocalUid()){
+    const key=aclScopedKey(logical,uid);
+    if(!key||uid!==aclLocalUid())return false;
+    localStorage.setItem(key,JSON.stringify(value));
+    return true;
+  }
+  function aclLocalRemove(logical,uid=aclLocalUid()){
+    const key=aclScopedKey(logical,uid);
+    if(key&&uid===aclLocalUid())localStorage.removeItem(key);
+  }
+  function aclLocalStateFor(state,uid=aclLocalUid()){
+    return !!uid&&state?._aclDeviceUid===uid;
+  }
+  function aclCachedTripAllowed(state,uid=aclLocalUid()){
+    if(!aclLocalStateFor(state,uid))return false;
+    const id=String(state.activeTripId||'');
+    if(!id)return !state.trips?.length;
+    if(queueDraftId(id))return getOfflineQueue().some(row=>row.fnName==='addTrip'&&tempIdOfItem(row)===id)||
+      getDeadLetter().some(row=>row.fnName==='addTrip'&&tempIdOfItem(row)===id);
+    const known=aclLocalRead('membership_directory',uid);
+    return Array.isArray(known)&&known.includes(id);
+  }
+  const aclUnboundKey='zplitz_acl_unbound_v1';
+  function aclHoldUnbound(item){
+    // Deliberately never replay/import these rows or attach a current UID.
+    try{
+      const raw=localStorage.getItem(aclUnboundKey);
+      const rows=raw?JSON.parse(raw):[];
+      if(!Array.isArray(rows))return false;
+      localStorage.setItem(aclUnboundKey,JSON.stringify([...rows,item]));
+      return true;
+    }catch(_){return false;}
+  }
+  function aclHasUnbound(){
+    // Preserve the original pre-cutover stores exactly as written. Only show
+    // presence, not any legacy entry content or inferred account identity.
+    try{return [aclUnboundKey,'trip_offline_queue','trip_offline_dead'].some(key=>{
+      const raw=localStorage.getItem(key);
+      if(!raw)return false;
+      try{const rows=JSON.parse(raw);return !Array.isArray(rows)||rows.length>0;}catch(_){return true;}
+    });}catch(_){return false;}
+  }
+
   // Helper: cache key สำหรับ getAppData ต่อ trip
   function cacheKeyFor(fnName, args) {
     if (fnName === 'getAppData') {
@@ -8904,11 +8964,15 @@
     const keys=[target&&cacheKeyFor('getAppData',[target]),'trip_cache_default'].filter(Boolean);
     for(const key of new Set(keys)){
       try{
-        const state=JSON.parse(localStorage.getItem(key)||'null');
-        if(cachedTripMatches(state,target)){
-          if(state.activeTripId && !myTripIds().has(String(state.activeTripId)))continue;
-          state.trips=myTripList(state.trips);
-          state.trash=myTripList(state.trash);
+        const state=aclLocalRead(key);
+        if(aclCachedTripAllowed(state)&&cachedTripMatches(state,target)){
+          // A prior snapshot may predate a server-verified membership change.
+          // Do not show names that are no longer in this UID's directory.
+          const allowed=new Set(aclLocalRead('membership_directory')||[]);
+          for(const item of [...getOfflineQueue(),...getDeadLetter()])
+            if(item.fnName==='addTrip'&&queueDraftId(tempIdOfItem(item)))allowed.add(tempIdOfItem(item));
+          state.trips=(state.trips||[]).filter(row=>allowed.has(String(row.id)));
+          state.trash=(state.trash||[]).filter(row=>allowed.has(String(row.id)));
           if(state.balances && typeof state.balances==='object')state.settlements=FB.computeSettlements(state.balances);
           return state;
         }
@@ -8917,10 +8981,10 @@
     return null;
   }
   function writeTripCache(key,state){
-    if(!cachedTripMatches(state,null))return;
-    try{if(state.activeTripId)localStorage.setItem(cacheKeyFor('getAppData',[state.activeTripId]),JSON.stringify(state));}
+    if(!aclLocalStateFor(state)||!cachedTripMatches(state,null))return;
+    try{if(state.activeTripId)aclLocalWrite(cacheKeyFor('getAppData',[state.activeTripId]),state);}
     catch(e){console.warn('trip cache write failed',e);}
-    try{if(key)localStorage.setItem(key,JSON.stringify(state));}
+    try{if(key)aclLocalWrite(key,state);}
     catch(e){console.warn('trip cache write failed',e);}
   }
   // ============ BACKEND: Firebase Realtime Database ============
@@ -9137,11 +9201,12 @@ function settlementRowsSignature(rows) {
     return Object.fromEntries(rows.filter(row => row.floor > 0).map(row => [row.name, row.floor / 100]));
   }
 
+  // STAGING ONLY: the server migration and matching rules MUST be ready first.
   const FB = (function () {
     const POOL_PAYER = '__POOL__';
     const IO_TIMEOUT = 10000;
     const TRASH_DAYS = 7, DAY_MS = 86400000;   // Self-restore window; the server archives expired trips.
-    let db = null, connected = false, authReady = Promise.resolve(), lockServerOffset = null;
+    let db = null, connected = false, authReady = Promise.resolve(), lockServerOffset = null, localIdentityReady=null, anonymousInFlight=null;
 
     // ---------- connection ----------
     function init() {
@@ -9164,8 +9229,14 @@ function settlementRowsSignature(rows) {
       // ล็อกอินแบบ Anonymous เงียบๆ (ไม่ต้องกรอกอะไร) — ใช้คู่กับ rules ที่ต้อง auth != null
       // ถ้ายังไม่ได้เปิด Anonymous ใน Console จะข้ามไป แอปยังทำงานได้ตราบที่ rules ยังเปิดอยู่
       if (typeof firebase.auth === 'function') {
-        firebase.auth().onAuthStateChanged?.(user=>{
-          zpicRememberIdentity(user?.uid);
+        const auth=firebase.auth();
+        let resolveLocalIdentity;
+        localIdentityReady=new Promise(resolve=>{resolveLocalIdentity=resolve;});
+        auth.onAuthStateChanged?.(user=>{
+          const uid=user?.uid||null;
+          resolveLocalIdentity(uid);
+          aclRetireVisibleUser(uid);
+          zpicRememberIdentity(uid);
           if(user?.uid)for(const [trip,draft] of zphotoDrafts)if(draft.uid!==user.uid)dropZPhotoDraft(trip,draft);
           refreshSettingsInvite(true);
           if(user?.uid)queueMicrotask(()=>{
@@ -9173,10 +9244,15 @@ function settlementRowsSignature(rows) {
             warmTripChatPhotoAccess();
             if(tripChatTabOpen())paintZPhotoDraft();
           });
-          if(liveWatch?.applied && liveWatch.applied.uid!==(user?.uid||null))invalidateTripEndState();
+          if(liveWatch && liveWatch.uid!==(user?.uid||null)){
+            detachLiveWatch();
+            invalidateTripEndState();
+          }
           scheduleCheck(100);
         });
-        authReady = firebase.auth().signInAnonymously().catch(e => console.warn('anonymous sign-in skipped:', e && e.code));
+        authReady=localIdentityReady.then(uid=>uid?null:ensureAnonymousAuth())
+          .catch(e=>console.warn('anonymous sign-in unavailable:',e?.code));
+
       }
       return db;
     }
@@ -9187,7 +9263,24 @@ function settlementRowsSignature(rows) {
         if (Date.now() > end) throw new Error('เชื่อมต่อ Firebase ไม่ได้ (network)');
         await new Promise(r => setTimeout(r, 100));
       }
-      await Promise.race([authReady, new Promise(r => setTimeout(r, 4000))]);   // รอล็อกอินเสร็จก่อนอ่าน/เขียน
+      await Promise.race([authReady, new Promise(r => setTimeout(r, 4000))]);
+      if(!liveUid()&&isOnline())await Promise.race([ensureAnonymousAuth(),new Promise(r=>setTimeout(r,3000))]);
+    }
+    function ensureAnonymousAuth(){
+      if(liveUid()||!isOnline()||typeof firebase.auth!=='function')return Promise.resolve(null);
+      if(anonymousInFlight)return anonymousInFlight;
+      const pending=Promise.resolve().then(()=>liveUid()||!isOnline()?null:firebase.auth().signInAnonymously())
+        .catch(e=>{console.warn('anonymous sign-in unavailable:',e?.code);return null;})
+        .finally(()=>{if(anonymousInFlight===pending)anonymousInFlight=null;});
+      anonymousInFlight=pending;
+      return pending;
+    }
+    async function prepareLocalIdentity(){
+      try{
+        init();
+        if(!liveUid()&&localIdentityReady)await withTimeout(localIdentityReady,1200);
+        return liveUid();
+      }catch(_){return null;}
     }
     function withTimeout(p, ms) {
       return new Promise((resolve, reject) => {
@@ -9195,8 +9288,113 @@ function settlementRowsSignature(rows) {
         p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
       });
     }
-    const read = path => withTimeout(db.ref(path).get().then(s => s.val()), IO_TIMEOUT);
-    const write = updates => withTimeout(db.ref().update(JSON.parse(JSON.stringify(updates))), IO_TIMEOUT);
+    let queuedWriteUid=null;
+    function assertQueuedIdentity(){
+      if(queuedWriteUid&&queuedWriteUid!==liveUid())throw memberError('acl-identity-changed');
+    }
+    const read = path => {
+      assertQueuedIdentity();
+      return withTimeout(db.ref(path).get().then(s=>s.val()),IO_TIMEOUT);
+    };
+    const write = updates => {
+      assertQueuedIdentity();
+      return withTimeout(db.ref().update(JSON.parse(JSON.stringify(updates))),IO_TIMEOUT);
+    };
+    const scopedRef=path=>{assertQueuedIdentity();return db.ref(path);};
+    const scopedTransaction=(ref,update,applyLocally)=>{
+      assertQueuedIdentity();
+      const expected=queuedWriteUid;
+      return withTimeout(ref.transaction(value=>{
+        if(expected&&expected!==liveUid())return;
+        return update(value);
+      },undefined,applyLocally),IO_TIMEOUT);
+    };
+    const membershipPath = uid => 'membershipsByUid/'+uid;
+    const validGrant = grant => grant===true ||
+      (!!grant && typeof grant==='object' && !Array.isArray(grant) && grant.revoked!==true && grant.active===true);
+    const directoryIds = record => Object.entries(record||{}).filter(([id,grant])=>
+      knownTripId(id) && !id.startsWith('off_') && validGrant(grant)).map(([id])=>id).sort();
+    const memberError = (code='auth')=>Object.assign(Error(code==='acl-not-ready'?
+      'Trip membership migration is not ready' : 'Trip access is not verified on this device'),{code});
+    const validMembershipEndpoint=()=>/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/
+      .test(document.querySelector('meta[name="zplitz-membership-api"]')?.content.trim()||'');
+    async function membershipAdapter(op,payload,uid){
+      if(!validMembershipEndpoint())throw memberError('acl-not-ready');
+      assertQueuedIdentity();
+      const user=firebase.auth().currentUser;
+      if(!uid||user?.uid!==uid||!connected||!isOnline())throw memberError();
+      const endpoint=document.querySelector('meta[name="zplitz-membership-api"]').content.trim();
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+      try{
+        const token=await withTimeout(user.getIdToken(),IO_TIMEOUT);
+        if(user.uid!==liveUid()||!connected||!isOnline())throw memberError('acl-identity-changed');
+        assertQueuedIdentity();
+        const response=await fetch(endpoint,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',
+          redirect:'follow',signal:controller.signal,headers:{'Content-Type':'text/plain;charset=UTF-8'},
+          body:JSON.stringify({...payload,op,token})});
+        if(user.uid!==liveUid())throw memberError('acl-identity-changed');
+        assertQueuedIdentity();
+        if(!response.ok)throw memberError([401,403].includes(response.status)?'auth':'unavailable');
+        const data=await response.json();
+        if(user.uid!==liveUid())throw memberError('acl-identity-changed');
+        assertQueuedIdentity();
+        if(data?.ok!==true)throw memberError(typeof data?.error==='string'?data.error:'unavailable');
+        return data;
+      }finally{clearTimeout(timer);}
+    }
+    const aclBootRecover=new Map();
+    async function recoverMembership(candidates,uid){
+      const requested=[...new Set(candidates)].filter(id=>knownTripId(id)&&!id.startsWith('off_'));
+      if(!requested.length)return [];
+      const allow=new Set(requested), received=[];
+      // IDs are untrusted lookup hints. The adapter grants only credentials it
+      // can verify independently against the existing server's evidence.
+      for(let i=0;i<requested.length;i+=20){
+        if(uid!==liveUid())throw memberError('acl-identity-changed');
+        const batch=requested.slice(i,i+20);
+        const response=await membershipAdapter('recover',{candidates:batch},uid);
+        if(!Array.isArray(response.tripIds)||response.tripIds.some(id=>typeof id!=='string'||!allow.has(id)||!batch.includes(id)))
+          throw memberError('unavailable');
+        received.push(...response.tripIds);
+      }
+      return [...new Set(received)];
+    }
+    function recoverOnBoot(uid){
+      if(aclBootRecover.has(uid))return aclBootRecover.get(uid);
+      const hints=new Set(myTripIds());
+      // Archived cache contents are not read, imported or displayed. The old
+      // keys alone can provide lookup hints for server-proven recovery.
+      try{for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i)||'';
+        if(key.startsWith('trip_cache_')&&key!=='trip_cache_default')hints.add(key.slice('trip_cache_'.length));
+      }}catch(_){}
+      const task=recoverMembership(hints,uid).catch(error=>{
+        if(aclBootRecover.get(uid)===task)aclBootRecover.delete(uid);
+        throw error;
+      });
+      aclBootRecover.set(uid,task);
+      return task;
+    }
+    let aclReady=null;
+    function ensureMembershipReady(){
+      const uid=liveUid(), epoch=liveConnectionEpoch;
+      if(!uid||!connected)throw memberError();
+      if(!validMembershipEndpoint())throw memberError('acl-not-ready');
+      if(aclReady?.uid===uid&&aclReady.epoch===epoch)return aclReady.promise;
+      const promise=read('aclSchema/version').then(v=>{
+        if(v!==1)throw memberError('acl-not-ready');
+        if(uid!==liveUid()||epoch!==liveConnectionEpoch)throw memberError();
+        return uid;
+      }).catch(error=>{if(aclReady?.promise===promise)aclReady=null;throw error;});
+      aclReady={uid,epoch,promise};
+      return promise;
+    }
+    async function requireTripMembership(id){
+      const uid=await ensureMembershipReady();
+      if(!knownTripId(id)||String(id).startsWith('off_')||!validGrant(await read(membershipPath(uid)+'/'+id))||uid!==liveUid())
+        throw memberError();
+      return uid;
+    }
 
     // Firebase's active value listeners already receive server deltas. Reuse only
     // paths known unchanged since the snapshot actually applied to this trip.
@@ -9204,8 +9402,9 @@ function settlementRowsSignature(rows) {
     let changeCb=null, checkTimer=null, liveRefresh=null, retryAfter=0, retries=0;
     const appReadSources=new WeakMap();
     const liveId = id => id == null ? null : String(id);
-    const livePaths = id => ['trips','categories','trash'].concat(
-      id ? ['participants/'+id,'expenses/'+id,'plans/'+id] : []);
+    const livePaths = (id,uid,ids) => [membershipPath(uid),...ids.flatMap(key=>['trips/'+key,'trash/'+key]),
+      ...(id&&ids.includes(id)?['participants/'+id,'expenses/'+id,'plans/'+id]:[])];
+    const watchScope = (id,uid,ids)=>JSON.stringify([uid,id,ids]);
     const liveUid = () => typeof firebase.auth==='function'
       ? firebase.auth().currentUser?.uid || null : null;
 
@@ -9218,12 +9417,14 @@ function settlementRowsSignature(rows) {
       liveWatch=null;
       for(const [ref,callback,stop] of watch.refs){ref.off('value',callback);stop?.(false);}
     }
-    function ensureLiveWatch(id,fresh=false) {
-      if(liveWatch?.id===id)return liveWatch;
+    function ensureLiveWatch(id,uid,ids,fresh=false) {
+      const scope=watchScope(id,uid,ids);
+      if(liveWatch?.scope===scope)return liveWatch;
       detachLiveWatch();
-      const next=liveWatch={id,refs:[],latest:new Map(),applied:null,denied:false,needsFresh:false,needsProjection:false,
+      const next=liveWatch={id,uid,scope,paths:livePaths(id,uid,ids),refs:[],latest:new Map(),applied:null,
+        denied:false,needsFresh:false,needsProjection:false,
         first:fresh?new Map():null,freshValues:fresh?new Map():null};
-      for(const path of livePaths(id)) {
+      for(const path of next.paths) {
         const ref=db.ref(path);
         let firstReady;
         if(next.first)next.first.set(path,new Promise(resolve=>{firstReady=resolve;}));
@@ -9250,11 +9451,11 @@ function settlementRowsSignature(rows) {
       const w=liveWatch, a=w?.applied;
       if(!connected || !w || w.id!==id || !a || w.denied || w.needsFresh ||
          a.epoch!==liveConnectionEpoch || a.uid!==liveUid() ||
-         !livePaths(id).every(path=>w.latest.has(path)&&a.paths.has(path)))return null;
+         !w.paths.every(path=>w.latest.has(path)&&a.paths.has(path)))return null;
       return w;
     }
-    function rememberAppRead(state,paths,epoch,uid,serial){
-      appReadSources.set(state,{paths,epoch,uid,serial,day:new Date().toDateString()});
+    function rememberAppRead(state,paths,epoch,uid,ids,serial){
+      appReadSources.set(state,{paths,epoch,uid,ids,serial,day:new Date().toDateString()});
       return state;
     }
     function noteTripApplied(state) {
@@ -9266,7 +9467,7 @@ function settlementRowsSignature(rows) {
         if(previousTarget!==id && connected)scheduleCheck();
         return;
       }
-      const w=ensureLiveWatch(id);
+      const w=ensureLiveWatch(id,record.uid,record.ids);
       if(!w.applied || record.serial>w.applied.serial){
         w.applied=record;
         w.needsFresh=false;w.needsProjection=false;
@@ -9298,7 +9499,7 @@ function settlementRowsSignature(rows) {
                     applied.epoch===liveConnectionEpoch && applied.uid===liveUid());
       const reuse=warm?reusableLiveRead(liveTarget):null;
       if(warm && !reuse)return;
-      if(reuse && !reuse.needsProjection && reuse.applied.day===new Date().toDateString() && livePaths(liveTarget).every(path=>
+      if(reuse && !reuse.needsProjection && reuse.applied.day===new Date().toDateString() && reuse.paths.every(path=>
           reuse.applied.paths.get(path).signature===reuse.latest.get(path)))return;
       const result=changeCb(liveTarget,!!reuse);
       if(result===false){scheduleCheck(1400);return;}
@@ -9500,20 +9701,30 @@ function settlementRowsSignature(rows) {
       const serial=++liveSerial;
       try {
         await online();
-        const epoch=liveConnectionEpoch, uid=liveUid(), id=liveId(requestedTripId);
-        const incremental=mode==='live-delta' ? reusableLiveRead(id) : null;
+        const uid=await ensureMembershipReady(), epoch=liveConnectionEpoch, id=liveId(requestedTripId);
         const paths=new Map();
-        // On a real socket change, permission cancellation or missing live cache,
-        // do not let get() serve the old listen cache as a verified settlement.
+        const prior=mode==='live-delta'?reusableLiveRead(id):null;
+        const memberPath=membershipPath(uid);
+        await recoverOnBoot(uid);
+        if(uid!==liveUid()||epoch!==liveConnectionEpoch)throw memberError('acl-identity-changed');
+        const directory=await read(memberPath);
+        const signature=JSON.stringify(directory);
+        const ids=directoryIds(directory);
+        paths.set(memberPath,{value:directory,signature});
+        if(connected&&uid===liveUid()&&epoch===liveConnectionEpoch)
+          try{aclLocalWrite('membership_directory',ids,uid);}catch(_){}
+        // A changed directory invalidates permissions and the path set. Only
+        // reuse an earlier scope if its actual membership snapshot also matches.
+        const incremental=prior?.scope===watchScope(id,uid,ids)&&
+          prior.applied.paths.get(memberPath)?.signature===signature ? prior : null;
         let verifiedWatch=null;
-        if((mode==='live-verify' || mode==='live-delta' && !incremental) && liveWatch?.id===id){
-          const old=liveWatch;
-          if(old.denied || old.needsFresh || old.applied?.epoch!==epoch || old.applied?.uid!==uid){
-            detachLiveWatch(old);
-            // Read the new listeners' first server snapshots rather than making
-            // a full get() and then downloading the same branches on listen.
-            verifiedWatch=ensureLiveWatch(id,true);
-          }
+        if((mode==='live-verify'||mode==='live-delta'&&!incremental)&&liveWatch?.id===id){
+          detachLiveWatch();
+          verifiedWatch=ensureLiveWatch(id,uid,ids,true);
+          const ready=verifiedWatch.first.get(memberPath);
+          if(!await withTimeout(ready,IO_TIMEOUT)||verifiedWatch!==liveWatch||
+             verifiedWatch.freshValues.get(memberPath)?.signature!==signature)
+            throw memberError();
         }
         const tripRead=async path=>{
           const prior=incremental?.applied.paths.get(path);
@@ -9546,21 +9757,29 @@ function settlementRowsSignature(rows) {
           if(source && [...paths].some(([p,row])=>
               source.latest.has(p) && source.latest.get(p)!==row.signature))
             throw Error('A newer live change arrived while loading');
-          return rememberAppRead(result,paths,epoch,uid,serial);
+          // These server-verified IDs let the pre-existing device picker show
+          // newly discovered trips. They are never inputs to online authorization.
+          for(const row of result.trips)myTripsMemo.add(row.id);
+          for(const row of result.trash)myTripsMemo.add(row.id);
+          result._aclDeviceUid=uid;
+          return rememberAppRead(result,paths,epoch,uid,ids,serial);
         };
-        const [tripsObj, legacyCats, trashObj] = await Promise.all([tripRead('trips'), tripRead('categories'), tripRead('trash')]);
+        const entries=await Promise.all(ids.map(async id=>{
+          const [trip,trash]=await Promise.all([tripRead('trips/'+id),tripRead('trash/'+id)]);
+          return {id,trip,trash};
+        }));
+        const tripsObj=Object.fromEntries(entries.filter(e=>e.trip && !e.trip.adminTrashAt).map(e=>[e.id,e.trip]));
+        const trashObj=Object.fromEntries(entries.filter(e=>e.trash&&!e.trip).map(e=>[e.id,e.trash]));
         // Keep overdue snapshots intact until the server has archived them.
         const now = Date.now(), trash = [];
         Object.keys(trashObj || {}).forEach(id => {
           const tr = trashObj[id] || {}, at = Number(tr.deletedAt) || 0;
-          if(!myTripIds().has(id))return;
           const adminPending=at>0 && now-at >= TRASH_DAYS*DAY_MS;
           trash.push({ id, name: String(tr.name == null ? '' : tr.name), deletedAt: at, expenseCount: tr.expenseCount || 0,
                        adminPending, daysLeft: at ? Math.max(0, Math.ceil((at + TRASH_DAYS * DAY_MS - now) / DAY_MS)) : TRASH_DAYS });
         });
         trash.sort((a, b) => b.deletedAt - a.deletedAt);
-        const known=myTripIds();
-        const trips = Object.keys(tripsObj || {}).filter(id=>known.has(id)).sort(byKey).map(id => {
+        const trips = Object.keys(tripsObj).sort(byKey).map(id => {
           const t = tripsObj[id] || {};
           return { id: String(id), name: String(t.name == null ? '' : t.name), createdAt: t.createdAt || null,
                    hasPool: t.hasPool === true || t.hasPool === 'true', budget: Number(t.budget) || 0, hasPlan: t.hasPlan === true, hasChat: t.hasChat === true, planZone: planZoneValid(t.planZone), screenPin: firebaseInviteRecord(t) };
@@ -9586,7 +9805,8 @@ function settlementRowsSignature(rows) {
         const participantProfiles = memberProfiles(records, tripsObj[activeTripId]?.participantProfiles);
         const plan = toPlan(plansObj);
         const catalog=tripsObj[activeTripId]?.categoryCatalog;
-        const categories=tripCategoryList(catalog?.v===1 ? catalog.items : await legacyCategoryItems(legacyCats));
+        if(catalog?.v!==1)throw memberError('acl-not-ready');
+        const categories=tripCategoryList(catalog.items);
 
         const rows = toRows(expObj);
         const history = rows.map(r => ({
@@ -9616,7 +9836,7 @@ function settlementRowsSignature(rows) {
           String(savedLock.tripId) === activeTripId ? savedLock : null;
         return finish({ trips, activeTripId, hasPool, budget, hasPlan, plan, participants, participantProfiles, categories, history, totalSpent, settlements, balances, pool, trash, settlementLock });
       } catch (err) {
-        return { error: 'เกิดข้อผิดพลาด: ' + (err && err.message || err) };
+        return { error: 'เกิดข้อผิดพลาด: ' + (err && err.message || err), code:err?.code };
       }
     }
 
@@ -9634,11 +9854,11 @@ function settlementRowsSignature(rows) {
       // its first server response. Firebase reruns the callback on conflicts.
       await read(path);
       let error = null;
-      const result = await withTimeout(db.ref(path).transaction(raw => {
+      const result = await scopedTransaction(scopedRef(path),raw => {
         error = null;
         try { return mutate(raw || {}); }
         catch (err) { error = err; return; }
-      }, undefined, false), IO_TIMEOUT);
+      },false);
       if (!result.committed) throw error || fallback();
       return result;
     }
@@ -9762,7 +9982,7 @@ function settlementRowsSignature(rows) {
         const key='expenses/'+data.tripId+'/'+id;
         // Preserve the original server timestamp (and any later edit) when a
         // queued save is retried. No transaction across the full ledger.
-        const saved=await withTimeout(db.ref(key).transaction(current=>current??rec,undefined,false),IO_TIMEOUT);
+        const saved=await scopedTransaction(scopedRef(key),current=>current??rec,false);
         if(!saved.committed)throw Error('Expense not saved');
       } else {
         await write({ ['expenses/' + data.tripId + '/' + id]: rec });
@@ -9898,40 +10118,35 @@ function settlementRowsSignature(rows) {
     async function addTrip(tripName, idem, _legacyDiscardTrashIds, template) {
       await online();
       const creation = idem ? String(idem) : String(uniqueTs());
-      // A retry from an older client may already have created the original row.
-      // New IDs are reserved by the photo/PIN service, never claimed after creation.
-      const tripId = await read('trips/'+creation) ? creation : await reserveManagedTrip(creation);
+      const uid=await ensureMembershipReady();
       const name = String(tripName == null ? '' : tripName).trim();
-      const path='trips/'+tripId;
-      let inviteSetupPending=false;
-      // A queued create may retry after its write reached Firebase. Do not
-      // replace a trip (or reset its catalog) if that id already exists.
-      if (!await read(path)) {
-        const members=membersForNewTrip(template?.members);
-        const participants={},profiles={};
-        const startId=uniqueTs(members.length||1);
-        for(const [i,person] of members.entries()){
-          const key=String(startId+i), fallback=legacyMemberLabel(person.name);
-          participants[key]=person.name;
-          if(person.label!==fallback.label||person.icon!==fallback.icon)
-            profiles[key]={canonical:person.name,label:person.label,icon:person.icon};
-        }
-        const updates = { [path]: { name, createdAt:new Date().toISOString(), hasPool:false,
-          categoryCatalog:{v:1,items:itemsForNewTrip(template?.categories)},
-          ...(Object.keys(profiles).length?{participantProfiles:profiles}:{}) },
-          ...(members.length?{['participants/'+tripId]:participants}:{}) };
-        // Keep the legacy argument slot for older pending creates. A new
-        // trip never alters archived trips, even when replaying that queue.
-        await write(updates);
-        // Provision only on first successful creation. A queued replay or an
-        // existing trip must not generate (and possibly revoke) a code.
-        if(isManagedTripId(tripId)){
-          try {
-            const current=await tripInviteRequest(tripId,'inviteCurrent');
-            if(!current.hasCode&&!current.code)await issueTripInvite({id:tripId});
-          } catch (_) { inviteSetupPending=true; } // Keep the saved trip; Settings can recover.
-        }
+      const members=membersForNewTrip(template?.members);
+      const participants=Object.create(null),profiles=Object.create(null);
+      // Stable participant IDs are deterministic for this request. The
+      // adapter must treat the authenticated UID+creation as an idempotency key.
+      for(const [i,person] of members.entries()){
+        const key=String(BigInt(creation)+BigInt(i)), fallback=legacyMemberLabel(person.name);
+        participants[key]=person.name;
+        if(person.label!==fallback.label||person.icon!==fallback.icon)
+          profiles[key]={canonical:person.name,label:person.label,icon:person.icon};
       }
+      const trip={name,categoryCatalog:{v:1,items:itemsForNewTrip(template?.categories)},participantProfiles:profiles};
+      const response=await membershipAdapter('create',{creation,trip,participants},uid);
+      const tripId=response.id;
+      if(!isManagedTripId(tripId)||typeof response.created!=='boolean')throw memberError('unavailable');
+      await requireTripMembership(tripId);
+      if(uid!==liveUid())throw memberError('acl-identity-changed');
+      let inviteSetupPending=false;
+      if(response.created){
+        try{
+          // The adapter must provision corresponding trusted owner evidence
+          // in the legacy photo/invite service before reporting creation.
+          const current=await tripInviteRequest(tripId,'inviteCurrent');
+          if(uid!==liveUid())throw memberError('acl-identity-changed');
+          if(!current.hasCode&&!current.code)await issueTripInvite({id:tripId});
+        }catch(_){inviteSetupPending=true;}
+      }
+      if(uid!==liveUid())throw memberError('acl-identity-changed');
       rememberMyTrip(tripId);
       const res = await getAppData(tripId);
       if(String(res?.activeTripId)!==tripId || !res.trips?.some(t=>t.id===tripId))
@@ -10079,8 +10294,8 @@ function settlementRowsSignature(rows) {
         throw Error(mixedText('ยังยืนยันยอดของเพื่อนไม่ได้ ลองใหม่เมื่อออนไลน์','Could not verify this member’s balance. Try again online.'));
       if(memberHasUnsettledBalance(state,target.name))
         throw Error(mixedText('คนนี้ยังมียอดค้าง กรุณาเคลียร์ยอดก่อนลบ','This member has an outstanding balance. Settle it before removing them.'));
-      const change=await withTimeout(db.ref('participants/'+tripId+'/'+target.id).transaction(current=>
-        typeof current==='string' && current.trim()===target.name ? null : undefined,undefined,false),IO_TIMEOUT);
+      const change=await scopedTransaction(scopedRef('participants/'+tripId+'/'+target.id),current=>
+        typeof current==='string' && current.trim()===target.name ? null : undefined,false);
       if(!change.committed)throw Error(mixedText('รายชื่อเพื่อนเปลี่ยนแล้ว กรุณาเปิดใหม่','The member list changed. Reopen it and try again.'));
       return getAppData(tripId);
     }
@@ -10101,7 +10316,7 @@ function settlementRowsSignature(rows) {
           records.filter(p => p.name === canonical).length !== 1) throw new Error(unavailable);
       const labelKey = categoryNameKey(label);
       let reason = unavailable;
-      const result = await withTimeout(db.ref(path).transaction(trip => {
+      const result = await scopedTransaction(scopedRef(path),trip => {
         if (!trip || typeof trip !== 'object' || trip.name == null) return;
         const current = memberProfiles(records, trip.participantProfiles);
         const target = current.find(p => p.id === memberId);
@@ -10117,25 +10332,16 @@ function settlementRowsSignature(rows) {
         if (label === original.label && icon === original.icon) delete metadata[memberId];
         else metadata[memberId] = { canonical, label, icon };
         return { ...trip, participantProfiles: Object.keys(metadata).length ? metadata : null };
-      }, undefined, false), IO_TIMEOUT);
+      },false);
       if (!result.committed) throw new Error(reason);
       return { participantProfiles: memberProfiles(records, result.snapshot.val()?.participantProfiles) };
     }
 
     // ---------- WRITE: Category ----------
-    async function legacyCategoryItems(items) {
-      // The old collection is read-only in this release. The first change
-      // in a legacy trip snapshots it, so no bulk migration or ledger rewrite
-      // is needed. Honor a deliberately emptied old catalog, too.
-      if(items&&Object.keys(items).length)return items;
-      try { return await read('meta/catsSeeded') ? {} : defaultTripCategoryItems(); }
-      catch { return {}; }
-    }
     async function readTripTemplateSource(tripId) {
       await online();
       const id=String(tripId??'');
-      if(!knownTripId(id)||id.startsWith('off_')||!myTripIds().has(id))
-        throw Error(mixedText('ไม่พบทริปต้นทาง','Source trip not found.'));
+      await requireTripMembership(id);
       const trip=await read('trips/'+id);
       if(!trip)throw Error(mixedText('ไม่พบทริปต้นทาง','Source trip not found.'));
       if(!screenUnlocked({id,screenPin:firebaseInviteRecord(trip)}))
@@ -10151,9 +10357,8 @@ function settlementRowsSignature(rows) {
       const readCategories=async()=>{
         if(!pick)return null;
         const catalog=pick.trip.categoryCatalog;
-        if(catalog&&catalog.v!==1)throw Error(mixedText('กรุณาอัปเดตแอปก่อนคัดลอกหมวด','Update Zplitz before copying categories.'));
-        const items=catalog?.v===1?catalog.items:await legacyCategoryItems(await read('categories'));
-        return tripCategoryList(items);
+        if(catalog?.v!==1)throw memberError('acl-not-ready');
+        return tripCategoryList(catalog.items);
       };
       const readNames=async()=>people?
         membersForNewTrip(memberProfiles(participantRecords(await read('participants/'+people.id)),people.trip.participantProfiles)):[];
@@ -10169,23 +10374,20 @@ function settlementRowsSignature(rows) {
       if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))throw missing();
       const path='trips/'+id, first=await read(path);
       if(!first)throw missing();
-      if(first.categoryCatalog&&first.categoryCatalog.v!==1)throw versionError();
-      // Prefetch outside the retryable transaction. Reuse the current trip's
-      // committed catalog if another device creates it before this commits.
-      const legacy=first.categoryCatalog?.v===1 ? null : await legacyCategoryItems(await read('categories'));
+      if(first.categoryCatalog?.v!==1)throw versionError();
       let error=null;
-      const result=await withTimeout(db.ref(path).transaction(trip=>{
+      const result=await scopedTransaction(scopedRef(path),trip=>{
         error=null;
         if(!trip){error=missing();return;}
         const catalog=trip.categoryCatalog;
-        if(catalog&&catalog.v!==1 || !catalog&&legacy===null){error=versionError();return;}
+        if(catalog?.v!==1){error=versionError();return;}
         try{
-          const before=catalog?.items||(!catalog?legacy:{})||{};
+          const before=catalog.items||{};
           const items=mutate(before);
           if(catalog&&items===before)return trip;
           return {...trip,categoryCatalog:{v:1,items:Object.keys(items).length?items:null}};
         }catch(e){error=e;return;}
-      },undefined,false),IO_TIMEOUT);
+      },false);
       if(!result.committed)throw error||Error(mixedText('ยังบันทึกหมวดไม่สำเร็จ ลองอีกครั้ง','Could not save categories. Try again.'));
       return tripCategoryList(result.snapshot.val()?.categoryCatalog?.items);
     }
@@ -10306,10 +10508,10 @@ function settlementRowsSignature(rows) {
       const offset = lockServerOffset;
       if (!Number.isFinite(offset)) throw Error('กำลังซิงก์เวลา กรุณาลองอีกครั้ง');
       const now = () => Date.now() + offset;
-      const started = await withTimeout(ref.transaction(t => {
+      const started = await scopedTransaction(ref,t => {
         if (!t || (t.settlementLockOperation?.expiresAt > now())) return;
         return { ...t, settlementLockOperation: { token, expiresAt: now() + 55000 } };
-      },undefined,false),IO_TIMEOUT);
+      },false);
       if (!started.committed) throw Error('มีอีกเครื่องกำลังอัปเดตยอดอยู่ กรุณาลองอีกครั้ง');
       const checkLease = async () => {
         const operation = await read('trips/' + tripId + '/settlementLockOperation');
@@ -10320,10 +10522,10 @@ function settlementRowsSignature(rows) {
       try { return await run({ tripId, ref, token, now, checkLease }); }
       finally {
         try {
-          await withTimeout(ref.transaction(t => {
+          await scopedTransaction(ref,t => {
             if (t?.settlementLockOperation?.token !== token) return;
             const next={...t}; delete next.settlementLockOperation; return next;
-          },undefined,false),IO_TIMEOUT);
+          },false);
         } catch(e) { console.warn('settlement lock lease expires automatically'); }
       }
     }
@@ -10338,12 +10540,12 @@ function settlementRowsSignature(rows) {
         if ((wantLocked && rows.length===0) || settlementRowsSignature(rows)!==shownRows) throw stale();
         const record=wantLocked ? {...buildSettlementLock(state,'batch_'+token,now()),tripId} : null;
         await checkLease();
-        const saved=await withTimeout(ref.transaction(t=>{
+        const saved=await scopedTransaction(ref,t=>{
           if (t?.settlementLockOperation?.token!==token ||
               (t.settlementLock?.id || '')!==expectedId) return;
           const next={...t}; if (record) next.settlementLock=record; else delete next.settlementLock;
           return next;
-        },undefined,false),IO_TIMEOUT);
+        },false);
         if (!saved.committed) throw stale();
         return getAppData(tripId);
       });
@@ -10398,10 +10600,10 @@ function settlementRowsSignature(rows) {
         if (state.activeTripId!==tripId || state.settlementLock?.id!==lockId ||
           settlementRowsForScreen(state,computeSettlements).some(row=>row.bucket==='locked')) return state;
         await checkLease();
-        const done=await withTimeout(ref.transaction(t=>{
+        const done=await scopedTransaction(ref,t=>{
           if (t?.settlementLockOperation?.token!==token || t.settlementLock?.id!==lockId) return;
           const next={...t};delete next.settlementLock;return next;
-        },undefined,false),IO_TIMEOUT);
+        },false);
         if (!done.committed) throw Error('ล็อกยอดเปลี่ยนจากอีกเครื่อง กรุณาตรวจยอดล่าสุด');
         return getAppData(tripId);
       });
@@ -10416,16 +10618,16 @@ function settlementRowsSignature(rows) {
       await online();const path=screenPinPath(tripId);
       if(!await read(path))throw Error('Trip not found');
       const on=enabled===true;
-      const r=await withTimeout(db.ref(path).transaction(trip=>{
+      const r=await scopedTransaction(scopedRef(path),trip=>{
         if(!trip || (on && !firebaseInviteRecord(trip)))return;
         return {...trip,hasChat:on?true:null,...(on?{chatUsed:true}:{})};
-      },undefined,false),IO_TIMEOUT);
+      },false);
       if(!r.committed)throw Error(t('zchat_needs_pin'));
       return getAppData(tripId);
     }
     async function tripChatRef(tripId) {
-      await online();const path=screenPinPath(tripId), uid=firebase.auth?.().currentUser?.uid;
-      const trip=uid?await read(path):null;
+      await online();const path=screenPinPath(tripId), uid=await requireTripMembership(tripId);
+      const trip=await read(path);
       const pin=firebaseInviteRecord(trip);
       if(!uid || trip?.hasChat!==true || !pin)throw Object.assign(Error('Chat unavailable'),{code:'chat-access'});
       return {uid,version:pin.v+':'+pin.salt,ref:db.ref('tripChatsV2/'+tripId+'/messages')};
@@ -10434,7 +10636,7 @@ function settlementRowsSignature(rows) {
     async function writeTripChatPhotoOnce(ref,data){
       // An interrupted send may have reached Firebase. Never overwrite it
       // or send a second message when this device retries the same photo.
-      const r=await withTimeout(ref.transaction(existing=>existing==null?data:undefined,undefined,false),IO_TIMEOUT);
+      const r=await scopedTransaction(ref,existing=>existing==null?data:undefined,false);
       if(r.committed)return true;
       const previous=r.snapshot?.val();
       if(previous?.uid===data.uid && previous.photo?.id===data.photo?.id)return false;
@@ -10463,18 +10665,54 @@ function settlementRowsSignature(rows) {
       }
       busy++;
       try {
+        await online();
+        await ensureMembershipReady();
         const res = await API[fn].apply(null, args);
-        if (res && res.error) throw new Error(res.error);
+        if (res && res.error) throw Object.assign(Error(res.error),{code:res.code});
         return res;
       } finally { busy--; scheduleCheck(); }
     }
-    return { call, onRemoteChange, noteTripApplied, requestTripRefresh,
+    async function replayForUid(fn,args,uid,tripId){
+      if(!uid||queuedWriteUid)throw memberError('acl-identity-changed');
+      queuedWriteUid=uid;
+      try{
+        await online();
+        assertQueuedIdentity();
+        // A saved UID/queue entry is not authority. The grant is verified
+        // from the user's server directory before any targeted write.
+        if(fn!=='addTrip')await requireTripMembership(tripId);
+        else await ensureMembershipReady();
+        assertQueuedIdentity();
+        const result=await call(fn,args);
+        assertQueuedIdentity();
+        return result;
+      }finally{queuedWriteUid=null;}
+    }
+    return { call, replayForUid, prepareLocalIdentity, onRemoteChange, noteTripApplied, requestTripRefresh,
       computeSettlements, tripChatRef, writeTripChat, writeTripChatPhotoOnce, readTripChatPhotoDraft, readTripChatPage,
       prepareLinkedInvite: online,
-      async inviteTrip(id){
+      async joinByInvite(secret, uid, expectedTrip){
         await online();
-        if(!knownTripId(id))return null;
+        if(!uid||uid!==liveUid())throw memberError('acl-identity-changed');
+        await ensureMembershipReady();
+        return membershipAdapter('join',{secret,...(expectedTrip?{expectedTrip}:{})},uid);
+      },
+      async inviteTrip(id,expectedUid){
+        await online();
+        const uid=await ensureMembershipReady();
+        if(!uid||uid!==expectedUid||typeof id!=='string'||!knownTripId(id)||id.startsWith('off_'))
+          throw memberError();
+        // New invite bridge writes both grants before success; recover()
+        // also repairs the legacy proof if a prior v22 join was paused.
+        try{await requireTripMembership(id);}
+        catch(error){
+          if(uid!==liveUid())throw error;
+          const recovered=await recoverMembership([id],uid);
+          if(!recovered.includes(id))throw memberError();
+          await requireTripMembership(id);
+        }
         const row=await read('trips/'+id);
+        if(uid!==liveUid())throw memberError('acl-identity-changed');
         return row&&!row.adminTrashAt?{id,screenPin:firebaseInviteRecord(row)}:null;
       },
       reserveRefundBatch: () => String(uniqueTs(50)), reserveTripCreation: () => String(uniqueTs(50)), isConnected: () => connected };
@@ -10516,11 +10754,24 @@ function settlementRowsSignature(rows) {
 
   // เขียน appState ปัจจุบันลง cache ของ active trip (กันปิด/เปิดแอปตอน offline แล้วข้อมูลหาย)
   function persistActiveCache() {
-    try {
-      if (!appState || !appState.activeTripId) return;
-      const ck = 'trip_cache_' + appState.activeTripId;
-      localStorage.setItem(ck, JSON.stringify(appState));
-    } catch (e) { console.warn('persist cache failed', e); }
+    if(appState?.activeTripId)writeTripCache(cacheKeyFor('getAppData',[appState.activeTripId]),appState);
+  }
+  function aclRetireVisibleUser(uid){
+    if(!appState?._aclDeviceUid||appState._aclDeviceUid===uid)return;
+    screenTripRequest++;
+    closeScreenPinGate();
+    screenPickerTrips=null;
+    obPickedTripId=null;
+    obTripPickRevision++;
+    myTripsMemo.clear();
+    resetTripFormBeforeSwitch();
+    appState={trips:[],trash:[],activeTripId:null,participants:[],participantProfiles:[],categories:[],
+      history:[],settlements:[],balances:{},settlementLock:null,totalSpent:0,plan:[],hasPlan:false};
+    updateAllUI();
+    openScreenTripPicker([],null,{intro:true});
+    updateOfflineUI();
+    updateDeadLetterUI();
+    if(uid&&isOnline())setTimeout(()=>loadInitialData(null,{firstScreenTrip:true}),0);
   }
 
   function baseAmountFor(amt, cur, rate, before = null) {
@@ -10665,7 +10916,21 @@ function settlementRowsSignature(rows) {
     // หมายเหตุ: ยอดหาร/settlements จะถูกคำนวณใหม่ครบถ้วนเมื่อ sync เสร็จ (ดึงจาก backend)
   }
 
+  function bindOfflineOperation(fnName,args,expectedUid=aclLocalUid()){
+    const result=pushOfflineQueue(fnName,args,expectedUid);
+    if(result==='queued'){
+      if(fnName==='addTrip'&&!appState.activeTripId&&!appState._aclDeviceUid&&!(appState.trips||[]).length)
+        appState._aclDeviceUid=expectedUid;
+      return true;
+    }
+    resetSubmitButton();
+    showToast(result==='quarantined'?
+      zchatCopy('เก็บรายการแยกไว้ในเครื่อง ยังไม่ส่งเพราะยืนยันเจ้าของไม่ได้','Held on this device. Not synced because the owner is not verified.'):
+      zchatCopy('ยังบันทึกรายการในเครื่องไม่ได้','Could not save the change on this device.'),'info');
+    return false;
+  }
   function callBackend(fnName, args, onSuccess, onUnavailable) {
+    const requestingUid=aclLocalUid();
     const target={fnName,args}, lane=queueTripOf(target);
     const localTarget=queueDraftId(lane)||queueDraftId(queueRecordOf(target));
     const waiting=lane&&fnName!=='addTrip'&&[...getOfflineQueue(),...getDeadLetter()].some(row=>queueTripOf(row)===lane);
@@ -10677,7 +10942,7 @@ function settlementRowsSignature(rows) {
     // Fast path (ออนไลน์): optimistic + คิว แล้ว sync เงียบๆ — ฟอร์มเคลียร์ทันที ไม่ค้างรอเซิร์ฟเวอร์
     if (isOnline() && FAST_WRITE.has(fnName)) {
       stampTempId(fnName, args);
-      pushOfflineQueue(fnName, args);
+      if(!bindOfflineOperation(fnName,args,requestingUid))return;
       try { applyOptimistic(fnName, args); } catch (e) { console.error('optimistic err', e); }
       persistActiveCache();
       resetSubmitButton();
@@ -10688,7 +10953,7 @@ function settlementRowsSignature(rows) {
     // ถ้า offline และเป็น write operation: queue ไว้และ optimistic update
     if ((!isOnline()||localTarget||waiting) && OFFLINE_WRITABLE.has(fnName)) {
       stampTempId(fnName, args);
-      pushOfflineQueue(fnName, args);
+      if(!bindOfflineOperation(fnName,args,requestingUid))return;
       // optimistic update: อัปเดต appState ในเครื่องทันที เพื่อให้รายการแสดงเลย ไม่ "หาย"
       try { applyOptimistic(fnName, args); } catch (e) { console.error('optimistic err', e); }
       persistActiveCache(); // เขียน cache ทับ เพื่อกันปิด/เปิดแอปแล้วข้อมูลหาย
@@ -10704,18 +10969,21 @@ function settlementRowsSignature(rows) {
     const liveRead=fnName==='getAppData' && (args[1]==='live-delta'||args[1]==='live-verify');
     const fromCache=()=>{
       const target=args?.[0], cached=readTripCache(target);
-      const state=cached || (cachedTripMatches(appState,target)?appState:null);
+      const state=cached || (aclCachedTripAllowed(appState)&&cachedTripMatches(appState,target)?appState:null);
       if(!state)return false;
       try{onSuccess(state);}catch(e){console.error('Cached trip render failed:',e);return false;}
       return true;
     };
     if(ck && !isOnline()){
       if(liveRead)return;
-      if(!fromCache()){
-        if(onUnavailable)onUnavailable();else showToast(zchatCopy('ยังไม่มีข้อมูลทริปนี้ในเครื่อง','This trip is not saved on this device.'),'info');
-        resetSubmitButton();
-      }
-      return;
+      const renderOffline=()=>{
+        if(!fromCache()){
+          if(onUnavailable)onUnavailable();else showToast(zchatCopy('ยังไม่มีข้อมูลทริปนี้ในเครื่อง','This trip is not saved on this device.'),'info');
+          resetSubmitButton();
+        }
+      };
+      if(!aclLocalUid())return FB.prepareLocalIdentity().then(renderOffline);
+      return renderOffline();
     }
 
     // Online — fetch จาก API (แสดง progress bar)
@@ -10723,6 +10991,7 @@ function settlementRowsSignature(rows) {
     return fetchAPI(fnName, args)
       .then(res => {
         hideProgress();
+        if(requestingUid&&requestingUid!==aclLocalUid())return;
         if(ck && (!res || res.error))throw Error(res?.error||'Trip unavailable');
         if(ck && !liveRead)writeTripCache(ck,res);
         try {
@@ -10737,6 +11006,16 @@ function settlementRowsSignature(rows) {
         hideProgress();
         // ถ้า failure: write op → queue, read op → ลอง cache, fallback → appState ปัจจุบัน
         if (fnName === 'getAppData') invalidateTripEndState();
+        // Never present cache or optimistic queue success after online denial.
+        const accessFailure=['auth','acl-not-ready','acl-identity-changed','permission-denied','permission_denied','forbidden','unauthenticated']
+          .includes(String(err?.code||'').toLowerCase())||queueFailureReason(err)==='auth';
+        if(accessFailure){
+          if(liveRead)return;
+          if(onUnavailable)onUnavailable();
+          else showToast(zchatCopy('ยังยืนยันสิทธิ์ของทริปนี้ไม่ได้ รายการเดิมยังเก็บไว้ในเครื่อง','Trip access could not be confirmed. Existing queued changes are kept on this device.'),'error');
+          resetSubmitButton();
+          return;
+        }
         // A background refresh failure must not overwrite pending or newer state.
         if(liveRead)return;
         if(fnName==='addTopupAll'&&err?.code==='zplitz-topup-review'){
@@ -10744,7 +11023,7 @@ function settlementRowsSignature(rows) {
         }
         if (OFFLINE_WRITABLE.has(fnName)) {
           stampTempId(fnName, args);
-          pushOfflineQueue(fnName, args);
+          if(!bindOfflineOperation(fnName,args,requestingUid))return;
           try { applyOptimistic(fnName, args); } catch (e) { console.error('optimistic err', e); }
           persistActiveCache();
           showToast(t('saved_offline'), 'success');
@@ -10794,6 +11073,8 @@ function settlementRowsSignature(rows) {
   }
   function loadInitialData(requestedTripId = null, opts = {}) {
     const { skipSkeletons = false, silent = false, showLoading = false, fromScreenPin = false, firstScreenTrip=false, pickedScreenTrip=false, requireTargetTrip=false, linkedLaunch=false, liveMode } = opts;
+    if(!isOnline()&&!aclLocalUid()&&!opts.localIdentityChecked)
+      return FB.prepareLocalIdentity().then(()=>loadInitialData(requestedTripId,{...opts,localIdentityChecked:true}));
     const picking = OB_SLIDES[_obIndex]?.type === 'trip' && document.getElementById('onboarding')?.classList.contains('show');
     if((screenPinGate || screenPinSetup || screenPickerTrips || picking) && !fromScreenPin && !pickedScreenTrip && silent) return;
     const request=++screenTripRequest, pickRevision=obTripPickRevision;
@@ -14165,7 +14446,7 @@ function settlementRowsSignature(rows) {
     const joinForm=create?null:document.createElement('form');
     if(joinForm){joinForm.noValidate=true;joinForm.autocomplete='off';joinForm.append(boxes.entry,boxes.pasteRow);joinForm.addEventListener('submit',event=>{event.preventDefault();void go();});}
     body.replaceChildren(...(joinForm?[joinForm]:[]),note,status);
-    let owner=true;
+    let owner=true, verifiedJoin=null;
     const live=()=>submit.onclick===go&&status.isConnected&&!modal.classList.contains('opacity-0')&&!modal.classList.contains('hidden')&&(!create||String(appState.activeTripId)===String(openId));
     function display(code){
       if(!/^[A-Z]{3}-[A-Z]{3}$/.test(code))throw Error('invalid response');
@@ -14208,10 +14489,12 @@ function settlementRowsSignature(rows) {
           return;
         }
         const uid=zphotoAuthUid();
-        const grant=await zphotoRequest('invite-code','inviteJoin',{secret:entered.secret});
-        if(!live())return;
+        const grant=verifiedJoin?.uid===uid&&verifiedJoin?.code===entered.secret?verifiedJoin.grant:
+          await FB.joinByInvite(entered.secret,uid);
+        if(!live()||uid!==zphotoAuthUid())return;
         if(grant.joined!==true || typeof grant.trip!=='string' || !/^[A-Za-z0-9_-]{1,80}$/.test(grant.trip))throw Error('invalid response');
-        const target=await FB.inviteTrip(grant.trip);
+        verifiedJoin={uid,code:entered.secret,grant};
+        const target=await FB.inviteTrip(grant.trip,uid);
         if(!live())return;
         if(!target || grant.version!==(target.screenPin?.salt||null))throw Error('trip updated');
         if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
@@ -14303,10 +14586,13 @@ function settlementRowsSignature(rows) {
     inviteGateBusy(gate,true);
     try{
       const uid=zphotoAuthUid();
-      const grant=await zphotoRequest('invite-code','inviteJoin',{secret:entered.secret,expectedTrip:gate.id});
-      if(screenPinGate!==gate)return;
+      const prior=gate.verifiedJoin;
+      const grant=prior?.uid===uid&&prior?.code===entered.secret?prior.grant:
+        await FB.joinByInvite(entered.secret,uid,gate.id);
+      if(screenPinGate!==gate||uid!==zphotoAuthUid())return;
       if(grant.joined!==true||grant.trip!==gate.id)throw zphotoFailure('invite');
-      const target=await FB.inviteTrip(grant.trip);
+      gate.verifiedJoin={uid,code:entered.secret,grant};
+      const target=await FB.inviteTrip(grant.trip,uid);
       if(screenPinGate!==gate||!target||grant.version!==(target.screenPin?.salt||null))throw zphotoFailure('changed');
       if(target.screenPin)screenRemember(target.id,target.screenPin.salt);
       cacheTripInvite(target.id,uid,grant.version,entered.secret);
@@ -14896,12 +15182,12 @@ function settlementRowsSignature(rows) {
   const zphotoEndpoint=document.querySelector('meta[name="zplitz-photo-api"]')?.content.trim();
   const zphotoAccess=new Map(), zphotoAccessLoads=new Map(), zphotoEncoder=new TextEncoder();
   function zphotoFailure(code){return Object.assign(Error('Private photo service unavailable'),{code});}
-  async function zphotoRequest(trip,op,data={},signal){
+  async function zphotoRequest(trip,op,data={},signal,expectedUid=null){
     if(!isOnline())throw zphotoFailure('offline');
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(zphotoEndpoint||'')||
       !/^[A-Za-z0-9_-]{1,100}$/.test(trip))throw zphotoFailure('unavailable');
     const u=firebase.auth().currentUser;
-    if(!u)throw zphotoFailure('auth');
+    if(!u||expectedUid&&u.uid!==expectedUid)throw zphotoFailure('auth');
     const token=await u.getIdToken();
     if(!isOnline() || firebase.auth().currentUser?.uid!==u.uid)throw zphotoFailure('auth');
     const rsp=await fetch(zphotoEndpoint,{method:'POST',credentials:'omit',mode:'cors',cache:'no-store',signal,
@@ -14926,20 +15212,6 @@ function settlementRowsSignature(rows) {
   function zphotoDeviceIsOwner(trip=tcTrip()){
     const uid=zphotoAuthUid(), access=zphotoAccess.get(String(trip?.id||''));
     return !!uid && access?.uid===uid && access.owner===true;
-  }
-  async function reserveManagedTrip(creation){
-    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),25000);
-    try {
-      const response=await zphotoRequest('new-trip','reserveTrip',{creation},controller.signal);
-      if(!isManagedTripId(response.tripId))throw zphotoFailure('unavailable');
-      return response.tripId;
-    } catch (error) {
-      const reason=error?.code==='limit'||error?.code==='rate'?'limit':
-        error?.code==='auth'?'auth':'network';
-      // A slow Apps Script response is not a rejected creation. Keep the
-      // same request key so a lost response cannot reserve a second trip.
-      throw Object.assign(Error('trip-reserve-'+reason),{tripCreateReason:reason});
-    } finally {clearTimeout(timer);}
   }
   function warmTripChatPhotoAccess(trip=tcTrip(),{force=false}={}){
     const id=String(trip?.id||''), pin=screenPinRecord(trip?.screenPin);
@@ -24375,23 +24647,35 @@ function settlementRowsSignature(rows) {
   // เมื่อกลับมา online: replay ตามลำดับ
   const OFFLINE_QUEUE_KEY = 'trip_offline_queue';
 
-  function getOfflineQueue() {
-    try { return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]'); }
-    catch (e) { return []; }
+  function aclReadRows(key,uid=aclLocalUid()){
+    const rows=aclLocalRead(key,uid);
+    return Array.isArray(rows)?rows.filter(row=>row?._aclUid===uid):[];
   }
-
-  function pushOfflineQueue(fnName, args) {
-    const queue = getOfflineQueue();
-    queue.push({ fnName, args, ts: Date.now(), retries: 0, id: 'off_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) });
-    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
-    updateOfflineUI();
+  function getOfflineQueue(){return aclReadRows(OFFLINE_QUEUE_KEY);}
+  function pushOfflineQueue(fnName,args,expectedUid=aclLocalUid()){
+    const uid=aclLocalUid(), row={fnName,args,ts:Date.now(),retries:0,id:newTempId()};
+    const lane=queueTripOf(row), state=appState;
+    const localLane=queueDraftId(lane)&&getOfflineQueue().some(item=>item.fnName==='addTrip'&&tempIdOfItem(item)===lane);
+    const allowed=uid&&uid===expectedUid&&(aclLocalStateFor(state,uid)&&
+      (fnName==='addTrip'||localLane||(state.trips||[]).some(trip=>String(trip.id)===lane))||
+      fnName==='addTrip'&&!state._aclDeviceUid&&!state.activeTripId&&!(state.trips||[]).length);
+    if(!allowed){
+      const held=aclHoldUnbound(row);
+      if(held)updateOfflineUI();
+      return held?'quarantined':'failed';
+    }
+    try{
+      if(!aclLocalWrite(OFFLINE_QUEUE_KEY,[...getOfflineQueue(),{...row,_aclUid:uid}],uid))return 'failed';
+      updateOfflineUI();
+      return 'queued';
+    }catch(_){return 'failed';}
   }
 
   function updateQueueItem(id, mutator) {
     const queue = getOfflineQueue(), item=queue.find(row=>row.id===id);
     if(!item)return;
     mutator(item);
-    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+    aclLocalWrite(OFFLINE_QUEUE_KEY,queue);
   }
 
   // อัปเดต item ล่าสุดใน queue ที่ตรงชื่อฟังก์ชัน (ใช้ตอน optimistic ผูกค่าเพิ่ม)
@@ -24400,18 +24684,18 @@ function settlementRowsSignature(rows) {
     for (let i = queue.length - 1; i >= 0; i--) {
       if (queue[i].fnName === fnName) { mutator(queue[i]); break; }
     }
-    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+    aclLocalWrite(OFFLINE_QUEUE_KEY,queue);
   }
 
   function popOfflineQueueItem(id) {
     let queue = getOfflineQueue();
     queue = queue.filter(q => q.id !== id);
-    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+    aclLocalWrite(OFFLINE_QUEUE_KEY,queue);
     updateOfflineUI();
   }
 
   function clearOfflineQueue() {
-    localStorage.removeItem(OFFLINE_QUEUE_KEY);
+    aclLocalRemove(OFFLINE_QUEUE_KEY);
     updateOfflineUI();
   }
 
@@ -24553,8 +24837,8 @@ function settlementRowsSignature(rows) {
       const first=next.findIndex(row=>queueDependsOn(row,draft)), at=next.indexOf(creator);
       if(first>=0&&first<at)next.splice(first,0,next.splice(at,1)[0]);
     }
-    localStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify(next));
-    localStorage.setItem(DEAD_LETTER_KEY,JSON.stringify(dead.filter(row=>!ids.has(row.id))));
+    aclLocalWrite(OFFLINE_QUEUE_KEY,next);
+    aclLocalWrite(DEAD_LETTER_KEY,dead.filter(row=>!ids.has(row.id)));
     updateDeadLetterUI();
   }
   async function retryTripCreation(id){
@@ -24571,16 +24855,13 @@ function settlementRowsSignature(rows) {
     try {
       const dead = getDeadLetter().filter(row=>row.id!==item.id);
       dead.push({ ...item, deadReason:reason, deadAt:Date.now() });
-      localStorage.setItem(DEAD_LETTER_KEY, JSON.stringify(dead));
+      aclLocalWrite(DEAD_LETTER_KEY,dead);
     } catch (_) { return false; }
     updateDeadLetterUI();
     return true;
   }
 
-  function getDeadLetter() {
-    try { return JSON.parse(localStorage.getItem(DEAD_LETTER_KEY) || '[]'); }
-    catch (e) { return []; }
-  }
+  function getDeadLetter(){return aclReadRows(DEAD_LETTER_KEY);}
 
   // แสดง/ซ่อนปุ่มในตั้งค่าตามจำนวนรายการค้าง
   function updateDeadLetterUI() {
@@ -24688,15 +24969,15 @@ function settlementRowsSignature(rows) {
         if(!dead.some(row=>row.id===id)||[...queue,...dead].filter(related).map(row=>row.id).sort().join(',')!==selected)
           return showToast(zchatCopy('รายการเปลี่ยนแล้ว เปิดตรวจอีกครั้ง','The pending changes have changed. Review them again.'),'info');
         try{
-          localStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify(queue.filter(row=>!related(row))));
-          localStorage.setItem(DEAD_LETTER_KEY,JSON.stringify(dead.filter(row=>!related(row))));
+          aclLocalWrite(OFFLINE_QUEUE_KEY,queue.filter(row=>!related(row)));
+          aclLocalWrite(DEAD_LETTER_KEY,dead.filter(row=>!related(row)));
         }catch(_){return showToast(queueFailureText('unknown'),'error');}
         if(item.fnName==='addTrip'&&queueDraftId(draft)){
           try {
-            localStorage.removeItem(cacheKeyFor('getAppData',[draft]));
+            aclLocalRemove(cacheKeyFor('getAppData',[draft]));
             if(localStorage.getItem('trip_last_id')===draft)localStorage.removeItem('trip_last_id');
-            const fallback=JSON.parse(localStorage.getItem(cacheKeyFor('getAppData',[]))||'null');
-            if(fallback?.activeTripId===draft)localStorage.removeItem(cacheKeyFor('getAppData',[]));
+            const fallback=aclLocalRead(cacheKeyFor('getAppData',[]));
+            if(fallback?.activeTripId===draft)aclLocalRemove(cacheKeyFor('getAppData',[]));
             localStorage.removeItem(tripMeKey(draft));
             if(savedCreateGuideId()===draft)saveCreateGuideId(null);
           }catch(_){}
@@ -24917,6 +25198,8 @@ function settlementRowsSignature(rows) {
     if (_syncing) { _syncAgain = true; return; }   // มีรายการใหม่เข้าคิวระหว่าง sync → วนรอบใหม่ต่อให้
     if (!isOnline()) return;
     if (!FIREBASE_CONFIG.databaseURL) return;
+    const replayUid=aclLocalUid();
+    if(!replayUid)return;
     let queue = getOfflineQueue();
     if (queue.length === 0) return;
 
@@ -24933,7 +25216,7 @@ function settlementRowsSignature(rows) {
       // Run FIFO within each trip. A failed lane never blocks a separate trip.
       const skipped=new Set();
       let failure='unknown', nextAt=Infinity;
-      while (isOnline()) {
+      while (isOnline()&&aclLocalUid()===replayUid) {
         queue=getOfflineQueue();
         const choice=queueReplayChoice(queue,getDeadLetter(),skipped);
         const {item,lane}=choice;
@@ -24954,13 +25237,18 @@ function settlementRowsSignature(rows) {
             stampTempId(item.fnName,item.args);
             updateQueueItem(item.id,row=>{row.args[idemPos]=item.args[idemPos];});
           }
-          res=await fetchAPI(item.fnName,item.args);
+          if(item._aclUid!==replayUid)break;
+          res=await FB.replayForUid(item.fnName,item.args,replayUid,queueTripOf(item));
           if(res?.error)throw Object.assign(Error(String(res.error)),{code:res.code});
           // Without a real acknowledged replacement, retain the creating row
           // and its idempotency key; do not orphan dependent local edits.
           if(tempIdOfItem(item)&&(!res?._newId||queueDraftId(String(res._newId))))
             throw Object.assign(Error('Missing server ID'),{code:'unavailable'});
         }catch(e){error=e;}
+        // A late server result may have committed under the old identity.
+        // Do not remap, acknowledge or consume its queue in a different UID.
+        if(aclLocalUid()!==replayUid)break;
+        if(error?.code==='acl-not-ready'||error?.code==='acl-identity-changed')break;
 
         if (!error) {
           // สำเร็จ — ถ้า backend คืน _newId ให้ remap temp→real ใน queue ที่เหลือ
@@ -24995,8 +25283,8 @@ function settlementRowsSignature(rows) {
             const rest=getOfflineQueue(), failed=getDeadLetter();
             remapQueueIds(rest.filter(row=>row.id!==item.id),tempId,realId);
             remapQueueIds(failed,tempId,realId);
-            localStorage.setItem(OFFLINE_QUEUE_KEY,JSON.stringify(rest));
-            if(failed.length)localStorage.setItem(DEAD_LETTER_KEY,JSON.stringify(failed));
+            aclLocalWrite(OFFLINE_QUEUE_KEY,rest);
+            if(failed.length)aclLocalWrite(DEAD_LETTER_KEY,failed);
             for(const row of appState.history||[])if(String(row.id)===String(tempId))row.id=String(realId);
           }
           synced++;
@@ -25027,6 +25315,7 @@ function settlementRowsSignature(rows) {
         skipped.add(lane);failure=reason;
       }
 
+      if(aclLocalUid()!==replayUid)return;
       const remaining = getOfflineQueue().length;
       if (synced > 0) {
         _silentRetries = 0;
@@ -25054,6 +25343,12 @@ function settlementRowsSignature(rows) {
     const banner = document.getElementById('offlineBanner');
     if (!banner) return;
     const queue = getOfflineQueue();
+    const note=document.getElementById('aclUnboundNotice');
+    if(note){
+      note.hidden=!aclHasUnbound();
+      note.textContent=note.hidden?'':zchatCopy('รายการเก่าที่ไม่ทราบเจ้าของยังเก็บไว้ในเครื่อง แต่จะไม่ส่งขึ้นเซิร์ฟเวอร์เอง',
+        'Older changes with no verified owner are kept on this device and will not sync automatically.');
+    }
     const offline = !isOnline();
     if (offline) invalidateTripEndState();
     else { renderTripEndCard(); renderSettlementLockControl(); }
