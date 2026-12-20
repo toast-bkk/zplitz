@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.96">
+  <meta name="zplitz-build" content="v4.70.97">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -40,6 +40,8 @@
 try{if(localStorage.getItem('zp.brand')==='classic')window.zBrand='classic';}catch{}
 window.zBrandBase=()=>window.zBrand==='classic'?'icon':'silk-orange';
 window.zBrandAsset=n=>zBrandBase()+'-'+n+'.png'+(window.zBrand==='classic'?'':'?v=gold2');
+// Only use with app-provided strings or already-escaped text.
+window.zWordmark=text=>String(text).replace(/\bZplitz\b/g,'<span class="z-wordmark">Zplitz</span>');
 function zApplyBrand(){
   const base=zBrandBase();
   document.documentElement.dataset.zpBrand=window.zBrand;
@@ -4985,7 +4987,7 @@ zRefreshBrand();</script>
   <header class="owner-inline-head">
     <button type="button" id="ownerInlineBack">← กลับแอป</button>
     <div class="owner-inline-head-copy">
-      <p class="owner-inline-kicker">Zplitz · สำหรับ Admin</p><h2 id="ownerInAppTitle" tabindex="-1">จัดการแอป</h2>
+      <p class="owner-inline-kicker"><span class="z-wordmark">Zplitz</span> · สำหรับ Admin</p><h2 id="ownerInAppTitle" tabindex="-1">จัดการแอป</h2>
       <div id="ownerInlineLoading" class="owner-inline-progress" role="status" aria-live="polite" hidden>
         <span class="owner-inline-spinner" aria-hidden="true"></span><span id="ownerInlineLoadingText"></span>
       </div>
@@ -5157,6 +5159,7 @@ html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-text{
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-loader{width:64px;height:2px;margin-top:4px;background:var(--border)}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-loader-bar{background:var(--primary)}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .z-flow-name{font:750 27px/1.15 'Plus Jakarta Sans',system-ui;letter-spacing:-.045em;color:var(--text)}
+.z-wordmark{font-family:"Plus Jakarta Sans",system-ui,sans-serif;font-weight:750;letter-spacing:-.045em;white-space:nowrap}
 #onboarding .ob-brand-icon{display:none}
 html:not([data-zp-brand="classic"]) #onboarding .ob-brand-icon{
   display:block;position:relative;width:88px;height:88px;border-radius:24%;margin-bottom:20px
@@ -7366,7 +7369,7 @@ mount(document.getElementById('splashScreen'));
         tr('เลือกสิ่งที่อยากให้เตือนใน ตั้งค่า → แจ้งเตือนทริป และอนุญาตการแจ้งเตือนบนเครื่อง','Choose what to receive in Settings → Trip notifications, and allow notifications on your device.')]]
     ];
     dialog.innerHTML=`<header class="zg-head"><div><p class="zg-brand">ZPLITZ</p>
-      <h2 id="zGuideTitle">${e(tr('วิธีใช้งาน','How to use Zplitz'))}</h2></div>
+      <h2 id="zGuideTitle">${zWordmark(e(tr('วิธีใช้งาน','How to use Zplitz')))}</h2></div>
       <button type="button" class="zg-close" autofocus>${e(tr('ปิด','Close'))}</button></header>
       <div class="zg-body">
         <section class="zg-quick"><h3>${e(tr('เริ่มได้ใน 3 ขั้น','Get started in 3 steps'))}</h3>
@@ -7636,7 +7639,7 @@ mount(document.getElementById('splashScreen'));
       <div class="z-join-tour-track" id="zJoinTourTrack" tabindex="0" aria-label="${label}">
         ${OB_BASE.map((step,i)=>`<article class="z-join-tour-slide" aria-label="${escapeHtml((en?'Slide ':'หน้า ')+(i+1)+' / '+OB_BASE.length)}">
           <span class="z-join-tour-icon" aria-hidden="true">${step.icon}</span>
-          <h2>${escapeHtml(t(step.t))}</h2><p>${escapeHtml(t(step.d))}</p>
+          <h2>${zWordmark(escapeHtml(t(step.t)))}</h2><p>${escapeHtml(t(step.d))}</p>
         </article>`).join('')}
       </div>
     </section>`;
@@ -7715,10 +7718,10 @@ mount(document.getElementById('splashScreen'));
     const card=(id,label,desc,symbol,secondary)=>`<button class="gate-button z-join-choice${secondary?' z-join-secondary':''}" type="button" id="${id}" ${secondary?`aria-expanded="${expanded}" aria-controls="zJoinCopyPanel"`:''}>
       <span class="z-join-symbol">${symbol}</span><span><strong>${label}</strong><small>${desc}</small></span>${arrow}</button>`;
     el.innerHTML=`<div class="gate-wrap z-join-layout z-join-entry">
-      <div class="gate-top"><div class="gate-brand"><img src="${zBrandAsset(192)}" alt="" width="40" height="40"><span>Zplitz</span></div>${langSwitchHTML()}</div>
+      <div class="gate-top"><div class="gate-brand"><img src="${zBrandAsset(192)}" alt="" width="40" height="40"><span class="z-wordmark">Zplitz</span></div>${langSwitchHTML()}</div>
       ${iab?'':zJoinTourMarkup(en)+zJoinTourControlsMarkup(en)}
       <div class="gate-intro">
-        <h1 id="gateTitle">${iab?msg('เปิดลิงก์นอกแอปก่อน','Open this link in your browser'):msg('เข้าทริปใน Zplitz','Join a trip in Zplitz')}</h1>
+        <h1 id="gateTitle">${zWordmark(iab?msg('เปิดลิงก์นอกแอปก่อน','Open this link in your browser'):msg('เข้าทริปใน Zplitz','Join a trip in Zplitz'))}</h1>
         ${iab?`<p class="gate-sub">${ios?msg('แตะ ⋯ แล้วเลือกเปิดใน Safari','Tap ⋯, then choose Open in Safari.'):msg('แตะ ⋮ แล้วเลือกเปิดในเบราว์เซอร์','Tap ⋮, then choose Open in browser.')}</p>`:`<p class="gate-sub">${msg('มีไอคอน Zplitz บนหน้าจอโฮมแล้วหรือยัง?','Is Zplitz on your Home Screen?')}</p>`}
       </div>
       <div class="gate-actions z-join-dock">${iab?`
@@ -8000,11 +8003,11 @@ mount(document.getElementById('splashScreen'));
     }
     el.innerHTML = `<div class="gate-wrap${linkedGuide?' z-join-layout':''}">
       <div class="gate-top">
-        <div class="gate-brand"><img src="${zBrandAsset(192)}" alt="" width="40" height="40" onerror="this.style.display='none'"><span>Zplitz</span></div>
+        <div class="gate-brand"><img src="${zBrandAsset(192)}" alt="" width="40" height="40" onerror="this.style.display='none'"><span class="z-wordmark">Zplitz</span></div>
         ${langSwitchHTML()}
       </div>
       <div class="gate-intro">
-        <h1 id="gateTitle">${title}</h1>
+        <h1 id="gateTitle">${zWordmark(title)}</h1>
         ${intro ? `<p class="gate-sub">${intro}</p>` : ''}
       </div>
       ${body}
@@ -8104,7 +8107,7 @@ mount(document.getElementById('splashScreen'));
         return `<div class="ob-slide${first?' ob-first-welcome':''}">
           <span class="ob-brand-icon" aria-hidden="true"><img src="silk-orange-192.png?v=gold2" width="88" height="88" alt=""></span>
           <div class="ob-icon ob-classic-mark" aria-hidden="true">🧳</div>
-          <h1 class="ob-title">${first?(en?'Welcome to Zplitz':'ยินดีต้อนรับสู่ Zplitz'):t(pickExisting?'ob_trip_picker_title':'ob_trip_title')}</h1>
+          <h1 class="ob-title">${zWordmark(first?(en?'Welcome to Zplitz':'ยินดีต้อนรับสู่ Zplitz'):t(pickExisting?'ob_trip_picker_title':'ob_trip_title'))}</h1>
           <div class="ob-desc">${first?(en?'Create a trip or use a code from a friend. We’ll show you what to do once you’re in.':'สร้างทริปหรือใช้โค้ดจากเพื่อน พอเข้าทริปแล้วจะมีคำแนะนำสั้น ๆ'):t(pickExisting?'ob_trip_picker_desc':'ob_trip_desc')}</div>
           <div id="obTripPicker" class="w-full max-w-[320px] mt-4 space-y-2"></div>
           ${first?welcomePrefs():''}
@@ -8112,7 +8115,7 @@ mount(document.getElementById('splashScreen'));
       }
       return `<div class="ob-slide">
         <div class="ob-icon">${s.icon}</div>
-        <div class="ob-title">${t(s.t)}</div>
+        <div class="ob-title">${zWordmark(t(s.t))}</div>
         <div class="ob-desc">${t(s.d)}</div>
       </div>`;
     }).join('');
