@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.78">
+  <meta name="zplitz-build" content="v4.70.79">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -333,6 +333,7 @@
       justify-content: center;
       transition: opacity 0.5s ease-out, visibility 0.5s;
     }
+    #splashScreen { transition-duration: 0.18s; }
     /* The first invite launch keeps one opaque cover. A fixed cover fading
        over the top edge can leave a stale status-area shadow on iOS. */
     html.zp-ios-home.zp-linked-launch #splashScreen { position:absolute; }
@@ -9359,7 +9360,7 @@ function settlementRowsSignature(rows) {
       }
       return [...new Set(received)];
     }
-    function recoverOnBoot(uid){
+    function recoverOnBoot(uid,directory){
       if(aclBootRecover.has(uid))return aclBootRecover.get(uid);
       const hints=new Set(myTripIds());
       // Archived cache contents are not read, imported or displayed. The old
@@ -9368,7 +9369,11 @@ function settlementRowsSignature(rows) {
         const key=localStorage.key(i)||'';
         if(key.startsWith('trip_cache_')&&key!=='trip_cache_default')hints.add(key.slice('trip_cache_'.length));
       }}catch(_){}
-      const task=recoverMembership(hints,uid).catch(error=>{
+      // The current directory is authoritative. Already-verified trips never
+      // require another round trip through the legacy recovery service.
+      const missing=[...hints].filter(id=>!validGrant(directory?.[id]));
+      if(!missing.length)return Promise.resolve([]);
+      const task=recoverMembership(missing,uid).catch(error=>{
         if(aclBootRecover.get(uid)===task)aclBootRecover.delete(uid);
         throw error;
       });
@@ -9705,9 +9710,18 @@ function settlementRowsSignature(rows) {
         const paths=new Map();
         const prior=mode==='live-delta'?reusableLiveRead(id):null;
         const memberPath=membershipPath(uid);
-        await recoverOnBoot(uid);
+        let directory=await read(memberPath);
         if(uid!==liveUid()||epoch!==liveConnectionEpoch)throw memberError('acl-identity-changed');
-        const directory=await read(memberPath);
+        const recovery=recoverOnBoot(uid,directory);
+        // Do not keep an already verified trip behind legacy recovery. Any
+        // recovered grants are picked up by the live membership listener.
+        // A specifically selected legacy trip still waits for verification.
+        if(directoryIds(directory).length&&(!id||validGrant(directory?.[id]))){
+          void recovery.catch(()=>{});
+        }else if((await recovery).length){
+          directory=await read(memberPath);
+        }
+        if(uid!==liveUid()||epoch!==liveConnectionEpoch)throw memberError('acl-identity-changed');
         const signature=JSON.stringify(directory);
         const ids=directoryIds(directory);
         paths.set(memberPath,{value:directory,signature});
@@ -11196,16 +11210,14 @@ function settlementRowsSignature(rows) {
       return;
     }
     if (!splash || splash.classList.contains('fade-out')) return;
-    // ขั้นต่ำ 600ms เพื่อให้ animation เห็นชัด ไม่ flicker
-    const minDuration = 600;
-    const elapsed = Date.now() - (window._splashStartTime || Date.now());
-    const wait = Math.max(0, minDuration - elapsed);
-    setTimeout(() => {
+    // Reveal immediately after the verified content is ready to paint.
+    requestAnimationFrame(() => {
+      if(!splash.isConnected||splash.classList.contains('fade-out'))return;
       // แสดงวิธีใช้งานครั้งแรก (เฉพาะถ้ายังไม่เคยดู) — เปิดก่อน splash จาง จะได้ไม่เห็นหน้าแอปข้างหลังแว้บ
       if(showOnboarding && !screenPickerTrips)startOnboarding(false);
       splash.classList.add('fade-out');
       // ลบ DOM หลัง transition จบ เพื่อไม่ให้กิน memory
-      setTimeout(() => splash.remove(), 600);
+      setTimeout(() => splash.remove(), 220);
       // ตรวจการเปลี่ยนประเทศ → หน้าต้อนรับ (หน่วงให้ onboarding เคลียร์ก่อน)
       setTimeout(() => {
         const ob = document.getElementById('onboarding');
@@ -11213,7 +11225,7 @@ function settlementRowsSignature(rows) {
         if (!obShown) checkCountryChange();
         maybePromptFirstTripName();
       }, 800);
-    }, wait);
+    });
   }
 
   // ============ Pool (เงินกองกลาง) ============
@@ -26657,7 +26669,6 @@ function settlementRowsSignature(rows) {
       invalidateTripEndState();
       return loadInitialData(id,{skipSkeletons:true,silent:true,liveMode:incremental?'live-delta':'live-verify'});
     });
-    window._splashStartTime = Date.now();
     void zLaunchTripWithInvite();
     window.addEventListener('hashchange',()=>{
       const next=zTakeLinkedInvite();
