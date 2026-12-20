@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.84">
+  <meta name="zplitz-build" content="v4.70.85">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -5142,10 +5142,14 @@ zRefreshBrand();</script>
 </div>
 
 <style>
-:is(#splashScreen,#appLoading) .splash-logo-wrap{animation:none;filter:none;width:148px;height:148px}
-:is(#splashScreen,#appLoading) .splash-content{gap:10px}
-:is(#splashScreen,#appLoading) .splash-loader{width:90px;height:14px;background:none;overflow:visible}
-:is(#splashScreen,#appLoading) .splash-text{animation:none}
+html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-logo-wrap{animation:none;filter:none;width:148px;height:148px}
+html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-content{gap:10px}
+html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-loader{width:90px;height:14px;background:none;overflow:visible}
+html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-text{animation:none}
+html[data-zp-brand="classic"] :is(#splashScreen,#appLoading) .z-flow-name{display:none}
+@media(prefers-reduced-motion:reduce){
+  html[data-zp-brand="classic"] :is(#splashScreen,#appLoading) :is(.splash-logo-wrap,.splash-dot,.splash-loader-bar,.splash-text){animation:none}
+}
 .z-flow-name{font:700 25px/1.1 'Plus Jakarta Sans',system-ui;color:#ba6028}
 #ownerInApp .brand-options{display:flex;gap:8px;margin:8px 0}
 #ownerInApp .brand-options button{display:flex;flex:1;align-items:center;justify-content:center;gap:6px;padding:8px;border-radius:12px;border:1px solid #c46a2b55}
@@ -5204,15 +5208,23 @@ g.strokeStyle=pass?'#c46a2b':'#efdfcf';g.stroke()}
 }
 
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const classicLoaderMarkup=new WeakMap();
 function mount(el){
   if(!el)return;
   el.stopLogo?.();el.logoFinishing=false;el.finishLogo=null;
   const wrap=el.querySelector('.splash-logo-wrap'),track=el.querySelector('.splash-loader');
-  const legacy=window.zBrand==='classic';
-  wrap.innerHTML=legacy?'<img src="icon-192.png" class="splash-logo" alt="">':'<canvas width="360" height="360" style="width:100%;height:100%"></canvas>';
+  if(!wrap||!track)return;
+  if(!classicLoaderMarkup.has(el))classicLoaderMarkup.set(el,[wrap.innerHTML,track.innerHTML]);
+  if(window.zBrand==='classic'){
+    const [logoHTML,trackHTML]=classicLoaderMarkup.get(el);
+    wrap.innerHTML=logoHTML;
+    track.innerHTML=trackHTML;
+    return;
+  }
+  wrap.innerHTML='<canvas width="360" height="360" style="width:100%;height:100%"></canvas>';
   track.innerHTML='<canvas width="220" height="34" style="width:100%;height:100%"></canvas>';
   const logo=wrap.querySelector('canvas')?.getContext('2d'),line=track.firstChild.getContext('2d');
-  if(!line||(!legacy&&!logo)){wrap.innerHTML='<img src="orbit-192.png" class="splash-logo" alt="">';return;}
+  if(!line||!logo){wrap.innerHTML='<img src="orbit-192.png" class="splash-logo" alt="">';return;}
   const start=performance.now();
   let clock=0,raf,angle=0,current=pose(0),done=false,rest=false;
   function draw(a,next=pose(0)){
