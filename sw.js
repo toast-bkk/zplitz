@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.70.79';
+const CACHE_VERSION = 'v4.70.80';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -27,6 +27,18 @@ async function fetchMatchingShell() {
   return response;
 }
 
+const brandKey=new URL('current-logo',ROOT_URL).href;
+self.addEventListener('message',event=>{
+  if(event.data?.type!=='zp-brand'||!['classic','flow'].includes(event.data.value))return;
+  event.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.put(brandKey,new Response(event.data.value))));
+});
+async function notifyWithBrand(title,options){
+  try{
+    const cached=await (await caches.open(CACHE_NAME)).match(brandKey);
+    if(!cached||await cached.text()!=='classic')options.icon=new URL('flow-192.png',ROOT_URL).href;
+  }catch{}
+  return self.registration.showNotification(title,options);
+}
 self.addEventListener('install', (event) => {
   // Create this version's cached shell only after the matching HTML is available.
   // Keep the previous worker active if Pages is still serving an older build.
@@ -34,6 +46,7 @@ self.addEventListener('install', (event) => {
     const shell = await fetchMatchingShell();
     const cache = await caches.open(CACHE_NAME);
     await cache.add(new Request(MANIFEST_URL, {cache: 'reload'}));
+    await cache.addAll(["flow.webmanifest","flow-192.png","flow-512.png","icon-192.png","icon-512.png"].map(path=>new URL(path,ROOT_URL).href));
     await Promise.all([cache.put(ROOT_URL, shell.clone()), cache.put(INDEX_URL, shell)]);
   })());
 });
@@ -98,6 +111,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if(url.origin===ROOT_URL.origin && url.pathname===new URL('flow-enabled.txt',ROOT_URL).pathname)return;
   // 3. Other same-origin assets → cache-first
   if (url.origin === location.origin) {
     event.respondWith(cacheFirst(event.request));
@@ -217,7 +231,7 @@ function staleWhileRevalidate(event) {
     const sender=oneLine(preview?.title);
     const title=sender||(data.lang==='en'?'New message in trip chat':'มีข้อความใหม่ในแชททริป');
     // Use a meaningful title so iOS need not substitute the app name.
-    return self.registration.showNotification(title,{body:sender?preview.body:'',
+    return notifyWithBrand(title,{body:sender?preview.body:'',
       icon:new URL('icon-192.png',appURL).href,tag:'zplitz-chat-'+data.scope,
       data:{kind:'zplitz-chat-v1',scope:data.scope}});
   }
@@ -232,7 +246,7 @@ function staleWhileRevalidate(event) {
       const sender=oneLine(data.sender), label=oneLine(data.title);
       const title=label||(data.lang==='en'?'Trip activity':'รายการในทริป');
       const body=noticeBody(sender,data.body);
-      event.waitUntil(self.registration.showNotification(title,{body,
+      event.waitUntil(notifyWithBrand(title,{body,
         icon:new URL('icon-192.png',appURL).href,tag:'zplitz-ledger-'+data.type+'-'+data.scope,
         data:{kind:data.kind,scope:data.scope,id:data.id}}));
       return;

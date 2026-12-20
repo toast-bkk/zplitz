@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.79">
+  <meta name="zplitz-build" content="v4.70.80">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -19,7 +19,7 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="th_TH">
   <meta property="og:site_name" content="Zplitz">
-  <meta property="og:image" content="https://toast-bkk.github.io/zplitz/icon-512.png">
+  <meta property="og:image" content="https://toast-bkk.github.io/zplitz/flow-512.png">
   <meta property="og:image:width" content="512">
   <meta property="og:image:height" content="512">
   <meta property="og:image:alt" content="Zplitz">
@@ -27,7 +27,7 @@
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Zplitz">
   <meta name="twitter:description" content="หารค่าใช้จ่ายทริปกับเพื่อน บันทึกง่าย คำนวณให้อัตโนมัติ รู้ทันทีว่าใครจ่ายใครเท่าไหร่">
-  <meta name="twitter:image" content="https://toast-bkk.github.io/zplitz/icon-512.png">
+  <meta name="twitter:image" content="https://toast-bkk.github.io/zplitz/flow-512.png">
 
   <!-- PWA / Add to Home Screen support -->
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -36,13 +36,65 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#faf7f2">
   <!-- Full-bleed PNG; iOS supplies the corner mask. -->
-  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png?v=2">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g1' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%23e8884a'/><stop offset='100%25' stop-color='%239a4a18'/></linearGradient></defs><rect width='32' height='32' rx='7' fill='url(%23g1)'/><circle cx='11.5' cy='13' r='6' fill='white' fill-opacity='0.92'/><circle cx='20.5' cy='13' r='6' fill='white' fill-opacity='0.6'/><circle cx='16' cy='21' r='6' fill='white' fill-opacity='0.75'/></svg>">
+<script>window.zBrand='flow';
+try{if(localStorage.getItem('zp.brand')==='classic')window.zBrand='classic';}catch{}
+window.zBrandBase=()=>window.zBrand==='classic'?'icon':'flow';
+function zApplyBrand(){
+  const base=zBrandBase();
+  document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"][sizes]').forEach(link=>{
+    link.href=base+'-'+link.sizes.value.split('x')[0]+'.png';
+  });
+  const manifest=document.querySelector('link[rel="manifest"]');
+  if(manifest)manifest.href=base==='icon'?'manifest.json':'flow.webmanifest';
+  document.querySelectorAll('.gate-brand img').forEach(img=>img.src=base+'-192.png');
+  document.querySelectorAll('#splashScreen,#appLoading').forEach(el=>{
+    if(!el.logoFinishing&&window.zMountLogo)window.zMountLogo(el);
+  });
+}
+window.zBrandChecked=false;
+function zBrandOptions(){
+  const box=document.getElementById('zpBrandBox');
+  if(!box)return;
+  box.querySelectorAll('button[data-logo]').forEach(btn=>{
+    const current=btn.dataset.logo===window.zBrand;
+    btn.setAttribute('aria-pressed',String(current));
+    btn.disabled=current||!window.zBrandChecked;
+  });
+  if(window.zBrandChecked&&box.querySelector('output a')&&box.dataset.pending!==window.zBrand)return;
+  box.querySelector('output').textContent=window.zBrandChecked?'กำลังใช้ '+(window.zBrand==='flow'?'Z Flow':'โลโก้เดิม')+' · เลือกอีกแบบเพื่อเปลี่ยนทุกเครื่อง':'กำลังตรวจสอบค่ากลาง…';
+}
+let zCheckingBrand=false;
+async function zRefreshBrand(){
+  if(zCheckingBrand)return;
+  zCheckingBrand=true;
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),9000);
+  try{
+    const res=await fetch('./flow-enabled.txt?t='+Math.floor(Date.now()/30000),{cache:'no-store',signal:ctrl.signal});
+    if(res.status!==404&&(!res.ok||(await res.text()).trim()!=='flow'))throw Error();
+    const value=res.status===404?'classic':'flow';
+    try{localStorage.setItem('zp.brand',value);}catch{}
+    if(value!==window.zBrand){window.zBrand=value;zApplyBrand();}
+    navigator.serviceWorker?.controller?.postMessage({type:'zp-brand',value});
+    window.zBrandChecked=true;
+    zBrandOptions();
+  }catch{
+    window.zBrandChecked=false;
+    zBrandOptions();
+    const status=document.querySelector('#zpBrandBox output');
+    if(status)status.textContent='ตรวจสอบไม่ได้ ใช้โลโก้ล่าสุดที่บันทึกไว้';
+  }finally{clearTimeout(timer);zCheckingBrand=false;}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)zRefreshBrand()});
+window.addEventListener('online',zRefreshBrand);
+setInterval(()=>{if(!document.hidden)zRefreshBrand()},120000);
+zRefreshBrand();</script>
+  <link rel="apple-touch-icon" sizes="192x192" href="./flow-192.png?v=2">
 
   <!-- PWA Manifest -->
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="flow-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="flow-512.png">
   <script>
+    zApplyBrand();
     // For an explicit iOS invite install, let Add to Home Screen use this
     // page's URL instead of a manifest start_url pointing to the app root.
     // The Apple web-app metadata and icon above still apply.
@@ -54,7 +106,7 @@
       if (appleMobile && !standalone && installInvite) return;
       const manifest = document.createElement('link');
       manifest.rel = 'manifest';
-      manifest.href = 'manifest.json';
+      manifest.href = window.zBrand==='classic'?'manifest.json':'flow.webmanifest';
       document.head.append(manifest);
     })();
   </script>
@@ -4966,6 +5018,16 @@
   </div>
   <div id="ownerInlineContent" class="owner-inline-workspace" hidden>
     <div class="owner-inline-sidebar">
+      <details id="zpBrandBox" class="owner-inline-box">
+        <summary style="cursor:pointer;font-weight:600" onclick="zRefreshBrand()">โลโก้แอป · ทุกเครื่อง</summary>
+        <div class="brand-options">
+          <button type="button" data-logo="flow" disabled onclick="zChooseBrand(this)"><img src="flow-192.png" alt="">Z Flow</button>
+          <button type="button" data-logo="classic" disabled onclick="zChooseBrand(this)"><img src="icon-192.png" alt="">เดิม</button>
+        </div>
+        <output class="owner-inline-soft" aria-live="polite"></output>
+        <p class="owner-inline-soft">ยืนยันบน GitHub ด้วย Commit changes ที่สาขา main แล้วรอเว็บอัปเดต ไอคอนที่ติดตั้งไว้บน iPhone อาจต้องเพิ่มบนหน้าจอโฮมใหม่</p>
+        <button type="button" onclick="zRefreshBrand()">ตรวจสอบอีกครั้ง</button>
+      </details>
       <nav class="owner-inline-tabs" aria-label="สถานะทริป">
         <button type="button" id="ownerInlineActive" aria-pressed="true">ทริปทั้งหมด <span id="ownerInlineActiveCount" class="owner-inline-tab-count" aria-hidden="true"></span></button>
         <button type="button" id="ownerInlineTrash" aria-pressed="false">ถังขยะ <span id="ownerInlineTrashCount" class="owner-inline-tab-count" aria-hidden="true"></span></button>
@@ -5067,13 +5129,101 @@
         <circle class="splash-dot splash-dot-3" cx="90" cy="118" r="34" fill="white" fill-opacity="0.75"/>
       </svg>
     </div>
-    <div class="splash-loader">
+    <div class="z-flow-name">Zplitz</div><div class="splash-loader">
       <div class="splash-loader-bar"></div>
     </div>
     <div class="splash-text">กำลังโหลด...</div>
   </div>
 </div>
 
+<style>
+:is(#splashScreen,#appLoading) .splash-logo-wrap{animation:none;filter:none;width:148px;height:148px}
+:is(#splashScreen,#appLoading) .splash-content{gap:10px}
+:is(#splashScreen,#appLoading) .splash-loader{width:90px;height:14px;background:none;overflow:visible}
+:is(#splashScreen,#appLoading) .splash-text{animation:none}
+.z-flow-name{font:700 25px/1.1 'Plus Jakarta Sans',system-ui;color:#ba6028}
+#ownerInApp .brand-options{display:flex;gap:8px;margin:8px 0}
+#ownerInApp .brand-options button{display:flex;flex:1;align-items:center;justify-content:center;gap:6px;padding:8px;border-radius:12px;border:1px solid #c46a2b55}
+#ownerInApp .brand-options img{width:32px;height:32px;border-radius:8px}
+#ownerInApp .brand-options button[aria-pressed=true]{outline:2px solid #c46a2b;background:#c46a2b18}
+</style>
+<script>(() => {
+const {sin,cos,PI}=Math;
+let pts=[],x=343,y=722;
+function curve(a,b,c,d,e,f){for(let i=0;i<50;i++){let t=i/50,u=1-t;pts.push([u**3*x+3*u*u*t*a+3*u*t*t*c+t**3*e-627,u**3*y+3*u*u*t*b+3*u*t*t*d+t**3*f-627])}x=e;y=f}
+curve(440,537,698,511,694,449);curve(691,402,541,442,438,471);curve(234,527,200,253,417,226);curve(550,219,706,219,837,226);curve(1047,243,1025,544,725,602);curve(603,620,428,621,343,722)
+function paint(g,a,icon=false){
+const h=(1-cos(a))/2;
+g.clearRect(0,0,360,360);
+g.save();g.translate(180,180-18*sin(a));g.rotate(.05*sin(a));
+let grad=g.createLinearGradient(-125,-145,110,147);grad.addColorStop(0,'#e2945c');grad.addColorStop(.55,'#c46a2b');grad.addColorStop(1,'#ac5220');
+g.fillStyle=grad;g.beginPath();if(icon||!g.roundRect)g.rect(-148,-148,296,296);else g.roundRect(-148,-148,296,296,70);g.fill();
+for(let j=0;j<2;j++){
+g.save();g.rotate(j*PI+.22*sin(a));g.translate(9*sin(a),-23*h-9*sin(a)**2);g.scale(.244-.022*h,.244-.022*h);g.beginPath();
+for(let [x,y] of pts){
+let wave=sin(x*.008-2*a+.5*y/400);
+g.lineTo(x+(16+23*h)*sin(2*a+y*.009),y+(14+32*h)*wave+20*h*sin(x*.011-a))}
+g.closePath();g.fillStyle='#fff9f0';g.fill();g.restore()}
+g.restore();
+}
+function bar(g,a){
+let h=(1-cos(a))/2;
+g.clearRect(0,0,220,34);
+g.lineCap='round';g.lineWidth=8;
+for(let side of [-1,1])for(let pass=0;pass<2;pass++){
+g.beginPath();for(let k=0;k<=100;k++){let u=k/100;if(pass&&u>1-.89*h)break;g.lineTo(110+side*105*(1-u),17+side*12*sin(2*PI*u-2*a)*sin(PI*u)*Math.sqrt(h))}
+g.strokeStyle=pass?'#c46a2b':'#efdfcf';g.stroke()}
+}
+
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function mount(el){
+  if(!el)return;
+  el.stopLogo?.();el.logoFinishing=false;el.finishLogo=null;
+  const wrap=el.querySelector('.splash-logo-wrap'),track=el.querySelector('.splash-loader');
+  const legacy=window.zBrand==='classic';
+  wrap.innerHTML=legacy?'<img src="icon-192.png" class="splash-logo" alt="">':'<canvas width="360" height="360" style="width:100%;height:100%"></canvas>';
+  track.innerHTML='<canvas width="220" height="34" style="width:100%;height:100%"></canvas>';
+  const logo=wrap.querySelector('canvas')?.getContext('2d'),line=track.firstChild.getContext('2d');
+  if(!line||(!legacy&&!logo)){wrap.innerHTML='<img src="flow-192.png" class="splash-logo" alt="">';return;}
+  const start=performance.now();
+  let raf,angle=0,done=false,rest=false;
+  function draw(a){
+    angle=a;
+    if(logo)paint(logo,a);
+    bar(line,a);
+  }
+  function frame(now){
+    if(!el.isConnected||done)return;
+    const t=Math.max(0,now-start)%4000;
+    if(t<3000&&!reduced.matches){
+      const p=t/3000;
+      draw(2*PI*p-.75*sin(2*PI*p));rest=false;
+    }else if(!rest){draw(0);rest=true;}
+    if(!reduced.matches)raf=requestAnimationFrame(frame);
+  }
+  el.stopLogo=()=>{cancelAnimationFrame(raf);done=true;};
+  el.finishLogo=callback=>{
+    if(done)return;
+    el.logoFinishing=true;el.stopLogo();
+    const from=angle>PI?angle-2*PI:angle;
+    const begin=performance.now();
+    const duration=reduced.matches||document.hidden?0:Math.min(185,Math.abs(from)*125);
+    function settle(now){
+      if(!el.isConnected)return;
+      const u=duration?Math.min(1,Math.max(0,(now-begin)/duration)):1;
+      draw(from*(1-u)**2);
+      if(u<1)raf=requestAnimationFrame(settle);
+      else if(reduced.matches||document.hidden)callback();
+      else raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(callback);});
+    }
+    settle(begin);
+  };
+  frame(start);
+}
+window.zMountLogo=mount;
+window.zFinishLogo=(el,callback)=>el.finishLogo?el.finishLogo(callback):callback();
+mount(document.getElementById('splashScreen'));
+})();</script>
 <section id="tripLoadRecovery" class="splash-screen" role="alert" aria-labelledby="tripLoadTitle" hidden>
   <div class="splash-content">
     <h2 id="tripLoadTitle"></h2>
@@ -7512,7 +7662,7 @@
     const card=(id,label,desc,symbol,secondary)=>`<button class="gate-button z-join-choice${secondary?' z-join-secondary':''}" type="button" id="${id}" ${secondary?`aria-expanded="${expanded}" aria-controls="zJoinCopyPanel"`:''}>
       <span class="z-join-symbol">${symbol}</span><span><strong>${label}</strong><small>${desc}</small></span>${arrow}</button>`;
     el.innerHTML=`<div class="gate-wrap z-join-layout z-join-entry">
-      <div class="gate-top"><div class="gate-brand"><img src="icon-192.png" alt="" width="40" height="40"><span>Zplitz</span></div>${langSwitchHTML()}</div>
+      <div class="gate-top"><div class="gate-brand"><img src="${zBrandBase()}-192.png" alt="" width="40" height="40"><span>Zplitz</span></div>${langSwitchHTML()}</div>
       ${iab?'':zJoinTourMarkup(en)+zJoinTourControlsMarkup(en)}
       <div class="gate-intro">
         <h1 id="gateTitle">${iab?msg('เปิดลิงก์นอกแอปก่อน','Open this link in your browser'):msg('เข้าทริปใน Zplitz','Join a trip in Zplitz')}</h1>
@@ -7702,7 +7852,7 @@
 
   function showInstallGate() {
     const sp = document.getElementById('splashScreen');
-    if (sp) sp.remove();
+    if (sp) window.zFinishLogo(sp,()=>sp.remove());
     const paintLocation=()=>{
       // Safari can copy these cookies into a newly added Home Screen app.
       // A new browser entry never carries over another page's installation choice.
@@ -7797,7 +7947,7 @@
     }
     el.innerHTML = `<div class="gate-wrap${linkedGuide?' z-join-layout':''}">
       <div class="gate-top">
-        <div class="gate-brand"><img src="icon-192.png" alt="" width="40" height="40" onerror="this.style.display='none'"><span>Zplitz</span></div>
+        <div class="gate-brand"><img src="${zBrandBase()}-192.png" alt="" width="40" height="40" onerror="this.style.display='none'"><span>Zplitz</span></div>
         ${langSwitchHTML()}
       </div>
       <div class="gate-intro">
@@ -11204,14 +11354,14 @@ function settlementRowsSignature(rows) {
   function hideSplashScreen(showOnboarding=true,revealLinkedTrip=false) {
     const splash = document.getElementById('splashScreen');
     if(revealLinkedTrip){
-      splash?.remove();
+      if(splash)window.zFinishLogo(splash,()=>splash.remove());
       // Let the opaque header paint before the first-trip coach opens.
       requestAnimationFrame(()=>requestAnimationFrame(()=>maybePromptFirstTripName()));
       return;
     }
     if (!splash || splash.classList.contains('fade-out')) return;
-    // Reveal immediately after the verified content is ready to paint.
-    requestAnimationFrame(() => {
+    // Settle the mark as soon as content is ready.
+    window.zFinishLogo(splash,() => {
       if(!splash.isConnected||splash.classList.contains('fade-out'))return;
       // แสดงวิธีใช้งานครั้งแรก (เฉพาะถ้ายังไม่เคยดู) — เปิดก่อน splash จาง จะได้ไม่เห็นหน้าแอปข้างหลังแว้บ
       if(showOnboarding && !screenPickerTrips)startOnboarding(false);
@@ -12189,7 +12339,7 @@ function settlementRowsSignature(rows) {
       }
       if(!zOwnerCurrent(state))return;
       state.linked=true;zOwnerPairCode(state,null);zOwnerEl('ownerInlinePair').hidden=true;
-      zOwnerEl('ownerInlineContent').hidden=false;
+      zOwnerEl('ownerInlineContent').hidden=false;zBrandOptions();
     }finally{
       if(zOwnerCurrent(state))skeleton.hidden=true;
     }
@@ -12201,7 +12351,7 @@ function settlementRowsSignature(rows) {
     state.linked=true;zOwnerPairCode(state,null);zOwnerEl('ownerInlinePair').hidden=true;
     if(listFailure){zOwnerEl('ownerInlineRetryList').hidden=false;throw zOwnerAuthError(listFailure)?zOwnerError('unavailable'):listFailure;}
     try{await zOwnerList(state);}catch(e){if(zOwnerCurrent(state))zOwnerEl('ownerInlineRetryList').hidden=false;throw e;}
-    zOwnerEl('ownerInlineContent').hidden=false;zOwnerSay('');
+    zOwnerEl('ownerInlineContent').hidden=false;zBrandOptions();zOwnerSay('');
   }
   async function zOwnerRefreshAfterCommit(state,id,message){
     zOwnerShowDetail(state,null);
@@ -12346,6 +12496,18 @@ function settlementRowsSignature(rows) {
     if(state)zOwnerShowPair(state);
     zOwnerEl('ownerInlinePair').hidden=true;
     zOwnerClearProgress();zOwnerSay('');
+  }
+  function zChooseBrand(btn){
+    if(!zOwnerCurrent(zOwnerUi)||!zOwnerUi.linked||!window.zBrandChecked||btn.disabled)return;
+    const flow=btn.dataset.logo==='flow';
+    const root='https://github.com/toast-bkk/zplitz/';
+    const action=flow?'new/main?filename=flow-enabled.txt&value=flow':'delete/main/flow-enabled.txt';
+    const hint=flow?'สร้างไฟล์ flow-enabled.txt ที่มีคำว่า flow':'ลบเฉพาะไฟล์สวิตช์ flow-enabled.txt เพื่อใช้โลโก้เดิม ไฟล์ภาพทั้งสองแบบจะยังอยู่';
+    const note=document.querySelector('#zpBrandBox output');
+    btn.closest('details').dataset.pending=btn.dataset.logo;note.textContent=hint+' แล้วกด Commit changes บน GitHub ';
+    const link=document.createElement('a');
+    link.href=root+action;link.target='_blank';link.rel='noopener noreferrer';link.style.textDecoration='underline';
+    link.textContent='ยืนยันบน GitHub ↗';note.append(link);
   }
   function showZplitzAdminPanel(){
     const modal=zOwnerEl('ownerInApp');
@@ -14112,7 +14274,7 @@ function settlementRowsSignature(rows) {
         <div class="splash-logo-wrap">
           <div class="ob-icon" style="margin:0;animation:none;">🧳</div>
         </div>
-        <div class="splash-loader"><div class="splash-loader-bar"></div></div>
+        <div class="z-flow-name">Zplitz</div><div class="splash-loader"><div class="splash-loader-bar"></div></div>
         <div class="splash-text" id="appLoadingText"></div>
       </div>`;
       document.body.appendChild(el);
@@ -14121,13 +14283,17 @@ function settlementRowsSignature(rows) {
     if (textEl) textEl.innerText = txt;
     el.style.display = '';
     el.classList.remove('fade-out');
+    clearTimeout(el.logoRemoveTimer);
+    window.zMountLogo(el);
     window._appLoadingShownAt = Date.now();
   }
   function hideAppLoading() {
     const el = document.getElementById('appLoading');
     if (!el) return;
-    el.classList.add('fade-out');
-    setTimeout(() => { el.remove(); maybePromptFirstTripName(); }, 600);
+    window.zFinishLogo(el,()=>{
+      el.classList.add('fade-out');
+      el.logoRemoveTimer=setTimeout(()=>{el.remove();maybePromptFirstTripName();},600);
+    });
   }
 
   function openNewFriendModal({asSelf = false, firstVisit = false} = {}) {
