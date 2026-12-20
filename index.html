@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.70.91">
+  <meta name="zplitz-build" content="v4.70.92">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -5150,7 +5150,7 @@ html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-logo-
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-content{gap:12px}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-logo{display:block;border-radius:0;object-fit:cover}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) video.splash-logo{opacity:0}
-html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) video.splash-logo[data-ready]{opacity:1}
+html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) video.splash-logo[data-ready]{opacity:1;transition:opacity 100ms ease-out}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) video.splash-logo[data-settling]{transition:opacity 140ms ease-out}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-text{animation:none;color:var(--text-2);opacity:1;letter-spacing:0}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-loader{width:64px;height:2px;margin-top:4px;background:var(--border)}
@@ -5208,7 +5208,7 @@ function mount(el){
   // The inline still already shows the finished Z, including offline and reduced motion.
   wrap.innerHTML='';
   if(reduced.matches)return;
-  wrap.innerHTML='<video class="splash-logo" aria-hidden="true" muted autoplay playsinline loop preload="auto"></video>';
+  wrap.innerHTML='<video class="splash-logo" aria-hidden="true" muted autoplay playsinline preload="auto"></video>';
   const video=wrap.firstElementChild;
   video.defaultMuted=true;
   video.muted=true;
@@ -5227,16 +5227,29 @@ function mount(el){
     video.remove();
   };
   video.addEventListener('error',fail,{once:true});
+  const playForward=()=>video.play().catch(fail);
+  const reveal=()=>{
+    if(current()&&!el.logoFinishing&&!video.paused)video.setAttribute('data-ready','');
+  };
   video.addEventListener('playing',()=>{
-    const show=()=>{
+    if(!video.requestVideoFrameCallback){reveal();return;}
+    const present=(_now,frame)=>{
       frameId=null;
-      if(current()&&!el.logoFinishing)video.setAttribute('data-ready','');
+      if(!current()||el.logoFinishing||video.paused)return;
+      // Keep the still Z until the original clip has begun moving.
+      if(frame.mediaTime>=0.065)reveal();
+      else frameId=video.requestVideoFrameCallback(present);
     };
-    if(video.requestVideoFrameCallback)frameId=video.requestVideoFrameCallback(show);
-    else show();
-  },{once:true});
-  video.src='silk-orange-loop.mp4';
-  video.play().catch(fail);
+    if(frameId===null)frameId=video.requestVideoFrameCallback(present);
+  });
+  video.addEventListener('ended',()=>{
+    if(!current()||el.logoFinishing)return;
+    video.removeAttribute('data-ready');
+    video.currentTime=0;
+    playForward();
+  });
+  video.src='silk-orange-splash.mp4';
+  playForward();
   el.stopLogo=stop;
   el.finishLogo=callback=>{
     if(el.logoFinishing)return;
@@ -5256,7 +5269,6 @@ function mount(el){
     const left=video.duration-video.currentTime;
     if(!video.paused&&Number.isFinite(left)&&left>=0&&left<=0.52){
       video.addEventListener('ended',()=>settle(false),{once:true});
-      video.loop=false;
       endTimer=setTimeout(()=>settle(true),560);
     }else settle(true);
   };
