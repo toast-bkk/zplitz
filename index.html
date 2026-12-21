@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.71.01">
+  <meta name="zplitz-build" content="v4.71.02">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -5157,8 +5157,8 @@ html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-logo{
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) video.splash-logo{opacity:0}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) video.splash-logo[data-ready]{opacity:1;transition:opacity 160ms ease-out}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) video.splash-logo[data-settling]{transition:opacity 140ms ease-out}
-html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) img[data-logo-fallback]{position:absolute;inset:0;opacity:0;transition:opacity 140ms ease-out}
-html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) img[data-logo-fallback][data-ready]{opacity:1}
+html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) canvas[data-logo-fallback]{position:absolute;inset:0;opacity:0;transition:opacity 140ms ease-out}
+html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) canvas[data-logo-fallback][data-ready]{opacity:1}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-text{animation:none;color:var(--text-2);opacity:1;letter-spacing:0}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-loader{width:64px;height:2px;margin-top:4px;background:var(--border)}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-loader-bar{background:var(--primary)}
@@ -5220,40 +5220,68 @@ function mount(el){
   const video=wrap.firstElementChild;
   video.defaultMuted=true;
   video.muted=true;
-  let frameId=null, startTimer=null, endTimer=null, revealTimer=null, motionTimer=null, fallback=null, disposed=false;
+  let frameId=null, startTimer=null, endTimer=null, revealTimer=null, motionTimer=null;
+  let atlas=null, tile=null, tickId=0, showFrame=null, phase=0, finishAt=null, done=null, disposed=false, settled=false;
+  const size=144, columns=12, count=146, cycle=4850;
   const current=()=>!disposed&&video.parentNode===wrap;
-  function stop() {
+  function stop(){
     disposed=true;
-    clearTimeout(startTimer);
-    clearTimeout(endTimer);
-    clearTimeout(revealTimer);
-    clearTimeout(motionTimer);
+    [startTimer,endTimer,revealTimer,motionTimer].forEach(clearTimeout);
     if(frameId!==null)video.cancelVideoFrameCallback?.(frameId);
+    if(tickId)cancelAnimationFrame(tickId);
     video.pause();
-    fallback?.remove();
+    tile?.remove();
+    atlas=null;
+  }
+  function settle(showPoster=false){
+    if(!current()||settled||!done)return;
+    settled=true;
+    clearTimeout(endTimer);
+    if(tickId)cancelAnimationFrame(tickId);
+    if(showPoster){
+      video.removeAttribute('data-ready');
+      tile?.removeAttribute('data-ready');
+      video.pause();
+    }
+    revealTimer=setTimeout(()=>{if(current()){const cb=done;stop();cb();}},showPoster?170:50);
   }
   function useFallback(){
-    if(!current()||el.logoFinishing||fallback)return;
+    if(!current()||el.logoFinishing||atlas||tile)return;
     clearTimeout(motionTimer);
-    const image=document.createElement('img');
-    fallback=image;
-    image.className='splash-logo';
-    image.alt='';
-    image.setAttribute('aria-hidden','true');
-    image.setAttribute('data-logo-fallback','');
-    image.addEventListener('load',()=>{
-      if(!current()||el.logoFinishing||fallback!==image)return;
-      // The animated image uses the same forward loop without requiring video autoplay.
+    const image=new Image();
+    atlas=image;
+    image.onload=()=>{
+      if(!current()||el.logoFinishing||atlas!==image)return;
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=size;
+      canvas.className='splash-logo';
+      canvas.setAttribute('aria-hidden','true');
+      canvas.setAttribute('data-logo-fallback','');
+      const ctx=canvas.getContext('2d');
+      if(!ctx){atlas=null;return;}
+      tile=canvas;
+      let origin=performance.now(), last=-1;
+      showFrame=i=>{
+        if(i===last)return;
+        last=i;
+        ctx.drawImage(image,i%columns*size,Math.floor(i/columns)*size,size,size,0,0,size,size);
+      };
+      showFrame(0);
+      wrap.append(canvas);
       video.removeAttribute('data-ready');
       video.pause();
-      image.setAttribute('data-ready','');
-    },{once:true});
-    image.addEventListener('error',()=>{
-      image.remove();
-      if(fallback===image)fallback=null;
-    },{once:true});
-    wrap.append(image);
-    image.src='silk-pale-waterdrop.webp';
+      canvas.setAttribute('data-ready','');
+      const tick=now=>{
+        if(!current()||settled)return;
+        if(finishAt!==null&&now>=finishAt){showFrame(count-1);settle();return;}
+        phase=Math.max(0,now-origin)%cycle;
+        showFrame(Math.min(count-1,Math.floor(phase*count/cycle)));
+        tickId=requestAnimationFrame(tick);
+      };
+      tickId=requestAnimationFrame(tick);
+    };
+    image.onerror=()=>{if(atlas===image)atlas=null;};
+    image.src='silk-pale-frames.webp';
   }
   video.addEventListener('error',useFallback,{once:true});
   const playForward=()=>{
@@ -5261,10 +5289,9 @@ function mount(el){
     try{video.play()?.catch(useFallback);}catch{useFallback();}
   };
   const reveal=()=>{
-    if(!current()||el.logoFinishing||video.paused||fallback?.hasAttribute('data-ready'))return;
+    if(!current()||el.logoFinishing||video.paused||tile)return;
     clearTimeout(motionTimer);
-    fallback?.remove();
-    fallback=null;
+    atlas=null;
     video.setAttribute('data-ready','');
   };
   video.addEventListener('timeupdate',()=>{
@@ -5275,43 +5302,37 @@ function mount(el){
     const present=(_now,frame)=>{
       frameId=null;
       if(!current()||el.logoFinishing||video.paused)return;
-      // Keep the still Z until the original clip has begun moving.
       if(frame.mediaTime>=0.065)reveal();
       else frameId=video.requestVideoFrameCallback(present);
     };
     if(frameId===null)frameId=video.requestVideoFrameCallback(present);
   });
-  // The file itself starts and ends on the same completed Z.
   video.src='silk-pale-waterdrop.mp4';
-  // The poster is already visible; let the matching clip start without a long fixed delay.
-  startTimer=setTimeout(()=>{if(current()&&!el.logoFinishing&&!fallback)playForward();},100);
+  startTimer=setTimeout(()=>{if(current()&&!el.logoFinishing&&!atlas&&!tile)playForward();},100);
   el.stopLogo=stop;
   el.finishLogo=callback=>{
     if(el.logoFinishing)return;
     el.logoFinishing=true;
+    done=callback;
     clearTimeout(motionTimer);
-    if(current()&&fallback?.hasAttribute('data-ready')){
-      fallback.removeAttribute('data-ready');
-      revealTimer=setTimeout(()=>{if(current()){stop();callback();}},150);
+    if(!current()){callback();return;}
+    if(tile){
+      // Finish the current pass, rather than hiding the fallback mid-morph.
+      const left=cycle-phase;
+      finishAt=performance.now()+left;
+      endTimer=setTimeout(()=>{if(current()&&!settled){showFrame(count-1);settle();}},left+120);
       return;
     }
-    if(!current()||!video.hasAttribute('data-ready')){stop();callback();return;}
-    // Finish a nearby natural Z; otherwise settle quickly onto the same still Z.
-    let settled=false;
-    const settle=(fade)=>{
-      if(settled||!current())return;
-      settled=true;
-      clearTimeout(endTimer);
-      video.pause();
-      if(fade)video.setAttribute('data-settling','');
-      video.removeAttribute('data-ready');
-      revealTimer=setTimeout(()=>{if(current())callback();},fade?170:34);
-    };
+    // If only the still Z was visible, do not start a gratuitous extra loop.
+    if(!video.hasAttribute('data-ready')){stop();callback();return;}
     const left=video.duration-video.currentTime;
-    if(!video.paused&&Number.isFinite(left)&&left>=0&&left<=0.52){
-      video.addEventListener('ended',()=>settle(false),{once:true});
+    if(video.ended){settle();return;}
+    if(!video.paused&&Number.isFinite(left)&&left>=0){
+      video.addEventListener('ended',()=>settle(),{once:true});
+      video.addEventListener('error',()=>settle(true),{once:true});
       video.loop=false;
-      endTimer=setTimeout(()=>settle(true),560);
+      // A stalled/offline clip should not block the app indefinitely.
+      endTimer=setTimeout(()=>settle(true),Math.min(5000,left*1000)+700);
     }else settle(true);
   };
 }
