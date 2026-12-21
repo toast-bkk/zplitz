@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.71.00">
+  <meta name="zplitz-build" content="v4.71.01">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -5157,6 +5157,8 @@ html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-logo{
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) video.splash-logo{opacity:0}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) video.splash-logo[data-ready]{opacity:1;transition:opacity 160ms ease-out}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) video.splash-logo[data-settling]{transition:opacity 140ms ease-out}
+html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) img[data-logo-fallback]{position:absolute;inset:0;opacity:0;transition:opacity 140ms ease-out}
+html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) img[data-logo-fallback][data-ready]{opacity:1}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-text{animation:none;color:var(--text-2);opacity:1;letter-spacing:0}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-loader{width:64px;height:2px;margin-top:4px;background:var(--border)}
 html:not([data-zp-brand="classic"]) :is(#splashScreen,#appLoading) .splash-loader-bar{background:var(--primary)}
@@ -5218,26 +5220,56 @@ function mount(el){
   const video=wrap.firstElementChild;
   video.defaultMuted=true;
   video.muted=true;
-  let frameId=null, startTimer=null, endTimer=null, revealTimer=null, disposed=false;
+  let frameId=null, startTimer=null, endTimer=null, revealTimer=null, motionTimer=null, fallback=null, disposed=false;
   const current=()=>!disposed&&video.parentNode===wrap;
   function stop() {
     disposed=true;
     clearTimeout(startTimer);
     clearTimeout(endTimer);
     clearTimeout(revealTimer);
+    clearTimeout(motionTimer);
     if(frameId!==null)video.cancelVideoFrameCallback?.(frameId);
     video.pause();
+    fallback?.remove();
   }
-  const fail=()=>{
-    if(!current()||el.logoFinishing)return;
-    stop();
-    video.remove();
+  function useFallback(){
+    if(!current()||el.logoFinishing||fallback)return;
+    clearTimeout(motionTimer);
+    const image=document.createElement('img');
+    fallback=image;
+    image.className='splash-logo';
+    image.alt='';
+    image.setAttribute('aria-hidden','true');
+    image.setAttribute('data-logo-fallback','');
+    image.addEventListener('load',()=>{
+      if(!current()||el.logoFinishing||fallback!==image)return;
+      // The animated image uses the same forward loop without requiring video autoplay.
+      video.removeAttribute('data-ready');
+      video.pause();
+      image.setAttribute('data-ready','');
+    },{once:true});
+    image.addEventListener('error',()=>{
+      image.remove();
+      if(fallback===image)fallback=null;
+    },{once:true});
+    wrap.append(image);
+    image.src='silk-pale-waterdrop.webp';
+  }
+  video.addEventListener('error',useFallback,{once:true});
+  const playForward=()=>{
+    motionTimer=setTimeout(()=>{if(!video.hasAttribute('data-ready'))useFallback();},620);
+    try{video.play()?.catch(useFallback);}catch{useFallback();}
   };
-  video.addEventListener('error',fail,{once:true});
-  const playForward=()=>video.play().catch(fail);
   const reveal=()=>{
-    if(current()&&!el.logoFinishing&&!video.paused)video.setAttribute('data-ready','');
+    if(!current()||el.logoFinishing||video.paused||fallback?.hasAttribute('data-ready'))return;
+    clearTimeout(motionTimer);
+    fallback?.remove();
+    fallback=null;
+    video.setAttribute('data-ready','');
   };
+  video.addEventListener('timeupdate',()=>{
+    if(!video.seeking&&video.currentTime>=0.065)reveal();
+  });
   video.addEventListener('playing',()=>{
     if(!video.requestVideoFrameCallback){reveal();return;}
     const present=(_now,frame)=>{
@@ -5251,12 +5283,18 @@ function mount(el){
   });
   // The file itself starts and ends on the same completed Z.
   video.src='silk-pale-waterdrop.mp4';
-  // Give the completed Z a visible opening beat. A fast app load can skip the animation.
-  startTimer=setTimeout(()=>{if(current()&&!el.logoFinishing)playForward();},240);
+  // The poster is already visible; let the matching clip start without a long fixed delay.
+  startTimer=setTimeout(()=>{if(current()&&!el.logoFinishing&&!fallback)playForward();},100);
   el.stopLogo=stop;
   el.finishLogo=callback=>{
     if(el.logoFinishing)return;
     el.logoFinishing=true;
+    clearTimeout(motionTimer);
+    if(current()&&fallback?.hasAttribute('data-ready')){
+      fallback.removeAttribute('data-ready');
+      revealTimer=setTimeout(()=>{if(current()){stop();callback();}},150);
+      return;
+    }
     if(!current()||!video.hasAttribute('data-ready')){stop();callback();return;}
     // Finish a nearby natural Z; otherwise settle quickly onto the same still Z.
     let settled=false;
