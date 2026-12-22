@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.71.04">
+  <meta name="zplitz-build" content="v4.71.05">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -5222,7 +5222,7 @@ function mount(el){
   video.muted=true;
   let frameId=null, startTimer=null, endTimer=null, revealTimer=null, motionTimer=null;
   let atlas=null, tile=null, tickId=0, showFrame=null, phase=0, finishAt=null, done=null, disposed=false, settled=false;
-  const size=144, columns=12, count=146, cycle=2000;
+  const size=144, columns=12, count=146, cycle=1500;
   const current=()=>!disposed&&video.parentNode===wrap;
   function stop(){
     disposed=true;
@@ -5307,7 +5307,7 @@ function mount(el){
     };
     if(frameId===null)frameId=video.requestVideoFrameCallback(present);
   });
-  video.src='silk-pale-waterdrop-2s.mp4';
+  video.src='silk-pale-waterdrop-1p5s.mp4';
   startTimer=setTimeout(()=>{if(current()&&!el.logoFinishing&&!atlas&&!tile)playForward();},100);
   el.stopLogo=stop;
   el.finishLogo=callback=>{
@@ -5332,7 +5332,7 @@ function mount(el){
       video.addEventListener('error',()=>settle(true),{once:true});
       video.loop=false;
       // A stalled/offline clip should not block the app indefinitely.
-      endTimer=setTimeout(()=>settle(true),Math.min(2100,left*1000+120));
+      endTimer=setTimeout(()=>settle(true),Math.min(1600,left*1000+120));
     }else settle(true);
   };
 }
