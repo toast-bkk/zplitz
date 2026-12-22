@@ -3,7 +3,7 @@
 <head>
   <meta name="robots" content="noindex, nofollow">
   <!-- Keep this build ID in sync with CACHE_VERSION in sw.js. -->
-  <meta name="zplitz-build" content="v4.71.07">
+  <meta name="zplitz-build" content="v4.71.08">
   <meta name="zplitz-membership-api" content="https://script.google.com/macros/s/AKfycbywF3VgGkIxtY2O2KF4EtKxoDlUFVNuc5uUuoZuBY_sWKztguAzuvyLE3NnBC5R0u5H/exec">
   <meta name="zplitz-push-api" content="https://zplitz-chat-push.chanon-isr.workers.dev">
   <meta name="zplitz-photo-api" content="https://script.google.com/macros/s/AKfycbzsVC7Y5j0XughmrUpw6Q2WhWnsrP8xAY9ldVX2XPaaUHr3M3ZFgTopXN5JDWmFYXRB/exec">
@@ -5275,9 +5275,12 @@ function mount(el){
         if(!current()||settled)return;
         if(finishAt!==null&&now>=finishAt){showFrame(count-1);settle();return;}
         phase=Math.max(0,now-origin)%cycle;
-        // Match the video: ease the moving section over 1.35 s, then a brief Z hold.
-        const active=230/290;
-        const eased=phase<=1350?active*(1-Math.pow(1-phase/1350,2.15)):active+(1-active)*(phase-1350)/(cycle-1350);
+        // Match the retimed video. Continuous velocity through the two moving sections.
+        const t=phase/1000, join=0.55, end=1.4, v=110;
+        const v0=2*170/join-v, v1=2*60/(end-join)-v;
+        const d=t-join;
+        const source=t<=join?v0*t+(v-v0)*t*t/(2*join):t<=end?170+v*d+(v1-v)*d*d/(2*(end-join)):230+60*(t-end)/(cycle/1000-end);
+        const eased=source/290;
         showFrame(Math.min(count-1,Math.round(eased*(count-1))));
         tickId=requestAnimationFrame(tick);
       };
@@ -5310,7 +5313,7 @@ function mount(el){
     };
     if(frameId===null)frameId=video.requestVideoFrameCallback(present);
   });
-  video.src='silk-pale-waterdrop-1p5s-ease2.mp4';
+  video.src='silk-pale-waterdrop-1p5s-ease3.mp4';
   startTimer=setTimeout(()=>{if(current()&&!el.logoFinishing&&!atlas&&!tile)playForward();},100);
   el.stopLogo=stop;
   el.finishLogo=callback=>{
