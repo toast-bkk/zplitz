@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.71.06';
+const CACHE_VERSION = 'v4.71.07';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -114,7 +114,7 @@ self.addEventListener('fetch', (event) => {
 
   // iOS video byte-range requests must reach the origin unchanged.
   if(url.origin===ROOT_URL.origin &&
-    ['flow-enabled.txt','silk-orange-splash.mp4','silk-orange-loop.mp4','silk-gold-splash.mp4','silk-gold-cycle.mp4','silk-gold-waterdrop.mp4','silk-light-waterdrop.mp4','silk-bright-waterdrop.mp4','silk-pale-waterdrop.mp4','silk-pale-waterdrop-fast.mp4','silk-pale-waterdrop-2s.mp4','silk-pale-waterdrop-1p5s.mp4','silk-pale-waterdrop-1p5s-ease.mp4'].some(path=>url.pathname===new URL(path,ROOT_URL).pathname))return;
+    ['flow-enabled.txt','silk-orange-splash.mp4','silk-orange-loop.mp4','silk-gold-splash.mp4','silk-gold-cycle.mp4','silk-gold-waterdrop.mp4','silk-light-waterdrop.mp4','silk-bright-waterdrop.mp4','silk-pale-waterdrop.mp4','silk-pale-waterdrop-fast.mp4','silk-pale-waterdrop-2s.mp4','silk-pale-waterdrop-1p5s.mp4','silk-pale-waterdrop-1p5s-ease.mp4','silk-pale-waterdrop-1p5s-ease2.mp4'].some(path=>url.pathname===new URL(path,ROOT_URL).pathname))return;
   // 3. Other same-origin assets → cache-first
   if (url.origin === location.origin) {
     event.respondWith(cacheFirst(event.request));
