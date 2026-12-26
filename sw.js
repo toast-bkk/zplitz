@@ -7,7 +7,7 @@
  * Update CACHE_VERSION เมื่อ deploy ใหม่ที่มีการเปลี่ยนแปลง — browser จะ download ใหม่หมด
  */
 
-const CACHE_VERSION = 'v4.71.08';
+const CACHE_VERSION = 'v4.71.09';
 const CACHE_NAME = 'zplitz-' + CACHE_VERSION;
 const STATIC_CACHE = 'zplitz-static-v1';
 
@@ -35,7 +35,7 @@ self.addEventListener('message',event=>{
 async function notifyWithBrand(title,options){
   try{
     const cached=await (await caches.open(CACHE_NAME)).match(brandKey);
-    if(!cached||await cached.text()!=='classic')options.icon=new URL('silk-orange-192.png?v=gold4',ROOT_URL).href;
+    if(!cached||await cached.text()!=='classic')options.icon=new URL('silk-orange-192.png?v=champagne1',ROOT_URL).href;
   }catch{}
   return self.registration.showNotification(title,options);
 }
@@ -46,9 +46,9 @@ self.addEventListener('install', (event) => {
     const shell = await fetchMatchingShell();
     const cache = await caches.open(CACHE_NAME);
     await cache.add(new Request(MANIFEST_URL, {cache: 'reload'}));
-    await cache.addAll(["silk-orange.webmanifest","silk-orange-192.png?v=gold4","silk-orange-512.png?v=gold4","silk-orange-splash-poster.png?v=gold4","icon-192.png","icon-512.png"].map(path=>new URL(path,ROOT_URL).href));
+    await cache.addAll(["silk-orange.webmanifest","silk-orange-192.png?v=champagne1","silk-orange-512.png?v=champagne1","silk-orange-splash-poster.png?v=champagne1","icon-192.png","icon-512.png"].map(path=>new URL(path,ROOT_URL).href));
     await Promise.all([cache.put(ROOT_URL, shell.clone()), cache.put(INDEX_URL, shell)]);
-    await cache.add(new URL('silk-pale-frames.webp',ROOT_URL).href).catch(()=>{});
+    await cache.add(new URL('silk-champagne-frames.webp',ROOT_URL).href).catch(()=>{});
   })());
 });
 
@@ -114,7 +114,7 @@ self.addEventListener('fetch', (event) => {
 
   // iOS video byte-range requests must reach the origin unchanged.
   if(url.origin===ROOT_URL.origin &&
-    ['flow-enabled.txt','silk-orange-splash.mp4','silk-orange-loop.mp4','silk-gold-splash.mp4','silk-gold-cycle.mp4','silk-gold-waterdrop.mp4','silk-light-waterdrop.mp4','silk-bright-waterdrop.mp4','silk-pale-waterdrop.mp4','silk-pale-waterdrop-fast.mp4','silk-pale-waterdrop-2s.mp4','silk-pale-waterdrop-1p5s.mp4','silk-pale-waterdrop-1p5s-ease.mp4','silk-pale-waterdrop-1p5s-ease2.mp4','silk-pale-waterdrop-1p5s-ease3.mp4'].some(path=>url.pathname===new URL(path,ROOT_URL).pathname))return;
+    ['flow-enabled.txt','silk-orange-splash.mp4','silk-orange-loop.mp4','silk-gold-splash.mp4','silk-gold-cycle.mp4','silk-gold-waterdrop.mp4','silk-light-waterdrop.mp4','silk-bright-waterdrop.mp4','silk-pale-waterdrop.mp4','silk-pale-waterdrop-fast.mp4','silk-pale-waterdrop-2s.mp4','silk-pale-waterdrop-1p5s.mp4','silk-pale-waterdrop-1p5s-ease.mp4','silk-pale-waterdrop-1p5s-ease2.mp4','silk-pale-waterdrop-1p5s-ease3.mp4','silk-champagne-waterdrop-1p5s-ease3.mp4'].some(path=>url.pathname===new URL(path,ROOT_URL).pathname))return;
   // 3. Other same-origin assets → cache-first
   if (url.origin === location.origin) {
     event.respondWith(cacheFirst(event.request));
